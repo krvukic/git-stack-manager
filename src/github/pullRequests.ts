@@ -171,8 +171,8 @@ export class PullRequestService {
      * made optional at each call site, since every caller but the diagnostic log itself
      * wants the same nothing.
      *
-     * This runs on a timer with no user action to blame it on, so the per-action command
-     * log a submit or a rebase populates never sees it. A timeout that only ever says
+     * The fetch runs behind a cache, often with no button behind it, and its own failure is
+     * swallowed so that the previous badges stay. A timeout that only ever says
      * "GitHub did not answer in time" cannot be told apart from a slow query, a dropped
      * connection, or GitHub genuinely rate-limiting this token, and the difference matters
      * for what to do next.

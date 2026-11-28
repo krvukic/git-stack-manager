@@ -14,13 +14,14 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { Controller } from "#ui/controller";
 import { run } from "../scripts/git-fixture.mjs";
+import { present } from "./present.mjs";
 import {
   shaOf,
   stackBranches,
   statusOf,
   trunkRepository,
+  watchedController,
 } from "./repoFixture.mjs";
 
 /**
@@ -36,7 +37,7 @@ function buildFixture(t) {
   writeFileSync(join(fixture.repo, "keep.txt"), "keep\n");
   run(fixture.repo, "git", ["add", "keep.txt"]);
   run(fixture.repo, "git", ["commit", "-qm", "add keep"]);
-  return { ...fixture, controller: new Controller(fixture.repository) };
+  return { ...fixture, ...watchedController(fixture.repository) };
 }
 
 /**
@@ -130,19 +131,20 @@ test("a rename is reversed on both sides", async t => {
 });
 
 test("discarding leaves history alone and reports the command it ran", async t => {
-  const { repo, controller } = buildFixture(t);
+  const { repo, controller, operations } = buildFixture(t);
   const head = shaOf(repo, "HEAD");
   writeFileSync(join(repo, "feature.txt"), "edited\n");
 
   const result = await controller.handle("discard", { paths: ["feature.txt"] });
 
   assert.equal(result.ok, true);
-  assert.equal(result.log?.title, "Discard feature.txt");
+  const operation = present(operations.at(-1), "the discard's operation");
+  assert.equal(operation.title, "Discard feature.txt");
   assert.ok(
-    result.log?.commands.some(command =>
+    operation.commands.some(command =>
       command.startsWith("git checkout HEAD -- feature.txt")
     ),
-    `expected a checkout in ${JSON.stringify(result.log?.commands)}`
+    `expected a checkout in ${JSON.stringify(operation.commands)}`
   );
   // No ref moves, so Undo must not offer to reverse a discard: it restores refs, and the
   // content a discard destroyed was never in one.

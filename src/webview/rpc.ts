@@ -13,12 +13,11 @@
  */
 import type { UIRequest } from "#ui/actionPayload";
 import type { ActivityEvent } from "#ui/activity";
-import type { CommandLog } from "#ui/controller";
 
 /** The reply shape both hosts answer with, mirroring `ActionResult`. */
 export type RpcResult<T = unknown> =
-  | { ok: true; data?: T; log?: CommandLog }
-  | { ok: false; error: string; command?: string; log?: CommandLog };
+  | { ok: true; data?: T; activity?: number }
+  | { ok: false; error: string; command?: string; activity?: number };
 
 /**
  * Everything the extension host posts into the webview: a reply carrying the `id` of

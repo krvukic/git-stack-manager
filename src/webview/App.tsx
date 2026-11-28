@@ -5,8 +5,8 @@
  * actions live in one hook per surface — `useRepositoryActions` for the top bar and the conflict
  * banner, `useCommitActions` for the tree and the commit panel, `useWorkingCopy` for the
  * uncommitted changes, `useCommitFiles` for the reads. What stays here is what no single surface
- * owns: which commit is selected, which drawer is open, how much of the command log went unseen,
- * and the sidebar's width.
+ * owns: which commit is selected, which drawer is open, whether the Activity panel is open, and
+ * the sidebar's width.
  *
  * Nothing here reads the DOM to decide what to draw. That is the substance of the port: the
  * previous version rebuilt the tree with `innerHTML` on every refresh and then had to put
@@ -15,11 +15,11 @@
  */
 import { useCallback, useMemo, useState } from "react";
 import { ActivityBar } from "./components/ActivityBar";
+import { ActivityPanel } from "./components/ActivityPanel";
 import {
   ChangesOverlay,
   type WorkingChoosing,
 } from "./components/ChangesOverlay";
-import { CommandLog } from "./components/CommandLog";
 import { CommitPanel } from "./components/CommitPanel";
 import { ConfigDrawer } from "./components/ConfigDrawer";
 import { ConflictBanner } from "./components/ConflictBanner";
@@ -55,9 +55,9 @@ import { useSmartlog } from "./state/useSmartlog";
 import { useStoredWidth } from "./state/useStoredWidth";
 import { useWorkingCopy } from "./state/useWorkingCopy";
 import {
-  readStoredLogHidden,
+  readStoredActivityOpen,
   readStoredSidebarWidth,
-  storeLogHidden,
+  storeActivityOpen,
   storeSidebarWidth,
 } from "./storage";
 
@@ -81,7 +81,7 @@ export function App({ settings }: { settings: HostSettings }) {
 
   const [openDrawer, setOpenDrawer] = useState<DrawerName | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
-  const [logHidden, setLogHidden] = useState(readStoredLogHidden);
+  const [activityOpen, setActivityOpen] = useState(readStoredActivityOpen);
 
   // Kept across loads and re-fitted to the window; the changes overlay's width works the same
   // way, through the same hook.
@@ -168,34 +168,11 @@ export function App({ settings }: { settings: HostSettings }) {
     void rpc("openUrl", { url });
   }, []);
 
-  /**
-   * How many entries arrived while the log was hidden, so a failed action's commands stay
-   * findable once its message, which never carries the commands, is dismissed.
-   *
-   * Derived from how long the log was when it was hidden, rather than counted in an effect.
-   * Counting meant a state update per entry, which is a second render for something already
-   * implied by the log's own length; and the effect had to ignore `logHidden` in its
-   * dependencies to avoid recounting on every toggle, which is exactly the shape that goes
-   * wrong later.
-   */
-  const [logLengthWhenHidden, setLogLengthWhenHidden] = useState<number | null>(
-    () => (readStoredLogHidden() ? 0 : null)
-  );
-  const unseenLogEntries =
-    logLengthWhenHidden === null
-      ? 0
-      : Math.max(0, smartlog.log.length - logLengthWhenHidden);
-
-  const toggleLog = useCallback(() => {
-    setLogHidden(hidden => {
-      const next = !hidden;
-      storeLogHidden(next);
-      // Hiding marks where the log had got to; showing clears the mark, which is what makes
-      // the count zero again.
-      setLogLengthWhenHidden(next ? smartlog.log.length : null);
-      return next;
-    });
-  }, [smartlog.log.length]);
+  /** Kept across loads, so the panel a reader opened is still open after a reload. */
+  const showActivity = useCallback((open: boolean) => {
+    storeActivityOpen(open);
+    setActivityOpen(open);
+  }, []);
 
   const toggleDrawer = useCallback((name: string) => {
     setOpenDrawer(current => (current === name ? null : (name as DrawerName)));
@@ -234,7 +211,7 @@ export function App({ settings }: { settings: HostSettings }) {
     onAbsorb: () => void workingCopy.previewAbsorb(),
     onUndo: () => void repository.undoLast(),
     onRefresh: () => void smartlog.refresh(),
-    onToggleLog: toggleLog,
+    onToggleActivity: () => showActivity(!activityOpen),
     onToggleHelp: () => toggleDrawer("help"),
     onCloseTopmost: closeTopmost,
   });
@@ -262,26 +239,21 @@ export function App({ settings }: { settings: HostSettings }) {
       <TopBar
         model={model}
         version={settings.version}
-        logHidden={logHidden}
-        unseenLogEntries={unseenLogEntries}
+        activityOpen={activityOpen}
         openDrawer={openDrawer}
         pullRequestsLoading={smartlog.pullRequestsLoading}
         pulling={repository.pulling}
         onPull={() => void repository.pull()}
         onUndo={() => void repository.undoLast()}
         onRefresh={() => void smartlog.refresh()}
-        onToggleLog={toggleLog}
-        onShowLog={() => {
-          if (logHidden) {
-            toggleLog();
-          }
-        }}
+        onToggleActivity={() => showActivity(!activityOpen)}
+        onOpenActivity={() => showActivity(true)}
         onToggleDrawer={toggleDrawer}
       />
       <ActivityBar />
       <div id="main" className="flex min-h-0 flex-1">
-        {/* The left column stacks the tree over the command log: the log takes the bottom
-            quarter, and the tree scrolls in what remains. The panel spans the full height at
+        {/* The left column stacks the tree over the Activity panel: while it is open the
+            panel takes the bottom quarter, and the tree scrolls in what remains. The panel spans the full height at
             the right. `min-w-0` so a long subject shrinks the column rather than widening it. */}
         <div id="left" className="flex min-w-0 flex-1 flex-col">
           <ConflictBanner
@@ -303,7 +275,7 @@ export function App({ settings }: { settings: HostSettings }) {
             onClose={() => toggleDrawer("help")}
           />
           {/* Bottom padding well past the last row, so the deepest stack is not flush
-              against the log panel and can still be scrolled clear of it. */}
+              against the Activity panel and can still be scrolled clear of it. */}
           <div id="tree" className={TREE_SCROLLER}>
             {model.uncommitted.length ? (
               <WorkingCopy
@@ -365,16 +337,7 @@ export function App({ settings }: { settings: HostSettings }) {
               onOpenUrl={openUrl}
             />
           </div>
-          <CommandLog
-            entries={smartlog.log}
-            hidden={logHidden}
-            onClear={() => {
-              smartlog.setLog([]);
-              // The mark has to move too, or clearing while hidden leaves the button
-              // counting entries that no longer exist.
-              setLogLengthWhenHidden(logHidden ? 0 : null);
-            }}
-          />
+          <ActivityPanel hidden={!activityOpen} />
         </div>
         <Splitter
           isOpen={Boolean(selectedCommit)}

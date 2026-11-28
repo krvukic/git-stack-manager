@@ -15,7 +15,7 @@ import { classes } from "../classes";
 export type ButtonVariant = "primary" | "secondary";
 /**
  * `small` is the size for a button inside a row — the working-copy actions, a drawer's Close,
- * the log's Clear — where a full-size button would out-measure the text beside it.
+ * a message's Copy — where a full-size button would out-measure the text beside it.
  *
  * There was a third size, `compact`, which differed from `small` only in being 10px wide rather
  * than 8px. Collapsing the app's two spacing steps onto one made the two identical, which is

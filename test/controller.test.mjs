@@ -12,10 +12,13 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import * as payload from "#ui/actionPayload";
-import { Controller } from "#ui/controller";
 import { run } from "../scripts/git-fixture.mjs";
 import { present } from "./present.mjs";
-import { stackBranches, trunkRepository } from "./repoFixture.mjs";
+import {
+  stackBranches,
+  trunkRepository,
+  watchedController,
+} from "./repoFixture.mjs";
 
 /** @typedef {import("#ui/renderModel").RenderModel} RenderModel */
 
@@ -25,7 +28,7 @@ function buildController(t) {
   stackBranches(fixture.repo, [
     { branch: "feature", file: "a.txt", message: "feat: A", content: "A\n" },
   ]);
-  return { ...fixture, controller: new Controller(fixture.repository) };
+  return { ...fixture, ...watchedController(fixture.repository) };
 }
 
 test("an unknown action is reported, not thrown", async t => {
@@ -52,7 +55,7 @@ test("a missing required field names the field", async t => {
  * with a git message about a ref rather than anything about the form.
  */
 test("the commit action treats an empty branch as none, and a named one as a branch", async t => {
-  const { repo, controller } = buildController(t);
+  const { repo, controller, operations } = buildController(t);
   run(repo, "git", ["switch", "feature"]);
   writeFileSync(join(repo, "new.txt"), "new\n");
 
@@ -80,8 +83,8 @@ test("the commit action treats an empty branch as none, and a named one as a bra
     "side"
   );
   assert.equal(run(repo, "git", ["branch", "--show-current"]), "side");
-  // The log is what the command panel prints, so the branch had better be in it.
-  const { commands } = present(forked.log, "the commit's command log");
+  // The Activity panel prints the commands, so the branch had better be among them.
+  const { commands } = present(operations.at(-1), "the commit's operation");
   assert.ok(
     commands.some(command => command.startsWith("git switch --create side")),
     commands.join("\n")
@@ -168,8 +171,8 @@ test("a rebase onto a named commit reaches the planner, which refuses a commit's
   assert.match(result.error, /already sit on that destination/);
 });
 
-test("a mutating action returns the fresh model and its command log together", async t => {
-  const { repo, controller } = buildController(t);
+test("a mutating action returns the fresh model, and reports the commands it ran", async t => {
+  const { repo, controller, operations } = buildController(t);
   const before = await controller.model();
   const commit = present(
     before.rows.find(row => row.type === "commit"),
@@ -181,11 +184,11 @@ test("a mutating action returns the fresh model and its command log together", a
     message: "feat: A, reworded",
   });
   assert.equal(result.ok, true);
-  // The log is what the command panel shows; a mutation with no log would look
-  // like nothing happened.
-  const log = present(result.log, "the command log");
-  assert.equal(log.title, "Amend message");
-  assert.ok(log.commands.length > 0);
+  // The Activity panel lists the operation with its commands; a mutation with none would
+  // look like nothing happened.
+  const operation = present(operations.at(-1), "the amend's operation");
+  assert.equal(operation.title, "Amend message");
+  assert.ok(operation.commands.length > 0);
   // The returned model already reflects the edit, so the UI needs no second read.
   const { model } = /** @type {{ model: RenderModel }} */ (result.data);
   const subjects = model.rows

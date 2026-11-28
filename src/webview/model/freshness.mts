@@ -62,6 +62,6 @@ export function describeFreshness(
     description:
       (state.lastError || "The last pull request refresh failed.") +
       (age ? " Badges shown are from the last successful refresh." : "") +
-      " See the Git Stack Manager output channel for the fetch log.",
+      " The Activity panel lists each attempt's command and outcome.",
   };
 }

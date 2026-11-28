@@ -28,19 +28,24 @@ export async function expectMessage(page, text) {
 }
 
 /**
- * Wait for an action's own response, identified by the entry it adds to the command log.
+ * Wait for an action's own response, identified by the entry it adds to the Activity panel.
  *
  * Refresh raises no message, so there is nothing else to wait on: asserting on the new row
- * alone would pass against whatever the page already showed. The log entry appears only
- * when the action's own response lands.
+ * alone would pass against whatever the page already showed. The entry appears only when the
+ * action's own operation ends. The panel is closed unless a test opens it, so this counts the
+ * entry rather than asking whether it is visible.
  *
  * @param {import("@playwright/test").Page} page
  * @param {string} title
  */
 export async function expectLogEntry(page, title) {
   await expect(
-    page.locator("#log-body .log-entry .log-title", { hasText: title })
-  ).toBeVisible();
+    page
+      .locator("#activity-body .activity-entry .activity-title", {
+        hasText: title,
+      })
+      .first()
+  ).toBeAttached();
 }
 
 /** The menu entry most rebase tests click, exactly as the menu prints it. */

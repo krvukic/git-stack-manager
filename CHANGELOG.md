@@ -3,6 +3,33 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-11-28
+
+### Added
+
+- An **Activity** panel in place of the command log. It lists what is running and queued,
+  then each finished operation, newest first: whether it succeeded, how long it took, the
+  messages it raised, and the git commands it ran. **Copy** takes a whole entry.
+- A failed operation keeps its commands. The command log showed nothing for an action that
+  failed.
+- The panel lists every pull request fetch, with each `gh` call's duration and outcome, in
+  both hosts.
+- Clicking the slot beside Refresh opens the panel.
+
+### Changed
+
+- **Activity** replaces **Show log** in the top bar, and `l` opens the panel. The panel is
+  closed until you open it, and stays as you left it across a reload. It keeps the last
+  hundred entries.
+- Twenty-two snapshots are re-recorded: the top bar's button changed, and the panel is no
+  longer open under the tree.
+
+### Removed
+
+- The **Git Stack Manager** output channel. The Activity panel holds what it held.
+- The command log's **Clear** button, and the count of unseen entries on **Show log**. An
+  error now stays in the message box, so nothing goes unseen while the panel is closed.
+
 ## [1.12.0] - 2026-11-28
 
 ### Added

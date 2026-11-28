@@ -2,7 +2,7 @@
  * The smartlog's state, and every action that changes it.
  *
  * One hook rather than a store: the whole UI reads one `RenderModel` and the actions all
- * do the same thing to it — run one RPC, append its command log, adopt the model it
+ * do the same thing to it — run one RPC, report its outcome, adopt the model it
  * returns. Nothing here reaches into the DOM, so what the previous version needed a
  * `sync…` function for (button labels, disabled states, selection counts) is now derived
  * where it is rendered.
@@ -14,16 +14,14 @@
  * rebuilding it, so the caret no longer needs saving and restoring either.
  */
 import type { FileChange } from "#git/snapshot";
-import type { CommandLog } from "#ui/controller";
 import type { RenderModel } from "#ui/renderModel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { inWebview, onHostRefresh, rpc, type RpcResult } from "../rpc";
+import { recordMessage } from "./useActivity";
 import { useMessages } from "./useMessages";
 
 /** How often the browser host re-reads. In the webview, a file watcher drives the re-read. */
 const POLL_INTERVAL = 5_000;
-
-export type LogEntry = CommandLog & { id: number };
 
 /**
  * What the commit form holds between keystrokes.
@@ -38,9 +36,13 @@ export function useSmartlog() {
   const [model, setModel] = useState<RenderModel | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedSha, setSelectedSha] = useState<string | null>(null);
-  const { messages, showMessage, dismissError, stepError, holdInfo } =
-    useMessages();
-  const [log, setLog] = useState<LogEntry[]>([]);
+  const {
+    messages,
+    showMessage: showInBox,
+    dismissError,
+    stepError,
+    holdInfo,
+  } = useMessages();
   const [pickedPaths, setPickedPaths] = useState<Set<string>>(new Set());
   const [commitDraft, setCommitDraft] = useState<CommitDraft>({
     subject: "",
@@ -65,16 +67,36 @@ export function useSmartlog() {
    * it state would re-render on every poll that changed nothing.
    */
   const knownPaths = useRef<Set<string>>(new Set());
-  const logId = useRef(0);
   const pullRequestsRequested = useRef(false);
 
-  /** Append the commands an action ran, skipping an action that ran none. */
-  const appendLog = useCallback((entry: CommandLog | undefined) => {
-    if (!entry?.commands?.length) {
-      return;
-    }
-    setLog(entries => [...entries, { ...entry, id: ++logId.current }]);
-  }, []);
+  /** The operation whose reply is being handled, or null between replies. */
+  const reportingOn = useRef<number | null>(null);
+
+  /**
+   * Report an outcome: in the message box now, and in the Activity panel for afterwards,
+   * under the operation whose reply raised it. An error stays in the box until it is
+   * dismissed, and `command` is the `git` or `gh` command whose output it is.
+   */
+  const showMessage = useCallback(
+    (text: string, isError = true, command?: string) => {
+      showInBox(text, isError, command);
+      recordMessage(reportingOn.current, text, isError);
+    },
+    [showInBox]
+  );
+
+  /** Run `report`, with each message it shows filed under the operation `response` names. */
+  const reportingFor = useCallback(
+    <T>(response: RpcResult<unknown>, report: () => T): T => {
+      reportingOn.current = response.activity ?? null;
+      try {
+        return report();
+      } finally {
+        reportingOn.current = null;
+      }
+    },
+    []
+  );
 
   /**
    * Reconcile the selection with what git now reports.
@@ -137,7 +159,7 @@ export function useSmartlog() {
       setPullRequestsLoading(false);
       if (!response.ok) {
         if (force) {
-          showMessage(response.error);
+          reportingFor(response, () => showMessage(response.error));
         }
         // The transport failed, so no model arrived to carry the outcome. Say so in the
         // header anyway, or a timeout leaves it reading as a success.
@@ -169,22 +191,24 @@ export function useSmartlog() {
       }
       // Explain an empty result only when it was asked for, so a plain git repository
       // does not nag on every open.
-      if (force && response.data.pullRequestNotice) {
-        showMessage(response.data.pullRequestNotice, false);
+      const notice = response.data.pullRequestNotice;
+      if (force && notice) {
+        reportingFor(response, () => showMessage(notice, false));
       }
     },
-    [adoptModel, showMessage]
+    [adoptModel, reportingFor, showMessage]
   );
 
   const loadModel = useCallback(
-    async (silent = false, shouldLog = false) => {
+    async (silent = false, asRefresh = false) => {
+      // `refresh` makes the host list this read in the Activity panel, under the button's name.
       const response = await rpc<RenderModel>(
         "model",
-        shouldLog ? { log: true } : {}
+        asRefresh ? { refresh: true } : {}
       );
       if (!response.ok) {
         if (!silent) {
-          showMessage(response.error);
+          reportingFor(response, () => showMessage(response.error));
         }
         // Replace the placeholder so a first-load failure carries its reason instead of
         // freezing; a later poll that recovers re-renders.
@@ -196,9 +220,6 @@ export function useSmartlog() {
         });
         return;
       }
-      if (shouldLog) {
-        appendLog(response.log);
-      }
       setLoadError(null);
       adoptModel(response.data!);
       // Pull request status costs a ~1s `gh` round trip, so the first paint uses whatever
@@ -208,7 +229,7 @@ export function useSmartlog() {
         void loadPullRequests(false);
       }
     },
-    [adoptModel, appendLog, loadPullRequests, showMessage]
+    [adoptModel, loadPullRequests, reportingFor, showMessage]
   );
 
   /**
@@ -250,7 +271,8 @@ export function useSmartlog() {
   }, [loadModel, refresh]);
 
   /**
-   * Run a mutating action: one RPC, its commands into the log, then the model it returns.
+   * Run a mutating action: one RPC, then the model it returns. Each message that the reply
+   * raises is filed under the action's operation in the Activity panel.
    *
    * `selectSha` follows the commit a rewrite produced, because every history edit
    * replaces the commit it touched — so the sha the panel was open on no longer exists,
@@ -270,27 +292,28 @@ export function useSmartlog() {
       } = {}
     ): Promise<RpcResult<T>> => {
       const response = await rpc<T>(action, payload);
-      appendLog(response.log);
-      if (!response.ok) {
-        showMessage(response.error, true, response.command);
-        if (options.reloadOnError) {
-          void loadModel(true);
+      return reportingFor(response, () => {
+        if (!response.ok) {
+          showMessage(response.error, true, response.command);
+          if (options.reloadOnError) {
+            void loadModel(true);
+          }
+          return response;
         }
+        const data = response.data as T;
+        const next = options.modelFrom?.(data);
+        if (next) {
+          adoptModel(next);
+        }
+        const sha = options.selectSha?.(data);
+        if (sha !== undefined) {
+          setSelectedSha(sha);
+        }
+        options.onSuccess?.(data);
         return response;
-      }
-      const data = response.data as T;
-      const next = options.modelFrom?.(data);
-      if (next) {
-        adoptModel(next);
-      }
-      const sha = options.selectSha?.(data);
-      if (sha !== undefined) {
-        setSelectedSha(sha);
-      }
-      options.onSuccess?.(data);
-      return response;
+      });
     },
-    [adoptModel, appendLog, loadModel, showMessage]
+    [adoptModel, loadModel, reportingFor, showMessage]
   );
 
   const setPicked = useCallback((path: string, picked: boolean) => {
@@ -328,9 +351,6 @@ export function useSmartlog() {
     dismissError,
     stepError,
     holdInfo,
-    log,
-    setLog,
-    appendLog,
     pickedPaths,
     setPicked,
     toggleAllPicked,

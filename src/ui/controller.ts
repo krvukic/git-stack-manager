@@ -7,6 +7,7 @@
  * neighbour. Host-specific actions ("openFile", "openUrl") are handled by each host
  * before it reaches here.
  */
+import { AsyncLocalStorage } from "async_hooks";
 import { branchTips, Repository } from "#app/repository";
 import { errorMessage, shortSha } from "#core/values";
 import { GitError } from "#git/runner";
@@ -24,20 +25,8 @@ import {
 import { ActivityEvent, ActivityKind, ActivityRegistry } from "#ui/activity";
 import { buildModel, RenderModel } from "#ui/renderModel";
 
-/**
- * A `log` entry rides alongside every result so the UI's command panel can show
- * exactly what an action executed. `title` labels the action (Goto, Refresh…);
- * `commands` are the terminal-form git invocations, in order. The model rebuild
- * that follows a mutation is deliberately NOT captured — only the mutation's own
- * commands, so the log reads like what a user would type by hand.
- */
-export type CommandLog = {
-  title: string;
-  commands: string[];
-};
-
 export type ActionResult =
-  | { ok: true; data?: unknown; log?: CommandLog }
+  | { ok: true; data?: unknown; activity?: number }
   | {
       ok: false;
       error: string;
@@ -46,7 +35,7 @@ export type ActionResult =
        * that the extension worded, where no command failed.
        */
       command?: string;
-      log?: CommandLog;
+      activity?: number;
     };
 
 /** One entry in the action table. */
@@ -56,12 +45,11 @@ type ActionHandler = (
 ) => Promise<ActionResult>;
 
 /**
- * The reads that report themselves, each with the title the top bar's slot shows for one that
- * runs long. The writes name themselves, through `Controller.logged`.
+ * The reads that the Activity panel does not list, each with the title the top bar's slot
+ * shows for one that runs long. Every other action names itself, through `Controller.logged`.
  */
 const READ_TITLES: Record<string, string> = {
   model: "Read repository",
-  pullRequests: "Pull requests",
   files: "Read files",
   lineCounts: "Count lines",
   absorbPlan: "Plan absorb",
@@ -74,6 +62,11 @@ const READ_TITLES: Record<string, string> = {
 
 export class Controller {
   private readonly activity: ActivityRegistry;
+  /**
+   * The action being handled, so its reply can name the operation it ran. The webview files
+   * the message it shows for the reply under that operation in the Activity panel.
+   */
+  private readonly handling = new AsyncLocalStorage<{ activity?: number }>();
 
   constructor(
     readonly repository: Repository,
@@ -121,31 +114,48 @@ export class Controller {
   }
 
   /**
-   * Run `run` as an operation named `title`, and record the commands it executes. A `write`
-   * unless the caller says that it only reads.
+   * Run `run` as an operation named `title`, which the Activity panel lists with the commands
+   * it executes. A `write` unless the caller says that it only reads.
+   *
+   * Only the mutation's own commands are recorded, not the model rebuild that follows it, so
+   * the entry reads like what a user would type by hand.
    */
   async logged<T>(
     title: string,
     run: () => Promise<T>,
     kind: ActivityKind = "write"
-  ): Promise<{ value: T; log: CommandLog }> {
-    const { value, commands } = await this.activity.run(title, kind, run);
-    return { value, log: { title, commands } };
+  ): Promise<{ value: T }> {
+    return this.operate(title, kind, run, true);
+  }
+
+  private async operate<T>(
+    title: string,
+    kind: ActivityKind,
+    run: () => Promise<T>,
+    listed: boolean
+  ): Promise<{ value: T }> {
+    const handled = this.handling.getStore();
+    const running = this.activity.run(title, kind, run, listed);
+    // Named before it ends, so a reply to a failure carries the operation too.
+    if (handled) {
+      handled.activity ??= this.activity.newestId;
+    }
+    return running;
   }
 
   /**
-   * Run a history edit under both the command log and an undo checkpoint, then
+   * Run a history edit as a listed operation with an undo checkpoint, then
    * return the fresh model alongside whatever the edit produced. Every mutating
    * action shares this shape.
    */
   async edit<T>(
     title: string,
     run: () => Promise<T>
-  ): Promise<{ value: T; log: CommandLog; model: RenderModel }> {
-    const { value, log } = await this.logged(title, () =>
+  ): Promise<{ value: T; model: RenderModel }> {
+    const { value } = await this.logged(title, () =>
       this.repository.undoable(title, run)
     );
-    return { value, log, model: await this.model() };
+    return { value, model: await this.model() };
   }
 
   async handle(action: string, rawPayload: unknown): Promise<ActionResult> {
@@ -153,26 +163,29 @@ export class Controller {
     if (!handler) {
       return { ok: false, error: `Unknown action: ${action}` };
     }
+    const handled: { activity?: number } = {};
     try {
       const payload = toActionPayload(rawPayload);
       const title = READ_TITLES[action];
-      // An explicit Refresh names itself, as a write does.
-      if (
+      const result = await this.handling.run(handled, () =>
+        // An explicit Refresh names itself, as a write does.
         title === undefined ||
-        (action === "model" && readFlag(payload, "log"))
-      ) {
-        return await handler(this, payload);
-      }
-      return (
-        await this.activity.run(title, "background", () =>
-          handler(this, payload)
-        )
-      ).value;
+        (action === "model" && readFlag(payload, "refresh"))
+          ? handler(this, payload)
+          : this.operate(
+              title,
+              "background",
+              () => handler(this, payload),
+              false
+            ).then(({ value }) => value)
+      );
+      return { ...result, ...handled };
     } catch (error: unknown) {
       return {
         ok: false,
         error: errorMessage(error),
         ...failedCommand(error),
+        ...handled,
       };
     }
   }
@@ -194,15 +207,15 @@ function failedCommand(error: unknown): { command?: string } {
  */
 const ACTIONS: Record<string, ActionHandler> = {
   /**
-   * Polling and the refresh signals also call this; only an explicit *Refresh* sets `log`,
-   * so the command panel is not flooded by background reads. The entry's title repeats the
+   * Polling and the refresh signals also call this; only an explicit *Refresh* sets `refresh`,
+   * so the Activity panel is not flooded by background reads. The entry's title repeats the
    * button's own label, so a reader can trace an entry back to what they pressed.
    */
   async model(controller, payload) {
-    if (!readFlag(payload, "log")) {
+    if (!readFlag(payload, "refresh")) {
       return { ok: true, data: await controller.model() };
     }
-    const { value, log } = await controller.logged(
+    const { value } = await controller.logged(
       "Refresh",
       () => controller.read(),
       "background"
@@ -210,7 +223,6 @@ const ACTIONS: Record<string, ActionHandler> = {
     return {
       ok: true,
       data: controller.buildFrom(value.snapshot, value.sequence),
-      log,
     };
   },
 
@@ -224,9 +236,15 @@ const ACTIONS: Record<string, ActionHandler> = {
    */
   async pullRequests(controller, payload) {
     const { snapshot, sequence } = await controller.read();
-    await controller.repository.pullRequests.refresh(
-      branchTips(snapshot),
-      readFlag(payload, "force")
+    // Listed without the read above, so the entry holds the `gh` calls and nothing else.
+    await controller.logged(
+      "Pull requests",
+      () =>
+        controller.repository.pullRequests.refresh(
+          branchTips(snapshot),
+          readFlag(payload, "force")
+        ),
+      "background"
     );
     return { ok: true, data: controller.buildFrom(snapshot, sequence) };
   },
@@ -330,22 +348,21 @@ const ACTIONS: Record<string, ActionHandler> = {
    * which is a `git reset`, not an undo of anything the user did here.
    */
   async pull(controller) {
-    const { value, log } = await controller.logged("Pull", () =>
+    const { value } = await controller.logged("Pull", () =>
       controller.repository.pull()
     );
     return {
       ok: true,
       data: { ...value, model: await controller.model() },
-      log,
     };
   },
 
   async checkout(controller, payload) {
     const ref = requireString(payload, "ref");
-    const { log } = await controller.logged(`Goto ${ref}`, () =>
+    await controller.logged(`Goto ${ref}`, () =>
       controller.repository.checkout(ref, readFlag(payload, "detach"))
     );
-    return { ok: true, data: await controller.model(), log };
+    return { ok: true, data: await controller.model() };
   },
 
   /**
@@ -355,13 +372,12 @@ const ACTIONS: Record<string, ActionHandler> = {
    * upstream, and reversing it is a `git reset`.
    */
   async gotoTrunk(controller) {
-    const { value, log } = await controller.logged("Goto trunk", () =>
+    const { value } = await controller.logged("Goto trunk", () =>
       controller.repository.gotoTrunk()
     );
     return {
       ok: true,
       data: { ...value, model: await controller.model() },
-      log,
     };
   },
 
@@ -371,17 +387,17 @@ const ACTIONS: Record<string, ActionHandler> = {
     // Read once and hand the snapshot to the reword, so the rewrite does not walk
     // the history the render already covered.
     const snapshot = await controller.repository.read();
-    const { value, log, model } = await controller.edit("Amend message", () =>
+    const { value, model } = await controller.edit("Amend message", () =>
       controller.repository.reword(snapshot, sha, message)
     );
-    return { ok: true, data: { newSha: value.newSha, model }, log };
+    return { ok: true, data: { newSha: value.newSha, model } };
   },
 
   async amendChanges(controller) {
-    const { log, model } = await controller.edit("Amend working changes", () =>
+    const { model } = await controller.edit("Amend working changes", () =>
       controller.repository.amendChangesIntoHead()
     );
-    return { ok: true, data: model, log };
+    return { ok: true, data: model };
   },
 
   /**
@@ -393,7 +409,7 @@ const ACTIONS: Record<string, ActionHandler> = {
     const message = requireString(payload, "message");
     const lines = readLineSelections(payload, "lines");
     const branch = optionalString(payload, "branch");
-    const { value, log, model } = await controller.edit("Commit", () =>
+    const { value, model } = await controller.edit("Commit", () =>
       controller.repository.commit(paths, message, lines, branch)
     );
     return {
@@ -404,7 +420,6 @@ const ACTIONS: Record<string, ActionHandler> = {
         branch: value.branch,
         model,
       },
-      log,
     };
   },
 
@@ -417,14 +432,12 @@ const ACTIONS: Record<string, ActionHandler> = {
     const paths = readStringList(payload, "paths");
     const target = optionalString(payload, "sha");
     const lines = readLineSelections(payload, "lines");
-    const { value, log, model } = await controller.edit(
-      "Amend into commit",
-      () => controller.repository.amendInto(paths, target, lines)
+    const { value, model } = await controller.edit("Amend into commit", () =>
+      controller.repository.amendInto(paths, target, lines)
     );
     return {
       ok: true,
       data: { newSha: value.newSha, committed: value.committed, model },
-      log,
     };
   },
 
@@ -435,19 +448,18 @@ const ACTIONS: Record<string, ActionHandler> = {
    */
   async discard(controller, payload) {
     const paths = readStringList(payload, "paths");
-    const { value, log } = await controller.logged(discardTitle(paths), () =>
+    const { value } = await controller.logged(discardTitle(paths), () =>
       controller.repository.discard(paths)
     );
     return {
       ok: true,
       data: { ...value, model: await controller.model() },
-      log,
     };
   },
 
   async absorb(controller, payload) {
     const target = optionalString(payload, "sha");
-    const { value, log, model } = await controller.edit("Absorb", () =>
+    const { value, model } = await controller.edit("Absorb", () =>
       controller.repository.absorb(target)
     );
     return {
@@ -458,17 +470,16 @@ const ACTIONS: Record<string, ActionHandler> = {
         skippedHunks: value.skippedHunks,
         model,
       },
-      log,
     };
   },
 
   async fold(controller, payload) {
     const sha = requireString(payload, "sha");
-    const { value, log, model } = await controller.edit(
+    const { value, model } = await controller.edit(
       "Fold into commit below",
       () => controller.repository.fold(sha)
     );
-    return { ok: true, data: { ...value, model }, log };
+    return { ok: true, data: { ...value, model } };
   },
 
   async split(controller, payload) {
@@ -476,38 +487,37 @@ const ACTIONS: Record<string, ActionHandler> = {
     const selected = readStringList(payload, "selected");
     const firstMessage = optionalString(payload, "firstMessage");
     const secondMessage = optionalString(payload, "secondMessage");
-    const { value, log, model } = await controller.edit("Split commit", () =>
+    const { value, model } = await controller.edit("Split commit", () =>
       controller.repository.split(sha, selected, firstMessage, secondMessage)
     );
-    return { ok: true, data: { ...value, model }, log };
+    return { ok: true, data: { ...value, model } };
   },
 
   async rebase(controller, payload) {
     const sha = requireString(payload, "sha");
     const destination = parseDestination(payload);
     const title = rebaseTitle(destination);
-    const { value, log, model } = await controller.edit(title, () =>
+    const { value, model } = await controller.edit(title, () =>
       controller.repository.rebase(sha, destination)
     );
-    return { ok: true, data: { ...value, model }, log };
+    return { ok: true, data: { ...value, model } };
   },
 
   async deleteBranch(controller, payload) {
     const branch = requireString(payload, "branch");
-    const { value, log, model } = await controller.edit(
-      `Delete ${branch}`,
-      () => controller.repository.deleteBranch(branch)
+    const { value, model } = await controller.edit(`Delete ${branch}`, () =>
+      controller.repository.deleteBranch(branch)
     );
-    return { ok: true, data: { ...value, model }, log };
+    return { ok: true, data: { ...value, model } };
   },
 
   async adoptRemoteStack(controller, payload) {
     const branch = requireString(payload, "branch");
-    const { value, log, model } = await controller.edit(
+    const { value, model } = await controller.edit(
       "Take GitHub's version",
       () => controller.repository.adoptRemoteStack(branch)
     );
-    return { ok: true, data: { ...value, model }, log };
+    return { ok: true, data: { ...value, model } };
   },
 
   /**
@@ -515,28 +525,27 @@ const ACTIONS: Record<string, ActionHandler> = {
    * and a checkpoint taken mid-rebase would describe a half-applied stack.
    */
   async rebaseContinue(controller) {
-    const { value, log } = await controller.logged("Continue rebase", () =>
+    const { value } = await controller.logged("Continue rebase", () =>
       controller.repository.continueRebase()
     );
     return {
       ok: true,
       data: { ...value, model: await controller.model() },
-      log,
     };
   },
 
   async rebaseAbort(controller) {
-    const { log } = await controller.logged("Abort rebase", () =>
+    await controller.logged("Abort rebase", () =>
       controller.repository.abortRebase()
     );
-    return { ok: true, data: await controller.model(), log };
+    return { ok: true, data: await controller.model() };
   },
 
   async mergetool(controller, payload) {
-    const { log } = await controller.logged("Launch merge tool", () =>
+    await controller.logged("Launch merge tool", () =>
       controller.repository.launchMergeTool(optionalString(payload, "path"))
     );
-    return { ok: true, data: await controller.model(), log };
+    return { ok: true, data: await controller.model() };
   },
 
   /**
@@ -546,21 +555,20 @@ const ACTIONS: Record<string, ActionHandler> = {
    */
   async deleteMergedBranches(controller, payload) {
     const branches = readStringList(payload, "branches");
-    const { value, log, model } = await controller.edit(
+    const { value, model } = await controller.edit(
       "Delete merged branches",
       () => controller.repository.deleteMergedBranches(branches)
     );
-    return { ok: true, data: { ...value, model }, log };
+    return { ok: true, data: { ...value, model } };
   },
 
   async undo(controller) {
-    const { value, log } = await controller.logged("Undo", () =>
+    const { value } = await controller.logged("Undo", () =>
       controller.repository.undo()
     );
     return {
       ok: true,
       data: { undone: value, model: await controller.model() },
-      log,
     };
   },
 
@@ -573,7 +581,7 @@ const ACTIONS: Record<string, ActionHandler> = {
    */
   async submit(controller, payload) {
     const branch = requireString(payload, "branch");
-    const { value, log } = await controller.logged(`Submit ${branch}`, () =>
+    const { value } = await controller.logged(`Submit ${branch}`, () =>
       controller.repository.submit(branch, {
         draftByDefault: readFlag(payload, "draftByDefault"),
         besideClosed: readFlag(payload, "besideClosed"),
@@ -584,7 +592,6 @@ const ACTIONS: Record<string, ActionHandler> = {
     return {
       ok: true,
       data: { ...value, model: await controller.model() },
-      log,
     };
   },
 
@@ -596,11 +603,11 @@ const ACTIONS: Record<string, ActionHandler> = {
   async setDraft(controller, payload) {
     const branch = requireString(payload, "branch");
     const draft = readFlag(payload, "draft");
-    const { log } = await controller.logged(
+    await controller.logged(
       `${draft ? "Draft" : "Ready for review"}: ${branch}`,
       () => controller.repository.setBranchDraft(branch, draft)
     );
-    return { ok: true, data: await controller.model(), log };
+    return { ok: true, data: await controller.model() };
   },
 
   /**
@@ -609,7 +616,7 @@ const ACTIONS: Record<string, ActionHandler> = {
    */
   async submitStack(controller, payload) {
     const branch = requireString(payload, "branch");
-    const { value, log } = await controller.logged("Submit stack", async () => {
+    const { value } = await controller.logged("Submit stack", async () => {
       const outcomes = await controller.repository.submitStack(branch, {
         draftByDefault: readFlag(payload, "draftByDefault"),
       });
@@ -621,7 +628,6 @@ const ACTIONS: Record<string, ActionHandler> = {
     return {
       ok: true,
       data: { ...value, model: await controller.model() },
-      log,
     };
   },
 
@@ -631,32 +637,29 @@ const ACTIONS: Record<string, ActionHandler> = {
    */
   async linkStack(controller, payload) {
     const branch = requireString(payload, "branch");
-    const { value, log } = await controller.logged(
-      `Link stack at ${branch}`,
-      () => controller.repository.linkStack(branch)
+    const { value } = await controller.logged(`Link stack at ${branch}`, () =>
+      controller.repository.linkStack(branch)
     );
     return {
       ok: true,
       data: { link: value, model: await controller.model() },
-      log,
     };
   },
 
   async unstack(controller, payload) {
     const branch = requireString(payload, "branch");
-    const { value, log } = await controller.logged(`Unstack ${branch}`, () =>
+    const { value } = await controller.logged(`Unstack ${branch}`, () =>
       controller.repository.unstack(branch)
     );
     return {
       ok: true,
       data: { stack: value, model: await controller.model() },
-      log,
     };
   },
 };
 
 /**
- * Name the discarded path in the command log when there is one, since that is what the reader
+ * Name the discarded path in the Activity panel when there is one, since that is what the reader
  * will want to recognise afterwards; a count carries a bulk discard, which no single path can.
  */
 function discardTitle(paths: string[]): string {

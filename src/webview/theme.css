@@ -164,7 +164,7 @@
    * `line-height: normal`, against Tailwind's preflight.
    *
    * Preflight sets `1.5` on `html`, which every element then inherits — and this UI has
-   * rows whose height is pinned in pixels while their contents are not. The command log's
+   * rows whose height is pinned in pixels while their contents are not. The Activity panel's
    * bar is 11px text: at `normal` it measures 28px, at `1.5` it measures 29.5px, and that
    * half pixel propagates until the page is a pixel taller than every recorded screenshot.
    * The rules this replaces never set a line-height, so `normal` is what they all assumed.
@@ -200,7 +200,7 @@
 
   /*
    * React mounts here, so #root is the flex column the top bar and #main are children of.
-   * `min-height: 0` as well as the full height: without it the log panel's percentage
+   * `min-height: 0` as well as the full height: without it the Activity panel's percentage
    * height resolves against an auto-sized parent and the tree stops scrolling.
    */
   #root {

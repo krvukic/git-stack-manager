@@ -1,6 +1,6 @@
 /**
  * The text inputs, their labels, and the uppercase heading those labels share with the
- * drawers, the command log, the absorb preview, and the context menu.
+ * drawers, the Activity panel, the absorb preview, and the context menu.
  *
  * Three panels write a commit message — the working copy's commit form, the commit panel's
  * editor, and the split panel's two subjects — and each had its own copy of the same box.

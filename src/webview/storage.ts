@@ -26,7 +26,7 @@ import {
 } from "./model/config.mjs";
 import { SIDEBAR_WIDTH_KEY } from "./model/sidebarWidth.mjs";
 
-export const LOG_HIDDEN_KEY = "gsm.commandLogHidden";
+const ACTIVITY_OPEN_KEY = "gsm.activityOpen";
 
 function readStored(key: string): string | null {
   try {
@@ -94,12 +94,13 @@ export function storeMessageHeight(key: string, height: number): void {
   writeStored(key, String(height));
 }
 
-export function readStoredLogHidden(): boolean {
-  return readStored(LOG_HIDDEN_KEY) === "true";
+/** Whether the Activity panel is open. Closed until the reader opens it. */
+export function readStoredActivityOpen(): boolean {
+  return readStored(ACTIVITY_OPEN_KEY) === "true";
 }
 
-export function storeLogHidden(hidden: boolean): void {
-  writeStored(LOG_HIDDEN_KEY, String(hidden));
+export function storeActivityOpen(open: boolean): void {
+  writeStored(ACTIVITY_OPEN_KEY, String(open));
 }
 
 const ASKED_MERGED_BRANCHES_KEY = "gsm.askedMergedBranches";

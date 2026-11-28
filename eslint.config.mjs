@@ -248,14 +248,14 @@ export default typescriptEslint.config(
        * allowlist had to come first. Three kinds, and the kind determines whether removing
        * one is safe:
        *
-       * - Selected by the end-to-end suite (`chip`, `chooselines`, `ci`, `dffile`, `dfimage`,
-       *   `dfline`, `excluded`, `fp`, `hunk`, `hunk-head`, `iconbtn`, `item`, `linecount`,
-       *   `ln`, `log-cmd`, `log-entry`, `log-title`, `open`, `pick`, `pickfile`, `pickhunk`,
-       *   `pickline`, `prbadge`, `review`, `seg`, `whole`). Deleting one breaks a test rather
-       *   than the appearance.
-       * - Targeted by a descendant selector from a parent's class string (`btnrow`, `code`,
-       *   `mark`, `st`, and the `graph.css` set). `[&>.mark]:text-add` in `ChangesOverlay` is
-       *   the shape — the parent names the child, so nothing here is dead.
+       * - Selected by the end-to-end suite (`activity-command`, `activity-entry`,
+       *   `activity-title`, `chip`, `chooselines`, `ci`, `dffile`, `dfimage`, `dfline`,
+       *   `excluded`, `fp`, `hunk`, `hunk-head`, `iconbtn`, `item`, `linecount`, `ln`, `open`,
+       *   `pick`, `pickfile`, `pickhunk`, `pickline`, `prbadge`, `review`, `seg`). Deleting one
+       *   breaks a test rather than the appearance.
+       * - Targeted by a descendant selector from a parent's class string (`code`, `mark`, and
+       *   the `graph.css` set). `[&>.mark]:text-add` in `ChangesOverlay` is the shape — the
+       *   parent names the child, so nothing here is dead.
        * - Styled by `graph.css`, which is hand-written CSS Tailwind never emitted
        *   (`badge`, `basehint`, `clickable`, `content`, `ellipsis-label`, `ellipsis-row`,
        *   `foreign`, `goto-btn`, `halo`, `node`, `pill`, `pillgroup`, `rail`, `railfill`,
@@ -268,10 +268,11 @@ export default typescriptEslint.config(
         "error",
         {
           ignore: [
+            "^activity-command$",
+            "^activity-entry$",
+            "^activity-title$",
             "^badge$",
             "^basehint$",
-            "^branchrow$",
-            "^btnrow$",
             "^chip$",
             "^chooselines$",
             "^ci$",
@@ -280,7 +281,6 @@ export default typescriptEslint.config(
             "^commitdate$",
             "^content$",
             "^dffile$",
-            "^dfhunk$",
             "^dfimage$",
             "^dfline$",
             "^discard$",
@@ -299,9 +299,6 @@ export default typescriptEslint.config(
             "^linecount$",
             "^linecounts$",
             "^ln$",
-            "^log-cmd$",
-            "^log-entry$",
-            "^log-title$",
             "^mark$",
             "^node$",
             "^open$",
@@ -318,10 +315,8 @@ export default typescriptEslint.config(
             "^row$",
             "^seg$",
             "^sha$",
-            "^st$",
             "^subject$",
             "^trailing$",
-            "^whole$",
             "^youarehere$",
           ],
         },

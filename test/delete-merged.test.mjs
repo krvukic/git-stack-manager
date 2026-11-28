@@ -14,7 +14,6 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { deleteMergedBranches, mergedBranches } from "#history/pruneMerged";
-import { Controller } from "#ui/controller";
 import { commitFile, run } from "../scripts/git-fixture.mjs";
 import { present } from "./present.mjs";
 import {
@@ -23,6 +22,7 @@ import {
   shaOf,
   stackBranches,
   trunkRepository,
+  watchedController,
 } from "./repoFixture.mjs";
 
 /** @typedef {import("#github/pullRequests").PullRequestStatus} PullRequestStatus */
@@ -60,7 +60,7 @@ function buildFixture(t) {
     { branch: "feature-b", file: "b.txt", message: "feat: B" },
   ]);
   run(fixture.repo, "git", ["switch", "-q", "main"]);
-  return { ...fixture, controller: new Controller(fixture.repository) };
+  return { ...fixture, ...watchedController(fixture.repository) };
 }
 
 /**
@@ -103,7 +103,7 @@ function reasonFor(merged, name) {
 }
 
 /**
- * @param {Controller} controller
+ * @param {import("#ui/controller").Controller} controller
  * @param {string[]} branches
  */
 async function requestDeletion(controller, branches) {
@@ -336,7 +336,10 @@ test("a deleted branch takes its upstream config with it", async t => {
   assert.throws(() =>
     run(fixture.repo, "git", ["config", "--get", "branch.feature-b.remote"])
   );
-  // What ran is in the command log, as for every other edit.
-  const commands = present(result.log, "the deletion's command log").commands;
+  // What ran is in the Activity panel, as for every other edit.
+  const { commands } = present(
+    fixture.operations.at(-1),
+    "the deletion's operation"
+  );
   assert.ok(commands.some(command => command.includes("update-ref")));
 });

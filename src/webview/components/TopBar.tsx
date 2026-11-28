@@ -27,33 +27,31 @@ export type TopBarProps = {
   model: RenderModel;
   /** The extension's version. Empty when no host stamped one; see `settings.ts`. */
   version: string;
-  logHidden: boolean;
-  unseenLogEntries: number;
+  activityOpen: boolean;
   openDrawer: string | null;
   pullRequestsLoading: boolean;
   pulling: boolean;
   onPull: () => void;
   onUndo: () => void;
   onRefresh: () => void;
-  onToggleLog: () => void;
-  /** Open the command log, which the activity slot's click asks for. */
-  onShowLog: () => void;
+  onToggleActivity: () => void;
+  /** Open the Activity panel, which the slot's click asks for. */
+  onOpenActivity: () => void;
   onToggleDrawer: (name: string) => void;
 };
 
 export function TopBar({
   model,
   version,
-  logHidden,
-  unseenLogEntries,
+  activityOpen,
   openDrawer,
   pullRequestsLoading,
   pulling,
   onPull,
   onUndo,
   onRefresh,
-  onToggleLog,
-  onShowLog,
+  onToggleActivity,
+  onOpenActivity,
   onToggleDrawer,
 }: TopBarProps) {
   const conflicted = Boolean(model.conflict);
@@ -131,25 +129,17 @@ export function TopBar({
         >
           {pullRequestsLoading ? "Refreshing PRs…" : "Refresh"}
         </Button>
-        <ActivitySlot model={model} onOpen={onShowLog} />
+        <ActivitySlot model={model} onOpen={onOpenActivity} />
       </span>
       {/* Pushes the view controls to the right; everything before it stays left. */}
       <span className="flex-1" />
       <Button
-        id="btn-log"
-        title={
-          logHidden
-            ? "Show the command log — the git commands each action ran" +
-              (unseenLogEntries
-                ? `, ${unseenLogEntries} of them logged while it was hidden`
-                : "")
-            : "Hide the command log and give the tree its space back"
-        }
-        onClick={onToggleLog}
+        id="btn-activity"
+        aria-pressed={activityOpen}
+        title="Show or hide the Activity panel: what is running and queued, and each finished operation with its messages and the git commands it ran."
+        onClick={onToggleActivity}
       >
-        {logHidden
-          ? `Show log${unseenLogEntries ? ` (${unseenLogEntries})` : ""}`
-          : "Hide log"}
+        Activity
       </Button>
       <Button
         id="btn-help"

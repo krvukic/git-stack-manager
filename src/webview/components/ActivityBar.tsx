@@ -5,10 +5,10 @@
  * The stripe fades in after a delay, so a read of a few milliseconds draws nothing at all.
  */
 import { classes } from "../classes";
-import { useActivity } from "../state/useActivity";
+import { useActivitySlot } from "../state/useActivity";
 
 export function ActivityBar() {
-  const { busy } = useActivity();
+  const { busy } = useActivitySlot();
   return (
     <div
       id="activity-bar"

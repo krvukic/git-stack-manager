@@ -68,7 +68,7 @@ export class GitRunner {
    * timer while the user acts, so a read and a mutation are routinely in flight
    * together. Recording into every open buffer put the poll's `git log` and
    * `rev-list` calls into the mutation's log, in whatever order the two happened
-   * to interleave — a command panel that claimed a rebase ran a history walk it
+   * to interleave — an entry that claimed a rebase ran a history walk it
    * never ran. `AsyncLocalStorage` follows the await chain instead, so each
    * command lands only in the log of the action that issued it.
    */

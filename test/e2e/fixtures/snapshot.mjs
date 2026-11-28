@@ -33,10 +33,7 @@
  * separate `--update-snapshots` passes reproduced all 22 baselines byte for byte.
  * A mask over the tree's own shas alone covers 22 elements and 17,428 pixels; the
  * sidebar's identity block is one element holding author, date and full sha
- * together, so masking the date costs the author too. Worst of all is the command
- * log: a sha there sits mid-line inside `git commit-tree 58d0a692…^{tree} -p …`,
- * so hiding it means hiding 7 of 12 whole command lines and 118,524 pixels — 55%
- * of the panel that exists to show what ran.
+ * together, so masking the date costs the author too.
  *
  * Masking would also delete an assertion the suite currently makes. A wrong sha
  * printed beside a commit — the row showing its parent's abbreviation, a stale sha

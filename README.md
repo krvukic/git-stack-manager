@@ -38,12 +38,10 @@ Run `just init-repo` once, then pick a host:
 - **Branch badges** show how each branch stands against its remote: not submitted, *N* unsubmitted,
   diverged, upstream gone, no local upstream. Where `gh` is available they also carry pull request
   status, meaning the number, the CI rollup, and the review decision.
-- **Command log** prints the exact git commands each action ran, in terminal form, grouped per
-  action.
-- The **Git Stack Manager** output channel (Output panel, VS Code's own, not this extension's
-  webview) logs every pull request fetch's duration and outcome. Branch badges fetch on a timer
-  with no action to blame a failure on, so a stale "PRs stale — never loaded" indicator sends you
-  here rather than to the command log above.
+- **Activity** opens a panel that lists what is running and queued, then each finished
+  operation with its messages and the exact git commands it ran, in terminal form. It also
+  lists every pull request fetch with its duration and outcome, which is where a stale
+  "PRs stale — never loaded" indicator sends you.
 - **Help** opens a legend that explains every pill and badge with a live sample of each, drawn by
   the same code as the tree. The keyboard shortcuts are beside the legend.
 - **Config** sets where the branch pills sit, whether long rows wrap, and how large and how long
@@ -131,6 +129,11 @@ Run `just init-repo` once, then pick a host:
 - Operations that change the repository or GitHub run one at a time, in the order you started
   them. A second one waits its turn, counted in the slot as `+1`, so two rewrites never
   interleave. Reads run beside them.
+- **Activity**, in the top bar or with `l`, opens the Activity panel under the tree. Clicking
+  the slot opens it too. The panel lists the running and queued operations, then each finished
+  one, newest first: its outcome, how long it took, the messages it raised, and its commands.
+  A failed operation keeps the commands it ran, and **Copy** takes the whole entry. The panel
+  is closed until you open it, and keeps the last hundred entries.
 - A thin bar moves along the top bar's lower edge for as long as anything runs. It is the whole
   indication for work too short to name, such as the read after a file save. A background read
   is named in the slot once it has run for a second.
@@ -295,7 +298,7 @@ same table the key handler reads, so the list and the keys never disagree.
 | `a`       | Absorb the working-copy changes                         |
 | `u`       | Undo the last history edit                              |
 | `r`       | Refresh local state and pull request status             |
-| `l`       | Show or hide the command log                            |
+| `l`       | Show or hide the Activity panel                         |
 | `?`       | Show or hide the help                                   |
 | `Escape`  | Close the open diff, then the panel, then the selection |
 

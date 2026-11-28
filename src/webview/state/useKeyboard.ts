@@ -25,7 +25,7 @@ export type KeyboardActions = {
   onAbsorb: () => void;
   onUndo: () => void;
   onRefresh: () => void;
-  onToggleLog: () => void;
+  onToggleActivity: () => void;
   onToggleHelp: () => void;
   onCloseTopmost: () => void;
 };
@@ -118,9 +118,9 @@ export function useKeyboard(actions: KeyboardActions) {
           event.preventDefault();
           actions.onRefresh();
           return;
-        case "toggleLog":
+        case "toggleActivity":
           event.preventDefault();
-          actions.onToggleLog();
+          actions.onToggleActivity();
           return;
         case "toggleHelp":
           event.preventDefault();

@@ -1,13 +1,18 @@
 /**
- * What the top bar's slot shows for the work in flight.
+ * What the top bar's slot shows for the work in flight, and what the Activity panel keeps of
+ * the work that finished.
  *
- * Each test is one row of the slot's table: nothing running, one write, a write beside other
- * work, and a background read on either side of the second after which the slot names it.
+ * The slot's tests are each one row of its table: nothing running, one write, a write beside
+ * other work, and a background read on either side of the second after which the slot names
+ * it. The panel's tests follow one operation from its end to its entry.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  addMessage,
   BACKGROUND_NAMED_AFTER,
+  entryText,
+  KEPT_ENTRIES,
   NO_ACTIVITY,
   reduceActivity,
   slotView,
@@ -39,10 +44,27 @@ const start = (id, title, kind, queued = false) => ({
   title,
   kind,
   queued,
+  // As the host lists them: every write, and no read but the fetch a reader asked for.
+  listed: kind === "write" || title === "Pull requests",
+});
+
+/**
+ * @param {number} id
+ * @param {{ error?: string, commands?: string[], elapsedMilliseconds?: number }} [outcome]
+ * @returns {ActivityEvent}
+ */
+const end = (id, { error, commands = [], elapsedMilliseconds = 0 } = {}) => ({
+  type: "end",
+  id,
+  ok: error === undefined,
+  error: error ?? null,
+  commands,
+  elapsedMilliseconds,
 });
 
 const SUBMIT = start(1, "Submit stack", "write");
 const FETCH = start(2, "Pull requests", "background");
+const SUBMIT_AGAIN = start(7, "Submit b", "write");
 
 test("with nothing running, the slot is the freshness note's and the bar is still", () => {
   const slot = slotView(NO_ACTIVITY, 0);
@@ -122,7 +144,7 @@ test("a queued write is counted beside the running one, and named when its turn 
   const running = after([
     [0, SUBMIT],
     [100, start(4, "Rebase onto trunk", "write", true)],
-    [900, { type: "end", id: 1, ok: true }],
+    [900, end(1)],
     [900, { type: "run", id: 4 }],
   ]);
   const turn = slotView(running, 900);
@@ -131,12 +153,120 @@ test("a queued write is counted beside the running one, and named when its turn 
   assert.equal(turn.description, "Rebase onto trunk");
 });
 
-test("an operation leaves when it ends, whichever way it ended", () => {
+test("an operation leaves the slot when it ends, whichever way it ended", () => {
   const state = after([
     [0, SUBMIT],
     [0, FETCH],
-    [10, { type: "end", id: 1, ok: false }],
-    [20, { type: "end", id: 2, ok: true }],
+    [10, end(1, { error: "refused" })],
+    [20, end(2)],
   ]);
-  assert.deepEqual(state, []);
+  assert.deepEqual(state.running, []);
+  assert.equal(slotView(state, 20).busy, false);
+});
+
+test("a finished operation becomes an entry, newest first, with its commands and its error", () => {
+  const state = after([
+    [0, start(1, "Goto main", "write")],
+    [50, end(1, { commands: ["git switch main"], elapsedMilliseconds: 48 })],
+    [60, SUBMIT_AGAIN],
+    [
+      900,
+      end(7, {
+        error: "! [rejected] b -> b (stale info)",
+        commands: ["git push --force-with-lease -u origin b:b"],
+        elapsedMilliseconds: 1_240,
+      }),
+    ],
+  ]);
+  assert.deepEqual(
+    state.finished.map(entry => [entry.title, entry.ok]),
+    [
+      ["Submit b", false],
+      ["Goto main", true],
+    ]
+  );
+  // A failed action keeps the commands it ran.
+  assert.equal(
+    entryText(state.finished[0]),
+    [
+      "Submit b — failed (1.2s)",
+      "! [rejected] b -> b (stale info)",
+      "$ git push --force-with-lease -u origin b:b",
+    ].join("\n")
+  );
+  assert.equal(
+    entryText(state.finished[1]),
+    "Goto main (48ms)\n$ git switch main"
+  );
+});
+
+test("a read that no reader asked for by name leaves no entry", () => {
+  const state = after([
+    [0, start(3, "Read repository", "background")],
+    [5, end(3, { commands: ["git status"] })],
+  ]);
+  assert.deepEqual(state.finished, []);
+});
+
+test("a message is filed under its operation, whether it arrives before the end or after", () => {
+  const message = { text: "Checked out main ✓", isError: false };
+  const started = after([[0, start(1, "Goto main", "write")]]);
+  // The browser host's reply and its end event travel on two connections, in either order.
+  const before = reduceActivity(addMessage(started, 1, message), end(1), 50);
+  const afterEnd = addMessage(reduceActivity(started, end(1), 50), 1, message);
+  for (const state of [before, afterEnd]) {
+    assert.equal(state.finished.length, 1);
+    assert.deepEqual(state.finished[0].messages, [message]);
+  }
+});
+
+test("an error that a message already carries is printed once", () => {
+  const failed = after([
+    [0, start(1, "Pull", "write")],
+    [10, end(1, { error: "HEAD is detached" })],
+  ]);
+  const reported = addMessage(failed, 1, {
+    text: "HEAD is detached",
+    isError: true,
+  });
+  assert.equal(
+    entryText(reported.finished[0]),
+    "Pull — failed (0ms)\nHEAD is detached"
+  );
+});
+
+test("a message with no operation gets an entry of its own", () => {
+  const state = addMessage(NO_ACTIVITY, null, {
+    text: "Copied 1a2b3c4d ✓",
+    isError: false,
+  });
+  assert.equal(entryText(state.finished[0]), "Copied 1a2b3c4d ✓");
+});
+
+test("an outcome line is copied as written, with no prompt in front", () => {
+  const state = after([
+    [0, FETCH],
+    [
+      400,
+      end(2, {
+        commands: ["gh api graphql -F query=@-", "  → ok in 380ms"],
+        elapsedMilliseconds: 400,
+      }),
+    ],
+  ]);
+  assert.equal(
+    entryText(state.finished[0]),
+    "Pull requests (400ms)\n$ gh api graphql -F query=@-\n  → ok in 380ms"
+  );
+});
+
+test("the panel keeps the newest hundred entries", () => {
+  let state = NO_ACTIVITY;
+  for (let id = 1; id <= KEPT_ENTRIES + 5; id++) {
+    state = reduceActivity(state, start(id, `Goto ${id}`, "write"), id);
+    state = reduceActivity(state, end(id), id);
+  }
+  assert.equal(state.finished.length, KEPT_ENTRIES);
+  assert.equal(state.finished[0].title, `Goto ${KEPT_ENTRIES + 5}`);
+  assert.equal(state.finished.at(-1)?.title, "Goto 6");
 });

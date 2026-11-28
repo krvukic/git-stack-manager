@@ -1,10 +1,13 @@
 /**
- * What the top bar's slot says about the work in flight, from the host's activity events.
+ * What runs, and what ran: the top bar's slot and the Activity panel, from the host's events.
  *
  * Pure, with the clock passed in: which operation the slot names depends on how long a
  * background read has run, and a test has to choose that age.
  */
 import type { ActivityEvent, ActivityKind } from "#ui/activity";
+
+/** A message that the message box showed, kept with the operation it reports on. */
+export type EntryMessage = { text: string; isError: boolean };
 
 export type Operation = {
   id: number;
@@ -16,13 +19,42 @@ export type Operation = {
   total: number | null;
   /** True for a write that waits behind another one. */
   queued: boolean;
+  /** Whether the panel keeps an entry for it once it ends. */
+  listed: boolean;
+  /** Messages that arrived before its end did, which the finished entry takes over. */
+  messages: EntryMessage[];
   startedAt: number;
 };
 
-/** Every operation that has started and not ended, oldest first. */
-export type ActivityState = Operation[];
+/** One finished operation, or one message that belongs to none. */
+export type Entry = {
+  /** Unique among the entries, for a list key. */
+  key: string;
+  /** The operation's id, or null for a message that no operation raised. */
+  operation: number | null;
+  title: string;
+  ok: boolean;
+  /** Why it failed, when no message already says so. */
+  error: string | null;
+  commands: string[];
+  elapsedMilliseconds: number | null;
+  messages: EntryMessage[];
+};
 
-export const NO_ACTIVITY: ActivityState = [];
+export type ActivityState = {
+  /** Every operation that has started and not ended, oldest first. */
+  running: Operation[];
+  /** What the panel keeps, newest first. */
+  finished: Entry[];
+  /** How many messages have been filed on their own, which numbers their keys. */
+  loose: number;
+};
+
+export const NO_ACTIVITY: ActivityState = {
+  running: [],
+  finished: [],
+  loose: 0,
+};
 
 /**
  * How long a background read runs before the slot names it. Under this, the thin bar is the
@@ -31,6 +63,9 @@ export const NO_ACTIVITY: ActivityState = [];
  */
 export const BACKGROUND_NAMED_AFTER = 1_000;
 
+/** How many entries the panel keeps. */
+export const KEPT_ENTRIES = 100;
+
 export function reduceActivity(
   state: ActivityState,
   event: ActivityEvent,
@@ -38,39 +73,162 @@ export function reduceActivity(
 ): ActivityState {
   switch (event.type) {
     case "start":
-      return [
+      return {
         ...state,
-        {
-          id: event.id,
-          title: event.title,
-          kind: event.kind,
-          label: "",
-          done: null,
-          total: null,
-          queued: event.queued,
-          startedAt: now,
-        },
-      ];
+        running: [
+          ...state.running,
+          {
+            id: event.id,
+            title: event.title,
+            kind: event.kind,
+            label: "",
+            done: null,
+            total: null,
+            queued: event.queued,
+            listed: event.listed,
+            messages: [],
+            startedAt: now,
+          },
+        ],
+      };
     case "run":
-      return state.map(operation =>
-        operation.id === event.id
-          ? { ...operation, queued: false, startedAt: now }
-          : operation
-      );
+      return {
+        ...state,
+        running: state.running.map(operation =>
+          operation.id === event.id
+            ? { ...operation, queued: false, startedAt: now }
+            : operation
+        ),
+      };
     case "step":
-      return state.map(operation =>
-        operation.id === event.id
-          ? {
-              ...operation,
-              label: event.label,
-              done: event.done,
-              total: event.total,
-            }
-          : operation
+      return {
+        ...state,
+        running: state.running.map(operation =>
+          operation.id === event.id
+            ? {
+                ...operation,
+                label: event.label,
+                done: event.done,
+                total: event.total,
+              }
+            : operation
+        ),
+      };
+    case "end": {
+      const ended = state.running.find(operation => operation.id === event.id);
+      const running = state.running.filter(
+        operation => operation.id !== event.id
       );
-    case "end":
-      return state.filter(operation => operation.id !== event.id);
+      if (!ended?.listed) {
+        return { ...state, running };
+      }
+      const entry: Entry = {
+        key: `operation-${event.id}`,
+        operation: event.id,
+        title: ended.title,
+        ok: event.ok,
+        error: event.error,
+        commands: event.commands,
+        elapsedMilliseconds: event.elapsedMilliseconds,
+        messages: ended.messages,
+      };
+      return {
+        ...state,
+        running,
+        finished: [entry, ...state.finished].slice(0, KEPT_ENTRIES),
+      };
+    }
   }
+}
+
+/**
+ * File a message under the operation it reports on, or on its own when it has none.
+ *
+ * The operation can still be running: in the browser host the reply that raises the message
+ * and the event that ends the operation travel on two connections, in either order.
+ */
+export function addMessage(
+  state: ActivityState,
+  operation: number | null,
+  message: EntryMessage
+): ActivityState {
+  if (operation !== null) {
+    if (state.running.some(candidate => candidate.id === operation)) {
+      return {
+        ...state,
+        running: state.running.map(candidate =>
+          candidate.id === operation
+            ? { ...candidate, messages: [...candidate.messages, message] }
+            : candidate
+        ),
+      };
+    }
+    if (state.finished.some(entry => entry.operation === operation)) {
+      return {
+        ...state,
+        finished: state.finished.map(entry =>
+          entry.operation === operation
+            ? { ...entry, messages: [...entry.messages, message] }
+            : entry
+        ),
+      };
+    }
+  }
+  const entry: Entry = {
+    key: `message-${state.loose}`,
+    operation: null,
+    title: message.text,
+    ok: !message.isError,
+    error: null,
+    commands: [],
+    elapsedMilliseconds: null,
+    messages: [],
+  };
+  return {
+    ...state,
+    finished: [entry, ...state.finished].slice(0, KEPT_ENTRIES),
+    loose: state.loose + 1,
+  };
+}
+
+/** `1.2s`, or `340ms` under a second. */
+export function describeElapsed(milliseconds: number): string {
+  return milliseconds < 1_000
+    ? `${milliseconds}ms`
+    : `${(milliseconds / 1_000).toFixed(1)}s`;
+}
+
+/** The error to print under an entry: its own, unless one of its messages already says it. */
+export function entryError(entry: Entry): string | null {
+  return entry.error !== null &&
+    !entry.messages.some(message => message.text === entry.error)
+    ? entry.error
+    : null;
+}
+
+/**
+ * A recorded line that is a command's outcome, not a command: the pull request fetch records
+ * `  → ok in 412ms` under each `gh` call it makes.
+ */
+export function isOutcomeLine(line: string): boolean {
+  return line.startsWith("  ");
+}
+
+/** What **Copy** takes from one entry: its title and outcome, its messages, then its commands. */
+export function entryText(entry: Entry): string {
+  const elapsed =
+    entry.elapsedMilliseconds === null
+      ? ""
+      : ` (${describeElapsed(entry.elapsedMilliseconds)})`;
+  const error = entryError(entry);
+  return [
+    `${entry.title}${entry.ok ? "" : " — failed"}${elapsed}`,
+    ...entry.messages.map(message => message.text),
+    ...(error === null ? [] : [error]),
+    ...entry.commands.map(command =>
+      isOutcomeLine(command) ? command : `$ ${command}`
+    ),
+  ].join("\n");
 }
 
 /** `Submit stack 3/8 · push b`: the title, how far it is, and the step it is on. */
@@ -111,8 +269,10 @@ export type SlotView = {
  */
 export function slotView(state: ActivityState, now: number): SlotView {
   const age = (operation: Operation) => now - operation.startedAt;
-  const background = state.filter(operation => operation.kind === "background");
-  const writes = state.filter(operation => operation.kind === "write");
+  const background = state.running.filter(
+    operation => operation.kind === "background"
+  );
+  const writes = state.running.filter(operation => operation.kind === "write");
   const counted = [
     ...writes.filter(operation => !operation.queued),
     ...writes.filter(operation => operation.queued),
@@ -132,7 +292,7 @@ export function slotView(state: ActivityState, now: number): SlotView {
           `${describeOperation(operation)}${operation.queued ? " (queued)" : ""}`
       )
       .join("\n"),
-    busy: state.length > 0,
+    busy: state.running.length > 0,
     redrawIn: waiting.length ? Math.min(...waiting) : null,
   };
 }

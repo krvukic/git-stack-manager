@@ -25,6 +25,7 @@ import {
   stackBranches,
   teammateClone,
   trunkRepository,
+  watchedController,
 } from "./repoFixture.mjs";
 
 /** @typedef {import("#git/snapshot").RawData} RawData */
@@ -859,14 +860,14 @@ test("a submitted branch carries its pull request before the search index report
   );
 });
 
-test("submit reports through the controller with its commands logged", async t => {
+test("submit reports through the controller, with its commands on its operation", async t => {
   const { logPath, repo } = scratchRepository(t);
-  const controller = new Controller(new Repository(repo));
+  const { controller, operations } = watchedController(new Repository(repo));
 
   const result = await controller.handle("submit", { branch: "feature-a" });
   assert.equal(result.ok, true);
   assert.equal(/** @type {{ created: boolean }} */ (result.data).created, true);
-  const log = present(result.log, "the command log");
+  const log = present(operations.at(-1), "the submit's operation");
   assert.equal(log.title, "Submit feature-a");
   // The panel should show the `gh` half of the action too, not just the push.
   assert.ok(log.commands.some(command => command.startsWith("git push")));

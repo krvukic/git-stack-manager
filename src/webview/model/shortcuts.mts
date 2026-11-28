@@ -21,7 +21,7 @@ export type ShortcutAction =
   | "absorb"
   | "undo"
   | "refresh"
-  | "toggleLog"
+  | "toggleActivity"
   | "toggleHelp";
 
 export type Shortcut = {
@@ -98,8 +98,8 @@ export const SHORTCUTS: ShortcutGroup[] = [
     keys: [
       {
         keys: ["l"],
-        what: "Show or hide the command log",
-        action: "toggleLog",
+        what: "Show or hide the Activity panel",
+        action: "toggleActivity",
       },
       {
         keys: ["?"],

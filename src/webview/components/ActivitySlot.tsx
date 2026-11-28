@@ -9,7 +9,7 @@ import type { RenderModel } from "#ui/renderModel";
 import { useEffect, useState } from "react";
 import { classes } from "../classes";
 import { describeFreshness } from "../model/freshness.mjs";
-import { useActivity } from "../state/useActivity";
+import { useActivitySlot } from "../state/useActivity";
 
 /** How often the age is recomputed, so it does not freeze and read as fresh. */
 const FRESHNESS_TICK = 15_000;
@@ -48,7 +48,7 @@ export function ActivitySlot({
   /** Open the list of what ran, which the slot is the one-line summary of. */
   onOpen: () => void;
 }) {
-  const slot = useActivity();
+  const slot = useActivitySlot();
   if (slot.text === null) {
     return <Freshness model={model} />;
   }

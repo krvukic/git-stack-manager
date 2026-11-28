@@ -102,6 +102,16 @@ server-sent events. The same stream carries a beat every five seconds, and the p
 a request only once the server has been silent for fifteen: a Submit stack that runs for a minute
 used to be reported as a dead server.
 
+The end of an operation carries what the **Activity panel** keeps: its commands, how long it
+ran, and why it failed. A reply carried the commands before, and a failed action threw before its
+reply was built, so its commands were lost exactly when a reader needed them. The reply now names
+only the operation, and the webview files the message it shows for that reply under the same
+entry. In the browser host the reply and the end event travel on two connections and can arrive
+in either order, so a message is filed under an operation that is still running as readily as
+under one that has ended. The pull request fetch records each attempt's command, duration, and
+outcome among its operation's commands, where VS Code's output channel held them before, so the
+browser host shows them too.
+
 The registry also **queues writes**. Nothing else serialises them: the host handles each
 message as it arrives, and the right-click menu and the keyboard ignore the buttons' busy flags.
 Two rewrites could therefore interleave, with one undo checkpoint taken inside another, or two

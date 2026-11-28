@@ -73,10 +73,10 @@ test("a shortcut key typed into a message stays text", async ({
   await expect(smartlog.locator("#commit-subject")).toHaveValue(SUMMARY);
   await expect(smartlog.locator("#commit-body")).toHaveValue(DESCRIPTION);
   // Each key named by what it would have left on screen: `a` opens the absorb preview, `j`
-  // and `k` move the selection, `l` collapses the command log, `?` opens the help drawer.
+  // and `k` move the selection, `l` opens the Activity panel, `?` opens the help drawer.
   await expect(smartlog.locator("#btn-absorb-apply")).toHaveCount(0);
   await expect(smartlog.locator("#sidebar h3")).toHaveText(String(showing));
-  await expect(smartlog.locator("#btn-log")).toHaveText("Hide log");
+  await expect(smartlog.locator("#activity")).toBeHidden();
   await expect(smartlog.locator("#help.open")).toBeHidden();
   // `u` and the newline are the two that reach git — an undo of whatever the session last
   // did, and a checkout of the selected commit.
@@ -96,11 +96,11 @@ test("a modifier held down leaves the shortcuts alone", async ({
     await pressGlobally(smartlog, chord);
   }
 
-  // Both actions are available in this state — the working copy is dirty and the log is
-  // showing — so a guard that only checked the key would fire twice here.
+  // Both actions are available in this state — the working copy is dirty and the Activity
+  // panel is closed — so a guard that only checked the key would fire twice here.
   await expect(smartlog.locator("#btn-absorb")).toBeEnabled();
   await expect(smartlog.locator("#btn-absorb-apply")).toHaveCount(0);
-  await expect(smartlog.locator("#btn-log")).toHaveText("Hide log");
+  await expect(smartlog.locator("#activity")).toBeHidden();
 });
 
 test("Absorb and Undo run from their keys, as they do from their buttons", async ({

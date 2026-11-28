@@ -115,7 +115,7 @@ test("a write names itself, and a read reports as background work", async t => {
   ]);
 });
 
-test("an operation that fails still ends, so nothing stays running on screen", async t => {
+test("an operation that fails still ends, and keeps the commands it ran", async t => {
   const { controller, events } = watchedController(t);
 
   const result = await controller.handle("checkout", { ref: "no-such-branch" });
@@ -125,6 +125,35 @@ test("an operation that fails still ends, so nothing stays running on screen", a
     "start write Goto no-such-branch",
     "end failed",
   ]);
+  // The reply names the operation, and the end carries what the Activity panel shows for it.
+  const ended = events.at(-1);
+  assert.ok(ended?.type === "end");
+  assert.equal(result.activity, ended.id);
+  assert.deepEqual(ended.commands, ["git switch no-such-branch"]);
+  assert.match(ended.error ?? "", /no-such-branch/);
+});
+
+test("the panel lists every write, and no read but Refresh and the pull request fetch", async t => {
+  const { controller, events } = watchedController(t);
+
+  await controller.handle("checkout", { ref: "main" });
+  await controller.handle("model", {});
+  await controller.handle("model", { refresh: true });
+  await controller.handle("pullRequests", {});
+  await controller.handle("files", { sha: "HEAD" });
+
+  assert.deepEqual(
+    events.flatMap(event =>
+      event.type === "start" ? [`${event.title}: ${event.listed}`] : []
+    ),
+    [
+      "Goto main: true",
+      "Read repository: false",
+      "Refresh: true",
+      "Pull requests: true",
+      "Read files: false",
+    ]
+  );
 });
 
 test("every event of one operation carries its id, and two operations differ", async t => {

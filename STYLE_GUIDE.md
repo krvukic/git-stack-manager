@@ -90,7 +90,7 @@ A CHANGELOG entry states in a line or two what a user sees change.
 
 ## Reporting and errors
 
-- No `console` **(lint)**. The command log panel is where this UI reports what it did. Command-line
+- No `console` **(lint)**. The Activity panel is where this UI reports what it did. Command-line
   scripts under `scripts/` and `test/` are exempt, because printing is their output.
 - Say what a refusal means for the reader, and name what to do next. Every `gh` failure mode in
   `src/github/ghRunner.ts` is a normal state on a plain git repository, not a crash.

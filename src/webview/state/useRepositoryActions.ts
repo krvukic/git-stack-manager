@@ -14,12 +14,11 @@
  */
 import type { RenderModel } from "#ui/renderModel";
 import { useCallback } from "react";
-import { rpc } from "../rpc";
 import { useBusy } from "./useBusy";
 import type { Smartlog } from "./useSmartlog";
 
 export function useRepositoryActions(smartlog: Smartlog) {
-  const { appendLog, loadModel, runAction, showMessage } = smartlog;
+  const { loadModel, runAction, showMessage } = smartlog;
   const { busy, whileBusy } = useBusy<"pull" | "continue">();
 
   const pull = useCallback(
@@ -116,13 +115,9 @@ export function useRepositoryActions(smartlog: Smartlog) {
    * than trusting the returned model.
    */
   const openMergeTool = useCallback(async () => {
-    const response = await rpc("mergetool", {});
-    appendLog(response.log);
-    if (!response.ok) {
-      showMessage(response.error);
-    }
+    await runAction("mergetool", {});
     void loadModel(true);
-  }, [appendLog, loadModel, showMessage]);
+  }, [loadModel, runAction]);
 
   /**
    * `whileBusy` rather than a flag in the banner: continuing is the one conflict action that

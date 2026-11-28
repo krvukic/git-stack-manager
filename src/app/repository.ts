@@ -192,17 +192,15 @@ export class Repository {
 
   constructor(
     cwd: string,
-    private readonly trunkOverride?: string,
-    pullRequestReporting?: {
-      /** Where a pull request fetch's duration and outcome go. See `PullRequestService`. */
-      log?: (line: string) => void;
-    }
+    private readonly trunkOverride?: string
   ) {
     this.git = new GitRunner(cwd);
     this.pullRequests = new PullRequestService(
       cwd,
-      pullRequestReporting?.log,
-      // The branches answered so far, as a step of whichever operation asked for the fetch.
+      // Each attempt's command, duration, and outcome, among the commands of whichever
+      // operation asked for the fetch. The Activity panel lists them there.
+      line => this.git.record(line),
+      // The branches answered so far, as a step of that operation.
       (done, total) => this.git.step(PULL_REQUEST_STEP, { done, total })
     );
     this.undoHistory = new UndoHistory(this.git);

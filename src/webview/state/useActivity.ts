@@ -1,5 +1,6 @@
 /**
- * The work in flight, as the top bar's slot and the thin bar read it.
+ * The work in flight and the work that finished, as the top bar and the Activity panel read
+ * them.
  *
  * A store outside React, read through `useSyncExternalStore`, for two reasons. The events
  * arrive from the host whether or not a component is mounted, so a store that a component owned
@@ -10,6 +11,7 @@
  */
 import { useMemo, useSyncExternalStore } from "react";
 import {
+  addMessage,
   NO_ACTIVITY,
   reduceActivity,
   slotView,
@@ -50,7 +52,25 @@ function readSnapshot(): Snapshot {
   return snapshot;
 }
 
-export function useActivity(): SlotView {
+/**
+ * Keep a message that the message box showed, under the operation it reports on. `operation`
+ * is null for a message that no operation raised, which gets an entry of its own.
+ */
+export function recordMessage(
+  operation: number | null,
+  text: string,
+  isError: boolean
+): void {
+  publish(addMessage(snapshot.activity, operation, { text, isError }));
+}
+
+/** What the top bar's slot and the thin bar show. */
+export function useActivitySlot(): SlotView {
   const { activity, now } = useSyncExternalStore(subscribe, readSnapshot);
   return useMemo(() => slotView(activity, now), [activity, now]);
+}
+
+/** What the Activity panel lists: the running operations, then the finished entries. */
+export function useActivityEntries(): ActivityState {
+  return useSyncExternalStore(subscribe, readSnapshot).activity;
 }

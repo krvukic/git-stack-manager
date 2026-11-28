@@ -19,6 +19,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Repository } from "#app/repository";
+import { Controller } from "#ui/controller";
 import {
   commitFile,
   initRepoWithOrigin,
@@ -319,3 +320,32 @@ export const markerRefs = repo =>
     "--format=%(refname)",
     "refs/heads/gsm-rebase",
   ]);
+
+/**
+ * A controller, and each operation it finished as the Activity panel keeps it: its title, the
+ * commands it ran, and why it failed. A reply carries none of that, so this is how a test reads
+ * what an action ran.
+ *
+ * @param {Repository} repository
+ */
+export function watchedController(repository) {
+  /** @type {Map<number, string>} */
+  const titles = new Map();
+  /** @type {{ title: string, ok: boolean, error: string | null, commands: string[] }[]} */
+  const operations = [];
+  const controller = new Controller(repository, event => {
+    if (event.type === "start" && event.listed) {
+      titles.set(event.id, event.title);
+    }
+    const title = titles.get(event.id);
+    if (event.type === "end" && title !== undefined) {
+      operations.push({
+        title,
+        ok: event.ok,
+        error: event.error,
+        commands: event.commands,
+      });
+    }
+  });
+  return { controller, operations };
+}
