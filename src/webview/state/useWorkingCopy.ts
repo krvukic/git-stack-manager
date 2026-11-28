@@ -30,7 +30,7 @@ export function useWorkingCopy(
     pickedPaths,
     runAction,
     setCommitDraft,
-    showToast,
+    showMessage,
   } = smartlog;
   const { lineSelections, forget } = lineChoices;
   const { busy, whileBusy } = useBusy<
@@ -55,7 +55,7 @@ export function useWorkingCopy(
   const commitPicked = useCallback(async () => {
     const subject = commitDraft.subject.trim();
     if (!subject) {
-      showToast("A commit needs a summary.");
+      showMessage("A commit needs a summary.");
       return;
     }
     const body = commitDraft.body.trim();
@@ -84,7 +84,7 @@ export function useWorkingCopy(
           onSuccess: data => {
             forget(paths);
             const changes = `${data.committed.length} change${data.committed.length > 1 ? "s" : ""}`;
-            showToast(
+            showMessage(
               data.branch
                 ? `Committed ${changes} on ${data.branch} ✓`
                 : `Committed ${changes} ✓`,
@@ -107,7 +107,7 @@ export function useWorkingCopy(
     pickedFilePaths,
     runAction,
     setCommitDraft,
-    showToast,
+    showMessage,
     whileBusy,
   ]);
 
@@ -129,7 +129,7 @@ export function useWorkingCopy(
             reloadOnError: true,
             onSuccess: () => {
               forget(paths);
-              showToast(
+              showMessage(
                 `Amended into ${target && !target.isHead ? `"${target.subject}"` : "HEAD"} ✓`,
                 false
               );
@@ -144,7 +144,7 @@ export function useWorkingCopy(
       lineSelections,
       pickedFilePaths,
       runAction,
-      showToast,
+      showMessage,
       whileBusy,
     ]
   );
@@ -158,10 +158,10 @@ export function useWorkingCopy(
           modelFrom: data => data,
           selectSha: data => data.headSha,
           onSuccess: () =>
-            showToast("Working changes amended into HEAD ✓", false),
+            showMessage("Working changes amended into HEAD ✓", false),
         }
       ),
-    [runAction, showToast]
+    [runAction, showMessage]
   );
 
   /**
@@ -194,7 +194,7 @@ export function useWorkingCopy(
           // on again.
           reloadOnError: true,
           onSuccess: data => {
-            showToast(
+            showMessage(
               data.removed.length ? `Deleted ${path} ✓` : `Discarded ${path} ✓`,
               false
             );
@@ -203,7 +203,7 @@ export function useWorkingCopy(
         }
       )
     );
-  }, [discardTarget, runAction, showToast, whileBusy]);
+  }, [discardTarget, runAction, showMessage, whileBusy]);
 
   const previewAbsorb = useCallback(async () => {
     setAbsorbPlan({ state: "loading" });
@@ -242,7 +242,7 @@ export function useWorkingCopy(
             modelFrom: data => data.model,
             reloadOnError: true,
             onSuccess: data => {
-              showToast(
+              showMessage(
                 data.skippedHunks
                   ? `${data.appliedHunks} of ${data.appliedHunks + data.skippedHunks} changes absorbed; the rest stayed in the working copy.`
                   : `Absorbed ${data.appliedHunks} change${data.appliedHunks === 1 ? "" : "s"} ✓`,
@@ -253,7 +253,7 @@ export function useWorkingCopy(
           }
         )
       ),
-    [runAction, showToast, whileBusy]
+    [runAction, showMessage, whileBusy]
   );
 
   return {

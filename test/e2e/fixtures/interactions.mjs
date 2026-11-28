@@ -2,7 +2,7 @@
  * The waits and gestures more than one spec file needs.
  *
  * Each of these was written two or three times before it moved here: three spellings of
- * "click a commit and wait for its files", two copies of the toast wait, and a resize drag
+ * "click a commit and wait for its files", two copies of the message wait, and a resize drag
  * the wrapping tests reach for as well as the resize tests. One copy also means one place
  * for the explanation — `dragHandle` steps the pointer for a reason that a rewrite would
  * otherwise drop.
@@ -11,24 +11,26 @@ import { expect } from "@playwright/test";
 import { present } from "../../present.mjs";
 
 /**
- * Wait for the toast an action raises when it lands.
+ * Wait for the message an action raises when it lands, in the message box.
  *
- * The suite asserts toasts rather than photographing them: a timer hides each one, so
+ * The suite asserts messages rather than photographing them: a timer clears a success, so
  * whether it lands in a frame depends on how long the git work took. The snapshot fixture
- * hides it for that reason, which leaves this as the check that the UI reported the right
- * outcome.
+ * hides the box for that reason, which leaves this as the check that the UI reported the right
+ * outcome. An error shows one at a time, so a test that raises a second one dismisses the first.
  *
  * @param {import("@playwright/test").Page} page
  * @param {string} text
  */
-export async function expectToast(page, text) {
-  await expect(page.locator("#toast")).toContainText(text, { timeout: 30000 });
+export async function expectMessage(page, text) {
+  await expect(page.locator("#messages")).toContainText(text, {
+    timeout: 30000,
+  });
 }
 
 /**
  * Wait for an action's own response, identified by the entry it adds to the command log.
  *
- * Refresh raises no toast, so there is nothing else to wait on: asserting on the new row
+ * Refresh raises no message, so there is nothing else to wait on: asserting on the new row
  * alone would pass against whatever the page already showed. The log entry appears only
  * when the action's own response lands.
  *

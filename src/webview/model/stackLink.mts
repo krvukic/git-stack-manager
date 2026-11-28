@@ -1,8 +1,8 @@
 /**
- * What the toast reports after a stack's pull requests are linked on GitHub.
+ * What the message reports after a stack's pull requests are linked on GitHub.
  *
  * The host says what the link amounted to. These functions only word it, apart from the
- * component that raises the toast, so each sentence is assertable without a tree.
+ * component that raises the message, so each sentence is assertable without a tree.
  */
 export type StackLinkOutcome = {
   kind: "create" | "extend" | "rebuild" | "current";

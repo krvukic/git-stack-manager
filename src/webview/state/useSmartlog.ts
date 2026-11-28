@@ -24,11 +24,10 @@ import {
   rpc,
   type RpcResult,
 } from "../rpc";
+import { useMessages } from "./useMessages";
 
 /** How often the browser host re-reads. In the webview, a file watcher drives the re-read. */
 const POLL_INTERVAL = 5_000;
-
-export type Toast = { text: string; isError: boolean } | null;
 
 export type LogEntry = CommandLog & { id: number };
 
@@ -45,7 +44,8 @@ export function useSmartlog() {
   const [model, setModel] = useState<RenderModel | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedSha, setSelectedSha] = useState<string | null>(null);
-  const [toast, setToast] = useState<Toast>(null);
+  const { messages, showMessage, dismissError, stepError, holdInfo } =
+    useMessages();
   const [log, setLog] = useState<LogEntry[]>([]);
   const [pickedPaths, setPickedPaths] = useState<Set<string>>(new Set());
   const [commitDraft, setCommitDraft] = useState<CommitDraft>({
@@ -76,23 +76,7 @@ export function useSmartlog() {
    */
   const knownPaths = useRef<Set<string>>(new Set());
   const logId = useRef(0);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined
-  );
   const pullRequestsRequested = useRef(false);
-
-  /**
-   * An error stays up longer than a success: a failure has to be readable after the eye
-   * has left the button, and a confirmation does not.
-   */
-  const showToast = useCallback((text: string, isError = true) => {
-    setToast({ text, isError });
-    clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(
-      () => setToast(null),
-      isError ? 8_000 : 3_000
-    );
-  }, []);
 
   /** Append the commands an action ran, skipping an action that ran none. */
   const appendLog = useCallback((entry: CommandLog | undefined) => {
@@ -154,7 +138,7 @@ export function useSmartlog() {
       setPullRequestProgress(null);
       if (!response.ok) {
         if (force) {
-          showToast(response.error);
+          showMessage(response.error);
         }
         // The transport failed, so no model arrived to carry the outcome. Say so in the
         // header anyway, or a timeout leaves it reading as a success.
@@ -181,10 +165,10 @@ export function useSmartlog() {
       // Explain an empty result only when it was asked for, so a plain git repository
       // does not nag on every open.
       if (force && response.data.pullRequestNotice) {
-        showToast(response.data.pullRequestNotice, false);
+        showMessage(response.data.pullRequestNotice, false);
       }
     },
-    [adoptModel, showToast]
+    [adoptModel, showMessage]
   );
 
   const loadModel = useCallback(
@@ -195,7 +179,7 @@ export function useSmartlog() {
       );
       if (!response.ok) {
         if (!silent) {
-          showToast(response.error);
+          showMessage(response.error);
         }
         // Replace the placeholder so a first-load failure carries its reason instead of
         // freezing; a later poll that recovers re-renders.
@@ -219,7 +203,7 @@ export function useSmartlog() {
         void loadPullRequests(false);
       }
     },
-    [adoptModel, appendLog, loadPullRequests, showToast]
+    [adoptModel, appendLog, loadPullRequests, showMessage]
   );
 
   /**
@@ -260,8 +244,6 @@ export function useSmartlog() {
     return () => clearInterval(timer);
   }, [loadModel, refresh]);
 
-  useEffect(() => () => clearTimeout(toastTimer.current), []);
-
   /**
    * A push from the host, not a poll: the fetch it describes is itself the in-flight
    * reply to `loadPullRequests`'s own `rpc` call, so there is nothing to attach an
@@ -299,7 +281,7 @@ export function useSmartlog() {
       const response = await rpc<T>(action, payload);
       appendLog(response.log);
       if (!response.ok) {
-        showToast(response.error);
+        showMessage(response.error, true, response.command);
         if (options.reloadOnError) {
           void loadModel(true);
         }
@@ -317,7 +299,7 @@ export function useSmartlog() {
       options.onSuccess?.(data);
       return response;
     },
-    [adoptModel, appendLog, loadModel, showToast]
+    [adoptModel, appendLog, loadModel, showMessage]
   );
 
   const setPicked = useCallback((path: string, picked: boolean) => {
@@ -350,8 +332,11 @@ export function useSmartlog() {
     loadError,
     selectedSha,
     setSelectedSha,
-    toast,
-    showToast,
+    messages,
+    showMessage,
+    dismissError,
+    stepError,
+    holdInfo,
     log,
     setLog,
     appendLog,

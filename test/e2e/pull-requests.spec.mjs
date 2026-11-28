@@ -13,7 +13,7 @@
 import { expect, reopen, test } from "./fixtures/demoRepo.mjs";
 import {
   descriptionOf,
-  expectToast,
+  expectMessage,
   selectCommit,
 } from "./fixtures/interactions.mjs";
 
@@ -356,7 +356,7 @@ test("deleting merged branches takes only a branch still at the merged commit, a
     "origin/fix-slugify-unicode",
   ]);
   await reopen(smartlog);
-  await expectToast(smartlog, "Deleted merged branch fix-slugify-unicode");
+  await expectMessage(smartlog, "Deleted merged branch fix-slugify-unicode");
   await expect(pill).toHaveCount(0);
   expect(await exists()).toBe(false);
   await expect(smartlog.locator("#btn-undo")).toHaveAttribute(
@@ -426,7 +426,7 @@ test("submitting the stack brings its status to in sync", async ({
   const subject = "test(pad): cover padStart (local, unpushed)";
   await selectCommit(smartlog, subject);
   await smartlog.locator("#btn-submit-stack").click();
-  await expectToast(smartlog, "Submitted 3 branches");
+  await expectMessage(smartlog, "Submitted 3 branches");
 
   await expect(statusBadgeOn(smartlog, subject)).toHaveText("in sync");
   await expect(smartlog.locator("#stack-status")).toHaveText(

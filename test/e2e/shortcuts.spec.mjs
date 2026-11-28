@@ -10,7 +10,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, reopen, stateOf, test } from "./fixtures/demoRepo.mjs";
-import { expectToast, selectCommit } from "./fixtures/interactions.mjs";
+import { expectMessage, selectCommit } from "./fixtures/interactions.mjs";
 
 /** Every key the table binds to a letter, in something a reader would plausibly write. */
 const SUMMARY = "fix(trim): rework the absorb junk, and log a real error?";
@@ -112,13 +112,13 @@ test("Absorb and Undo run from their keys, as they do from their buttons", async
 
   await pressGlobally(smartlog, "a");
   await smartlog.locator("#btn-absorb-apply").click();
-  await expectToast(smartlog, "Absorbed 1 change");
+  await expectMessage(smartlog, "Absorbed 1 change");
   expect(await demoRepository.git(["rev-parse", "trim-utils"])).not.toBe(
     before
   );
 
   await pressGlobally(smartlog, "u");
-  await expectToast(smartlog, "Undid Absorb");
+  await expectMessage(smartlog, "Undid Absorb");
 
   expect(await demoRepository.git(["rev-parse", "trim-utils"])).toBe(before);
   // Undo restores refs and never the working copy, so the change absorb folded into the

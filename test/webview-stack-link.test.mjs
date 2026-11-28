@@ -1,5 +1,5 @@
 /**
- * What the toast says after a stack's pull requests are linked on GitHub.
+ * What the message says after a stack's pull requests are linked on GitHub.
  *
  * The four kinds are four different things that happened on GitHub, and a reader who clicked
  * Link stack has no other place to learn which one it was.

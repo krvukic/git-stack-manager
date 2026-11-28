@@ -30,7 +30,7 @@ test("only branches with no reason count as ready", () => {
   );
 });
 
-test("the toast names each branch that went", () => {
+test("the message names each branch that went", () => {
   assert.equal(
     describeMergedDeletion(["a", "b"]),
     "Deleted merged branches a, b ✓"

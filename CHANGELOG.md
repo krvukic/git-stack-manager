@@ -3,6 +3,25 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-11-28
+
+### Added
+
+- A message box in place of the toast. An error stays until you click its ✕: no timer hides it,
+  and no later message or refresh replaces it. Several errors share the box, which shows one at
+  a time with a counter and two arrows, such as `‹ 2 / 3 ›`. An error that repeats adds no
+  second entry.
+- **Copy** on every message. An error from a `git` or `gh` command copies as the command with
+  its output under it.
+- Screen readers announce each message: the box is a live region, where the toast had no role.
+
+### Changed
+
+- A success or info message shows for four seconds, up from three, on its own line above the
+  errors, and stays while the pointer is on it.
+- "Rebase stopped on a conflict" is an info message. The conflict banner stays for as long as
+  the conflict does, so the message only points at it.
+
 ## [1.9.1] - 2026-11-28
 
 ### Fixed

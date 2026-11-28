@@ -121,6 +121,18 @@ Run `just init-repo` once, then pick a host:
   stale the badges are as a result. A failed refresh keeps the previous badges, so the age is the
   measure of how much to trust them.
 
+## Messages
+
+Each action reports its outcome in a box at the bottom of the panel.
+
+- **An error stays until you click its ✕.** No timer hides it, and no later message or refresh
+  replaces it. Several errors share the box: it shows one at a time, with a counter and two
+  arrows, such as `‹ 2 / 3 ›`. An error that repeats adds no second entry.
+- **A success shows for four seconds**, on its own line above the errors, and stays for as long
+  as the pointer is on it.
+- **Copy** is on every message and copies its whole text. For a `git` or `gh` command that
+  failed, the text is the command with its output under it.
+
 ## Editing the stack
 
 Every one of these is conflict-free and leaves your working copy alone, except where noted. See
@@ -177,7 +189,7 @@ Every one of these is conflict-free and leaves your working copy alone, except w
   push does not carry the message, so submitting is the only thing that keeps a pull request's
   description current, for the reason [DESIGN_NOTES.md](DESIGN_NOTES.md) gives. A stacked branch
   targets the branch below it rather than trunk, so its pull request shows only its own commit.
-  Where the base would widen the diff anyway, the toast reports whether to submit the base too or
+  Where the base would widen the diff anyway, the message reports whether to submit the base too or
   rebase onto it. Submit refuses a new pull request onto a base that was never pushed, and pushes
   nothing, because GitHub has no branch to base it on.
 - **A closed pull request stays closed.** Submit refuses a branch whose newest pull request is

@@ -17,7 +17,7 @@ import type { CommandLog } from "#ui/controller";
 /** The reply shape both hosts answer with, mirroring `ActionResult`. */
 export type RpcResult<T = unknown> =
   | { ok: true; data?: T; log?: CommandLog }
-  | { ok: false; error: string; log?: CommandLog };
+  | { ok: false; error: string; command?: string; log?: CommandLog };
 
 /**
  * Everything the extension host posts into the webview: a reply carrying the `id` of

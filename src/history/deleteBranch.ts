@@ -5,7 +5,7 @@
  * object store, reachable from the reflog. **Undo** recreates the branch, because undo restores the
  * refs that a mutation moved. That recovery is why the menu entry asks for no confirmation, and why
  * it draws no `-d`/`-D` distinction: git's `-d` guards against an unmerged branch; that case is
- * recoverable here, so the toast reports it rather than refusing the click.
+ * recoverable here, so the message reports it rather than refusing the click.
  *
  * `update-ref` names the sha that the snapshot read, so a branch that gained a commit between the
  * snapshot and the click keeps that commit rather than losing it to a stale view of the tree.

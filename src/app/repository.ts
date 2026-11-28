@@ -97,7 +97,7 @@ export type GotoTrunkOutcome = {
  * Name the files a refusal is about, up to two, then count the rest.
  *
  * A refusal that names nothing sends the reader to `git status` to find out which file
- * it meant; naming all forty fills the toast. Two plus a count fits either way.
+ * it meant; naming all forty fills the message box. Two plus a count fits either way.
  */
 function describeFiles(files: FileChange[]): string {
   const named = files.slice(0, 2).map(file => file.path);
@@ -149,7 +149,7 @@ function buildImagePreview(
   };
 }
 
-/** What a link did, for the toast that reports it. */
+/** What a link did, for the message that reports it. */
 export type StackLinkOutcome = Pick<
   StackLinkPlan,
   "kind" | "pullRequests" | "stack"

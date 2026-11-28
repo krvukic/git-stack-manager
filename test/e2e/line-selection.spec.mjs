@@ -8,7 +8,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, reopen, test } from "./fixtures/demoRepo.mjs";
-import { expectLogEntry, expectToast } from "./fixtures/interactions.mjs";
+import { expectLogEntry, expectMessage } from "./fixtures/interactions.mjs";
 
 /**
  * Replaces the one committed line and adds two, so the diff has a removal and three additions:
@@ -94,7 +94,7 @@ test("leaving one line out commits the rest and keeps it in the working copy", a
 
   await smartlog.locator("#commit-subject").fill("feat(trim): simplify");
   await smartlog.locator("#btn-commit-do").click();
-  await expectToast(smartlog, "Committed 1 change");
+  await expectMessage(smartlog, "Committed 1 change");
 
   expect(await demoRepository.git(["show", "HEAD:src/trim.js"])).toBe(
     "export const collapseWhitespace = (s) => s.trim();\nexport const kept = 1;"
@@ -179,7 +179,7 @@ test("amending chosen lines into a commit below HEAD from the overlay's picker",
     )
   );
   await smartlog.locator("#btn-changes-amend").click();
-  await expectToast(smartlog, "Amended into");
+  await expectMessage(smartlog, "Amended into");
   await expect(smartlog.locator("#changes.open")).toBeHidden();
 
   expect(await demoRepository.git(["show", "parse-utils:src/strip.js"])).toBe(
@@ -216,7 +216,7 @@ test("a file changed on disk after its lines were chosen goes back to whole", as
   await writeFile(trimPath, `// a new first line\n${TRIM_AFTER}`);
   await smartlog.locator("#btn-refresh").click();
   await expectLogEntry(smartlog, "Refresh");
-  await expectToast(
+  await expectMessage(
     smartlog,
     "src/trim.js changed on disk, so every line of it is chosen again."
   );

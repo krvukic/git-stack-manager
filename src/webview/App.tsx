@@ -27,9 +27,9 @@ import { type DrawerName } from "./components/Drawer";
 import { EmptyState } from "./components/Field";
 import { Hairline } from "./components/Hairline";
 import { HelpDrawer } from "./components/HelpDrawer";
+import { MessageBox } from "./components/MessageBox";
 import { SplitPanel } from "./components/SplitPanel";
 import { Splitter } from "./components/Splitter";
-import { Toast } from "./components/Toast";
 import { Tooltip } from "./components/Tooltip";
 import { TopBar } from "./components/TopBar";
 import { Tree } from "./components/Tree";
@@ -156,13 +156,20 @@ export function App({ settings }: { settings: HostSettings }) {
   ]);
   useMergedBranchDeletion(smartlog, config.deleteMergedBranches);
 
+  const { showMessage } = smartlog;
+  const copyFailed = useCallback(
+    () =>
+      showMessage("Could not reach the clipboard. Select the text to copy it."),
+    [showMessage]
+  );
+
   const openUrl = useCallback((url: string) => {
     void rpc("openUrl", { url });
   }, []);
 
   /**
    * How many entries arrived while the log was hidden, so a failed action's commands stay
-   * findable once its toast — which carries the message but never the commands — has timed out.
+   * findable once its message, which never carries the commands, is dismissed.
    *
    * Derived from how long the log was when it was hidden, rather than counted in an effect.
    * Counting meant a state update per entry, which is a second render for something already
@@ -237,7 +244,13 @@ export function App({ settings }: { settings: HostSettings }) {
         <div id="tree" className={TREE_SCROLLER}>
           <EmptyState>{smartlog.loadError ?? "Loading…"}</EmptyState>
         </div>
-        <Toast toast={smartlog.toast} />
+        <MessageBox
+          messages={smartlog.messages}
+          onDismissError={smartlog.dismissError}
+          onStepError={smartlog.stepError}
+          onHoldInfo={smartlog.holdInfo}
+          onCopyFailed={copyFailed}
+        />
         <Tooltip />
       </>
     );
@@ -425,7 +438,13 @@ export function App({ settings }: { settings: HostSettings }) {
       />
       <ContextMenu menu={menu} onClose={closeMenu} />
       <Tooltip />
-      <Toast toast={smartlog.toast} />
+      <MessageBox
+        messages={smartlog.messages}
+        onDismissError={smartlog.dismissError}
+        onStepError={smartlog.stepError}
+        onHoldInfo={smartlog.holdInfo}
+        onCopyFailed={copyFailed}
+      />
     </>
   );
 }

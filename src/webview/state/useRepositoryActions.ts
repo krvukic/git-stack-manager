@@ -19,7 +19,7 @@ import { useBusy } from "./useBusy";
 import type { Smartlog } from "./useSmartlog";
 
 export function useRepositoryActions(smartlog: Smartlog) {
-  const { appendLog, loadModel, runAction, showToast } = smartlog;
+  const { appendLog, loadModel, runAction, showMessage } = smartlog;
   const { busy, whileBusy } = useBusy<"pull" | "continue">();
 
   const pull = useCallback(
@@ -38,7 +38,7 @@ export function useRepositoryActions(smartlog: Smartlog) {
             onSuccess: data =>
               // "Already up to date" is worth saying: the button ran a fetch, so silence
               // would leave it unclear whether anything happened.
-              showToast(
+              showMessage(
                 data.commits
                   ? `Pulled ${data.commits} commit${data.commits > 1 ? "s" : ""} into ${data.branch} ✓`
                   : `${data.branch} is already up to date with ${data.upstream}`,
@@ -47,7 +47,7 @@ export function useRepositoryActions(smartlog: Smartlog) {
           }
         )
       ),
-    [runAction, showToast, whileBusy]
+    [runAction, showMessage, whileBusy]
   );
 
   /**
@@ -69,7 +69,7 @@ export function useRepositoryActions(smartlog: Smartlog) {
           modelFrom: data => data.model,
           reloadOnError: true,
           onSuccess: data =>
-            showToast(
+            showMessage(
               data.advanced
                 ? `Checked out ${data.branch}, ${data.advanced} commit${data.advanced > 1 ? "s" : ""} forward to ${data.trunkRef} ✓`
                 : `Checked out ${data.branch} ✓`,
@@ -77,7 +77,7 @@ export function useRepositoryActions(smartlog: Smartlog) {
             ),
         }
       ),
-    [runAction, showToast]
+    [runAction, showMessage]
   );
 
   /**
@@ -91,10 +91,10 @@ export function useRepositoryActions(smartlog: Smartlog) {
         { ref: branch, detach: false },
         {
           modelFrom: data => data,
-          onSuccess: () => showToast(`Checked out ${branch} ✓`, false),
+          onSuccess: () => showMessage(`Checked out ${branch} ✓`, false),
         }
       ),
-    [runAction, showToast]
+    [runAction, showMessage]
   );
 
   const undoLast = useCallback(
@@ -105,10 +105,10 @@ export function useRepositoryActions(smartlog: Smartlog) {
         {
           modelFrom: data => data.model,
           reloadOnError: true,
-          onSuccess: data => showToast(`Undid ${data.undone} ✓`, false),
+          onSuccess: data => showMessage(`Undid ${data.undone} ✓`, false),
         }
       ),
-    [runAction, showToast]
+    [runAction, showMessage]
   );
 
   /**
@@ -119,10 +119,10 @@ export function useRepositoryActions(smartlog: Smartlog) {
     const response = await rpc("mergetool", {});
     appendLog(response.log);
     if (!response.ok) {
-      showToast(response.error);
+      showMessage(response.error);
     }
     void loadModel(true);
-  }, [appendLog, loadModel, showToast]);
+  }, [appendLog, loadModel, showMessage]);
 
   /**
    * `whileBusy` rather than a flag in the banner: continuing is the one conflict action that
@@ -143,15 +143,15 @@ export function useRepositoryActions(smartlog: Smartlog) {
             reloadOnError: true,
             onSuccess: data => {
               if (data.conflict) {
-                showToast("Another conflict — resolve it below.", true);
+                showMessage("Another conflict — resolve it below.", true);
                 return;
               }
-              showToast("Rebase finished ✓", false);
+              showMessage("Rebase finished ✓", false);
             },
           }
         )
       ),
-    [runAction, showToast, whileBusy]
+    [runAction, showMessage, whileBusy]
   );
 
   const abortRebase = useCallback(
@@ -162,10 +162,10 @@ export function useRepositoryActions(smartlog: Smartlog) {
         {
           modelFrom: data => data,
           onSuccess: () =>
-            showToast("Rebase aborted — original commits restored.", false),
+            showMessage("Rebase aborted — original commits restored.", false),
         }
       ),
-    [runAction, showToast]
+    [runAction, showMessage]
   );
 
   return {

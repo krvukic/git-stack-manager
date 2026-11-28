@@ -28,7 +28,7 @@ export function useCommitActions(
   /** The Config drawer's *New pull requests*, which both submits send to the host. */
   draftByDefault: boolean
 ) {
-  const { loadPullRequests, runAction, showToast } = smartlog;
+  const { loadPullRequests, runAction, showMessage } = smartlog;
   const { busy, whileBusy } = useBusy<"submit" | "amend" | "split">();
   const [split, setSplit] = useState<SplitState>(null);
 
@@ -45,7 +45,7 @@ export function useCommitActions(
     async (commit: UICommit) => {
       const { ref, detach, heldBy } = gotoTarget(commit);
       if (heldBy) {
-        showToast(`${ref} is checked out in ${heldBy}.`);
+        showMessage(`${ref} is checked out in ${heldBy}.`);
         return;
       }
       await runAction<RenderModel>(
@@ -54,7 +54,7 @@ export function useCommitActions(
         {
           modelFrom: data => data,
           onSuccess: () =>
-            showToast(
+            showMessage(
               detach
                 ? `Checked out ${commit.shortSha} — HEAD is detached ✓`
                 : `Checked out ${ref} ✓`,
@@ -63,7 +63,7 @@ export function useCommitActions(
         }
       );
     },
-    [runAction, showToast]
+    [runAction, showMessage]
   );
 
   /**
@@ -75,9 +75,9 @@ export function useCommitActions(
    * routing it would mean the browser doing it anyway — through two code paths instead of one.
    *
    * A clipboard write needs a focused document and the browser's permission, and neither is
-   * this code's to guarantee. So a failure raises a toast carrying the value, rather than
+   * this code's to guarantee. So a failure raises a message carrying the value, rather than
    * returning silently and leaving the reader to paste whatever was there before. `noun` names
-   * the value in that sentence; `shown` is what the success toast echoes, for a value too long
+   * the value in that sentence; `shown` is what the success message echoes, for a value too long
    * to read back.
    *
    * The parameters are named, because three strings in a row read as interchangeable.
@@ -95,12 +95,12 @@ export function useCommitActions(
       try {
         await navigator.clipboard.writeText(value);
       } catch {
-        showToast(`Could not reach the clipboard. The ${noun} is ${value}.`);
+        showMessage(`Could not reach the clipboard. The ${noun} is ${value}.`);
         return;
       }
-      showToast(`Copied ${shown} ✓`, false);
+      showMessage(`Copied ${shown} ✓`, false);
     },
-    [showToast]
+    [showMessage]
   );
 
   /**
@@ -129,7 +129,7 @@ export function useCommitActions(
 
   const runRebase = useCallback(
     async (rootSha: string, destination: RebaseDestination) => {
-      showToast("Rebasing…", false);
+      showMessage("Rebasing…", false);
       await runAction<{
         model: RenderModel;
         conflict: unknown;
@@ -148,13 +148,15 @@ export function useCommitActions(
           reloadOnError: true,
           onSuccess: data => {
             if (data.conflict) {
-              showToast(
+              // Not an error to dismiss: the conflict banner stays for as long as the
+              // conflict does, and this only points at it.
+              showMessage(
                 "Rebase stopped on a conflict — resolve it below.",
-                true
+                false
               );
               return;
             }
-            showToast(
+            showMessage(
               data.moved.length
                 ? `Rebased ${data.moved.join(", ")} ✓`
                 : "Rebased ✓",
@@ -164,7 +166,7 @@ export function useCommitActions(
         }
       );
     },
-    [runAction, showToast]
+    [runAction, showMessage]
   );
 
   /**
@@ -173,34 +175,34 @@ export function useCommitActions(
    */
   const linkStack = useCallback(
     async (branch: string) => {
-      showToast("Linking the stack on GitHub…", false);
+      showMessage("Linking the stack on GitHub…", false);
       await runAction<{ link: StackLinkOutcome; model: RenderModel }>(
         "linkStack",
         { branch },
         {
           modelFrom: data => data.model,
-          onSuccess: data => showToast(linkReport(data.link), false),
+          onSuccess: data => showMessage(linkReport(data.link), false),
         }
       );
     },
-    [runAction, showToast]
+    [runAction, showMessage]
   );
 
   /** Dissolve the stack on GitHub that the branch's pull request is in. */
   const unstack = useCallback(
     async (branch: string) => {
-      showToast("Unstacking on GitHub…", false);
+      showMessage("Unstacking on GitHub…", false);
       await runAction<{ stack: number; model: RenderModel }>(
         "unstack",
         { branch },
         {
           modelFrom: data => data.model,
           onSuccess: data =>
-            showToast(`Unstacked #${data.stack} on GitHub ✓`, false),
+            showMessage(`Unstacked #${data.stack} on GitHub ✓`, false),
         }
       );
     },
-    [runAction, showToast]
+    [runAction, showMessage]
   );
 
   /**
@@ -210,7 +212,7 @@ export function useCommitActions(
    */
   const adoptRemote = useCallback(
     async (branch: string) => {
-      showToast("Taking GitHub's version of the stack…", false);
+      showMessage("Taking GitHub's version of the stack…", false);
       const response = await runAction<
         AdoptReportInput & { model: RenderModel }
       >(
@@ -221,7 +223,7 @@ export function useCommitActions(
           reloadOnError: true,
           onSuccess: data => {
             const report = adoptReport(data);
-            showToast(report.text, report.warn);
+            showMessage(report.text, report.warn);
           },
         }
       );
@@ -229,11 +231,11 @@ export function useCommitActions(
         void loadPullRequests(true);
       }
     },
-    [loadPullRequests, runAction, showToast]
+    [loadPullRequests, runAction, showMessage]
   );
 
   /**
-   * Remove one local branch. The toast names the reflog when no other ref reaches the commit,
+   * Remove one local branch. The message names the reflog when no other ref reaches the commit,
    * because the undo checkpoints go when the window closes, and the reflog is what remains.
    */
   const deleteBranch = useCallback(
@@ -248,7 +250,7 @@ export function useCommitActions(
         {
           modelFrom: data => data.model,
           onSuccess: data =>
-            showToast(
+            showMessage(
               data.onlyInReflog
                 ? `Deleted ${branch} ✓ — ${data.sha.slice(0, 8)} is now reachable only from the reflog, so Undo is the way back`
                 : `Deleted ${branch} ✓`,
@@ -256,7 +258,7 @@ export function useCommitActions(
             ),
         }
       ),
-    [runAction, showToast]
+    [runAction, showMessage]
   );
 
   const foldCommit = useCallback(
@@ -267,10 +269,10 @@ export function useCommitActions(
         {
           modelFrom: data => data.model,
           selectSha: data => data.newSha,
-          onSuccess: () => showToast("Folded into the commit below ✓", false),
+          onSuccess: () => showMessage("Folded into the commit below ✓", false),
         }
       ),
-    [runAction, showToast]
+    [runAction, showMessage]
   );
 
   /**
@@ -289,7 +291,7 @@ export function useCommitActions(
       if (!branch) {
         return;
       }
-      showToast(`Submitting ${branch}…`, false);
+      showMessage(`Submitting ${branch}…`, false);
       const response = await whileBusy("submit", () =>
         runAction<{
           created: boolean;
@@ -316,12 +318,12 @@ export function useCommitActions(
                   data.staleBase.reason === "unsubmitted"
                     ? `submit ${data.staleBase.branch} too`
                     : `rebase this commit onto ${data.staleBase.branch}`;
-                showToast(
+                showMessage(
                   `${done} ✓ — but the diff also shows ${data.staleBase.branch}'s changes: ${fix}.`,
                   true
                 );
               } else {
-                showToast(`${done} ✓`, false);
+                showMessage(`${done} ✓`, false);
               }
             },
           }
@@ -333,12 +335,12 @@ export function useCommitActions(
         void loadPullRequests(true);
       }
     },
-    [draftByDefault, loadPullRequests, runAction, showToast, whileBusy]
+    [draftByDefault, loadPullRequests, runAction, showMessage, whileBusy]
   );
 
   /**
    * Store the Draft toggle's choice for `branch`, which Submit reads when it opens the branch's
-   * pull request. Nothing reaches GitHub until then, which is why the toast names Submit.
+   * pull request. Nothing reaches GitHub until then, which is why the message names Submit.
    */
   const setDraft = useCallback(
     (branch: string, draft: boolean) =>
@@ -348,7 +350,7 @@ export function useCommitActions(
         {
           modelFrom: data => data,
           onSuccess: () =>
-            showToast(
+            showMessage(
               draft
                 ? `Submit will open ${branch}'s pull request as a draft ✓`
                 : `Submit will open ${branch}'s pull request ready for review ✓`,
@@ -356,7 +358,7 @@ export function useCommitActions(
             ),
         }
       ),
-    [runAction, showToast]
+    [runAction, showMessage]
   );
 
   /**
@@ -369,7 +371,7 @@ export function useCommitActions(
       if (!branch) {
         return;
       }
-      showToast(`Submitting the stack up to ${branch}…`, false);
+      showMessage(`Submitting the stack up to ${branch}…`, false);
       const response = await whileBusy("submit", () =>
         runAction<{
           outcomes: Array<{
@@ -394,12 +396,12 @@ export function useCommitActions(
                 outcome => outcome.staleBase
               )?.staleBase;
               if (stale) {
-                showToast(
+                showMessage(
                   `${done} ✓ — but a diff also shows ${stale.branch}'s changes: rebase onto ${stale.branch}.`,
                   true
                 );
               } else {
-                showToast(`${done}${linked.warn ? "" : " ✓"}`, linked.warn);
+                showMessage(`${done}${linked.warn ? "" : " ✓"}`, linked.warn);
               }
             },
           }
@@ -409,7 +411,7 @@ export function useCommitActions(
       void loadPullRequests(true);
       return response;
     },
-    [draftByDefault, loadPullRequests, runAction, showToast, whileBusy]
+    [draftByDefault, loadPullRequests, runAction, showMessage, whileBusy]
   );
 
   const amendMessage = useCallback(
@@ -421,11 +423,11 @@ export function useCommitActions(
           {
             modelFrom: data => data.model,
             selectSha: data => data.newSha,
-            onSuccess: () => showToast("Message amended ✓", false),
+            onSuccess: () => showMessage("Message amended ✓", false),
           }
         )
       ),
-    [runAction, showToast, whileBusy]
+    [runAction, showMessage, whileBusy]
   );
 
   const closeSplit = useCallback(() => setSplit(null), []);
@@ -438,7 +440,7 @@ export function useCommitActions(
       });
       if (!response.ok) {
         setSplit(null);
-        showToast(response.error);
+        showMessage(response.error);
         return;
       }
       setSplit({
@@ -449,7 +451,7 @@ export function useCommitActions(
         hunks: response.data?.hunks ?? [],
       });
     },
-    [showToast]
+    [showMessage]
   );
 
   const applySplit = useCallback(
@@ -466,13 +468,13 @@ export function useCommitActions(
             selectSha: data => data.secondSha,
             onSuccess: () => {
               setSplit(null);
-              showToast("Split into two commits ✓", false);
+              showMessage("Split into two commits ✓", false);
             },
           }
         )
       );
     },
-    [runAction, showToast, split, whileBusy]
+    [runAction, showMessage, split, whileBusy]
   );
 
   return {

@@ -6,7 +6,7 @@
  * assertion reads well.
  */
 import { expect, reopen, test } from "./fixtures/demoRepo.mjs";
-import { expectLogEntry, expectToast } from "./fixtures/interactions.mjs";
+import { expectLogEntry, expectMessage } from "./fixtures/interactions.mjs";
 
 /**
  * The command log toggle.
@@ -55,7 +55,7 @@ test("the command log stays hidden across a reload", async ({ smartlog }) => {
 /**
  * A hidden log is a deliberate, persisted choice, so an action that logs does not
  * reopen the panel — a refresh mid-review would yank a quarter of the tree away. The
- * count on the button is what replaces the reveal: a failed action leaves a toast that
+ * count on the button is what replaces the reveal: a failed action leaves a message that
  * times out in eight seconds and carries no commands, so the button has to say that
  * something is there to look at.
  */
@@ -111,7 +111,7 @@ test("the command panel records exactly what the action ran", async ({
     .getByText("feat(case): add snakeCase")
     .click({ button: "right" });
   await smartlog.getByText("Fold into the commit below").click();
-  await expectToast(smartlog, "Folded into the commit below");
+  await expectMessage(smartlog, "Folded into the commit below");
 
   const entries = await smartlog.locator("#log-body .log-entry").all();
   expect(entries).toHaveLength(1);

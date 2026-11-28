@@ -12,7 +12,7 @@ export function deletableMerged(merged: MergedBranch[]): MergedBranch[] {
   return merged.filter(branch => !branch.keptReason);
 }
 
-/** The toast after a removal, naming each branch that went. */
+/** The message after a removal, naming each branch that went. */
 export function describeMergedDeletion(deleted: string[]): string {
   const noun = deleted.length === 1 ? "branch" : "branches";
   return `Deleted merged ${noun} ${deleted.join(", ")} ✓`;

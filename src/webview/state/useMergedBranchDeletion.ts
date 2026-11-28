@@ -37,7 +37,7 @@ function askedKey(branch: MergedBranch): string {
 }
 
 export function useMergedBranchDeletion(smartlog: Smartlog, enabled: boolean) {
-  const { model, runAction, showToast } = smartlog;
+  const { model, runAction, showMessage } = smartlog;
   const asked = useRef<Set<string> | null>(null);
   const requesting = useRef(false);
   const merged = model?.mergedBranches;
@@ -78,12 +78,12 @@ export function useMergedBranchDeletion(smartlog: Smartlog, enabled: boolean) {
           // Only what went. Automatic removal is not the place to name a branch the reader
           // did not ask about.
           if (data.deleted.length) {
-            showToast(describeMergedDeletion(data.deleted), false);
+            showMessage(describeMergedDeletion(data.deleted), false);
           }
         },
       }
     ).finally(() => {
       requesting.current = false;
     });
-  }, [enabled, merged, runAction, showToast]);
+  }, [enabled, merged, runAction, showMessage]);
 }

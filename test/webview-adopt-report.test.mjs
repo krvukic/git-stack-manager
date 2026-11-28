@@ -1,5 +1,5 @@
 /**
- * What the toast reports after a stack moves onto its remote.
+ * What the message reports after a stack moves onto its remote.
  *
  * `adoptReport` folds four independent parts into one sentence: the layers that moved, the layers
  * already current, the layers skipped, and the layer whose checkout moved. The assertions read that
@@ -43,7 +43,7 @@ test("the sentence names a moved checkout, because git reset rewrote files on di
   assert.equal(report.warn, false);
 });
 
-test("a skipped layer carries its reason, and the toast warns", () => {
+test("a skipped layer carries its reason, and the message warns", () => {
   const report = adoptReport(
     outcome({
       moved: ["lower"],
@@ -68,7 +68,7 @@ test("the sentence for a stack already on its remote carries no warning", () => 
   assert.equal(report.warn, false);
 });
 
-test("the toast warns rather than reporting success when nothing is pushed", () => {
+test("the message warns rather than reporting success when nothing is pushed", () => {
   const report = adoptReport(
     outcome({
       skipped: [

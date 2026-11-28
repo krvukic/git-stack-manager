@@ -864,7 +864,7 @@ process.stdin.on("end", () => {
  *
  * Two sources name the state, in this order: the branch's stored choice, and the *New pull
  * requests* setting the webview sends as `draftByDefault`. Each test reads the `gh` calls that
- * result, because the toast reads the same whichever state the pull request opened in.
+ * result, because the message reads the same whichever state the pull request opened in.
  */
 
 /**

@@ -274,7 +274,7 @@ export type GotoTarget = {
  * One owner for three callers — the row's button, the panel's button, and the keyboard
  * shortcut — because each has to reach the same commit and refuse for the same reason. The
  * row disabled its button on nothing at all, so Goto on a branch another worktree held
- * relayed git's refusal as a red toast.
+ * relayed git's refusal as a red message.
  *
  * One branch checks that branch out. Anything else — no branch, or several with nothing to
  * choose between them — checks out the sha and detaches HEAD, which no worktree can block:

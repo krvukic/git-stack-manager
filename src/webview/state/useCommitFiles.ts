@@ -19,7 +19,7 @@ import { rpc } from "../rpc";
 import type { Smartlog } from "./useSmartlog";
 
 export function useCommitFiles(smartlog: Smartlog) {
-  const { model, selectedSha, showToast } = smartlog;
+  const { model, selectedSha, showMessage } = smartlog;
   const [files, setFiles] = useState<FilesState>({ state: "loading" });
   const [changes, setChanges] = useState<ChangesState>(null);
 
@@ -197,11 +197,11 @@ export function useCommitFiles(smartlog: Smartlog) {
     (sha: string, path: string, background = false) => {
       void rpc("openFile", { path, sha, background }).then(response => {
         if (response.ok === false) {
-          showToast(response.error);
+          showMessage(response.error);
         }
       });
     },
-    [showToast]
+    [showMessage]
   );
 
   /**
@@ -223,11 +223,11 @@ export function useCommitFiles(smartlog: Smartlog) {
         paths: files.files.map(file => file.path),
       }).then(response => {
         if (response.ok === false) {
-          showToast(response.error);
+          showMessage(response.error);
         }
       });
     },
-    [files, showToast]
+    [files, showMessage]
   );
 
   return {

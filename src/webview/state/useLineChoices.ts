@@ -8,8 +8,8 @@
  *
  * A choice names lines of the diff it was made on. Once that file changes on disk the numbers name
  * other lines, so after each refresh the host is asked for the current fingerprints, and a file
- * whose diff moved goes back to whole — Sapling's default — with a toast saying so. Only files with
- * a choice are asked about, so a working copy with none costs no request.
+ * whose diff moved goes back to whole — Sapling's default — with a message saying so. Only files
+ * with a choice are asked about, so a working copy with none costs no request.
  */
 import type { LineSelection } from "#history/partialSelection";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,7 +22,7 @@ export function useLineChoices(
   /** Runs with the paths whose choice was dropped because their diff moved. */
   onReset: (paths: string[]) => void
 ) {
-  const { model, setPicked, toggleAllPicked, showToast } = smartlog;
+  const { model, setPicked, toggleAllPicked, showMessage } = smartlog;
   const [choices, setChoices] = useState<ReadonlyMap<string, LineChoice>>(
     () => new Map()
   );
@@ -67,7 +67,7 @@ export function useLineChoices(
         return next.size === choicesNow.size ? choicesNow : next;
       });
       if (moved.length) {
-        showToast(
+        showMessage(
           `${moved.join(", ")} changed on disk, so every line of ${moved.length > 1 ? "them" : "it"} is chosen again.`,
           false
         );
@@ -77,7 +77,7 @@ export function useLineChoices(
     return () => {
       current = false;
     };
-  }, [model, onReset, showToast]);
+  }, [model, onReset, showMessage]);
 
   /** Tick or untick a whole path, which drops any lines it had left out. */
   const pickFile = useCallback(

@@ -44,7 +44,7 @@ export type AdoptLayer = {
 
 export type SkippedLayer = {
   branch: string;
-  /** Why the layer stays where it is, phrased for the toast that reports it. */
+  /** Why the layer stays where it is, phrased for the message that reports it. */
   reason: string;
 };
 

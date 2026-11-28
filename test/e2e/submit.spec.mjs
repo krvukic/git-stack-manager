@@ -11,7 +11,7 @@
  */
 import { expect, reopen, test } from "./fixtures/demoRepo.mjs";
 import {
-  expectToast,
+  expectMessage,
   REBASE_ONTO_TRUNK,
   selectCommit,
 } from "./fixtures/interactions.mjs";
@@ -28,7 +28,7 @@ test("submitting a never-pushed branch opens a pull request from the commit mess
     "Submit as pull request"
   );
   await smartlog.locator("#btn-submit").click();
-  await expectToast(smartlog, "Opened #101");
+  await expectMessage(smartlog, "Opened #101");
 
   // The branch really reached the remote, and tracks it — otherwise the pill would
   // still read "not submitted" straight after a successful submit.
@@ -70,7 +70,7 @@ test("the button names the pull request it just opened, before GitHub indexes it
   // empty search result.
   await selectCommit(smartlog, "feat: add escapeHtml");
   await smartlog.locator("#btn-submit").click();
-  await expectToast(smartlog, "Opened #101");
+  await expectMessage(smartlog, "Opened #101");
   await expect(smartlog.locator("#btn-submit")).toHaveText("Submit → #101");
 });
 
@@ -87,10 +87,10 @@ test("amending a message then submitting carries the new text to the pull reques
     .fill("feat: add escapeHtml, with tests");
   await smartlog.locator("#msg-body").fill("Covers the ampersand case.");
   await smartlog.locator("#btn-amend").click();
-  await expectToast(smartlog, "Message amended");
+  await expectMessage(smartlog, "Message amended");
 
   await smartlog.locator("#btn-submit").click();
-  await expectToast(smartlog, "Opened #101");
+  await expectMessage(smartlog, "Opened #101");
 
   const create = fakeGitHub.calls().find(call => call.args[1] === "create");
   expect(create.args[create.args.indexOf("--title") + 1]).toBe(
@@ -112,7 +112,7 @@ test("a stacked branch whose base was never pushed is refused before the push", 
   // request on a branch it does not have, so Submit names Submit stack instead.
   await selectCommit(smartlog, "feat(redact): add redactEmails on top of mask");
   await smartlog.locator("#btn-submit").click();
-  await expectToast(smartlog, "Submit the stack instead");
+  await expectMessage(smartlog, "Submit the stack instead");
 
   expect(fakeGitHub.calls().filter(call => call.args[1] === "create")).toEqual(
     []
@@ -128,7 +128,7 @@ test("submit stack opens every layer from the bottom up, each against the one be
 }) => {
   await selectCommit(smartlog, "feat(redact): add redactEmails on top of mask");
   await smartlog.locator("#btn-submit-stack").click();
-  await expectToast(smartlog, "Submitted 2 branches — 2 opened, 0 updated");
+  await expectMessage(smartlog, "Submitted 2 branches — 2 opened, 0 updated");
 
   const creates = fakeGitHub
     .calls()
@@ -213,7 +213,7 @@ test("ticking Draft stores the choice, and Submit opens a draft", async ({
   await expect(smartlog.locator(DRAFT_TOGGLE)).not.toBeChecked();
 
   await smartlog.locator(DRAFT_TOGGLE).click();
-  await expectToast(
+  await expectMessage(
     smartlog,
     "Submit will open escape-html's pull request as a draft"
   );
@@ -225,7 +225,7 @@ test("ticking Draft stores the choice, and Submit opens a draft", async ({
   expect(fakeGitHub.calls().filter(call => call.args[0] === "pr")).toEqual([]);
 
   await smartlog.locator("#btn-submit").click();
-  await expectToast(smartlog, "Opened #101");
+  await expectMessage(smartlog, "Opened #101");
   const create = fakeGitHub.calls().find(call => call.args[1] === "create");
   expect(create.args.at(-1)).toBe("--draft");
 });
@@ -244,7 +244,7 @@ test("the New pull requests setting ticks Draft on a branch with no choice of it
   await expect(smartlog.locator(DRAFT_TOGGLE)).toBeChecked();
 
   await smartlog.locator("#btn-submit").click();
-  await expectToast(smartlog, "Opened #101");
+  await expectMessage(smartlog, "Opened #101");
   const create = fakeGitHub.calls().find(call => call.args[1] === "create");
   expect(create.args.at(-1)).toBe("--draft");
 });
@@ -264,7 +264,7 @@ test("a branch with an open pull request offers no Draft toggle, and Submit leav
   await expect(smartlog.locator(DRAFT_TOGGLE)).toHaveCount(0);
 
   await smartlog.locator("#btn-submit").click();
-  await expectToast(smartlog, "Updated #206");
+  await expectMessage(smartlog, "Updated #206");
   expect(
     fakeGitHub
       .calls()
@@ -308,7 +308,7 @@ test("Submit is off beside a closed pull request, and Submit as new pull request
       hasText: "Submit local-experiment as new pull request",
     })
     .click();
-  await expectToast(smartlog, "Opened #101 onto pad-utils");
+  await expectMessage(smartlog, "Opened #101 onto pad-utils");
 
   const creates = fakeGitHub
     .calls()
@@ -329,7 +329,7 @@ test("submit stack updates the branches below a closed pull request and stops th
 }) => {
   await selectCommit(smartlog, CLOSED_SUBJECT);
   await smartlog.locator("#btn-submit-stack").click();
-  await expectToast(
+  await expectMessage(
     smartlog,
     "Pull request #173 for local-experiment is closed, so Submit stack submitted only case-utils and pad-utils."
   );

@@ -136,7 +136,7 @@ export function WorkingCopy({
         </Button>
         {/*
           Naming the destination matters: without it the target is invisible until the
-          toast reports it, and the one invalid case — a commit on a branch the working
+          message reports it, and the one invalid case — a commit on a branch the working
           copy does not descend from — is only discoverable by clicking and reading an
           error.
         */}

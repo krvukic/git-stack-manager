@@ -119,15 +119,15 @@ const MAX_DIFF_PIXEL_RATIO = 0.0001;
 const ODIFF_STRICT = { threshold: 0.1, antialiasing: false };
 
 /**
- * Take the toast and the tooltip out of frame.
+ * Take the message box and the tooltip out of frame.
  *
- * A timer governs both, rather than the state under test. A toast hides itself after three
- * seconds for a success and eight for an error, so whether it lands in a frame depends
- * on how long the git work before it took. A tooltip appears 350ms after the pointer
+ * A timer governs both, rather than the state under test. The box clears a success after four
+ * seconds, so whether it lands in a frame depends on how long the git work before it took. A
+ * tooltip appears 350ms after the pointer
  * arrives, and the pointer stays wherever the last click left it — then growing the
  * viewport to fit the tree re-runs the hover, so a shutter that opens late catches the
  * description of whichever button the test happened to press. Both are asserted as
- * text elsewhere, by `expectToast` and by the tooltip tests, which is the right tool
+ * text elsewhere, by `expectMessage` and by the tooltip tests, which is the right tool
  * for a string.
  *
  * The obvious fix, Playwright's `style` screenshot option, does not work here: the
@@ -141,7 +141,7 @@ async function hideTimedLayers(page) {
   await page.evaluate(() => {
     // A page that raised neither has nothing to hide, which is not a failure: the
     // picture is already clear of them.
-    for (const id of ["toast", "tip"]) {
+    for (const id of ["messages", "tip"]) {
       const element = document.getElementById(id);
       if (element) {
         element.style.display = "none";

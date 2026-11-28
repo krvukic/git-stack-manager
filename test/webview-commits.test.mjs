@@ -258,7 +258,7 @@ test("Goto on a commit with one branch checks that branch out", () => {
 
 /**
  * A commit no branch names is reachable only by its sha, and `detach` is what makes the
- * toast say so. Silence there leaves the reader on a HEAD no branch follows, where the next
+ * message say so. Silence there leaves the reader on a HEAD no branch follows, where the next
  * commit lands somewhere nothing reaches.
  */
 test("a branchless commit is reached by its sha, which detaches HEAD", () => {
@@ -279,7 +279,7 @@ test("several branches detach rather than picking one of them", () => {
 /**
  * Git binds a branch to one worktree, so this checkout cannot succeed. Reporting the
  * directory is what the row's disabled button and the keyboard path both say; letting the
- * click through instead produced git's own refusal as a red toast.
+ * click through instead produced git's own refusal as a red message.
  */
 test("a branch another worktree holds reports the directory holding it", () => {
   assert.deepEqual(

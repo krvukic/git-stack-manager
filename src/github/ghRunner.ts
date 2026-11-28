@@ -15,7 +15,7 @@
  */
 import { execFile } from "child_process";
 import { errorMessage } from "#core/values";
-import { GitRunner } from "#git/runner";
+import { GitError, GitRunner } from "#git/runner";
 
 /** Long enough for a push plus a round trip, short enough to not hang the UI. */
 const WRITE_TIMEOUT_MILLISECONDS = 180_000;
@@ -125,7 +125,8 @@ export async function runGh(
   args: string[],
   input?: string
 ): Promise<string> {
-  git.record(`gh ${args.join(" ")}`);
+  const command = `gh ${args.join(" ")}`;
+  git.record(command);
   try {
     return await spawnGh(args, {
       cwd: git.cwd,
@@ -133,7 +134,7 @@ export async function runGh(
       ...(input === undefined ? {} : { input }),
     });
   } catch (error: unknown) {
-    throw new Error(describeWriteFailure(error, args), { cause: error });
+    throw new GitError(describeWriteFailure(error, args), command);
   }
 }
 

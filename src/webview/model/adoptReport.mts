@@ -1,7 +1,7 @@
 /**
- * What the toast reports after a stack moves onto its remote.
+ * What the message reports after a stack moves onto its remote.
  *
- * The toast takes one of three shapes:
+ * The message takes one of three shapes:
  *
  *   - some layers moved,
  *   - every layer already matched its remote,
@@ -19,7 +19,7 @@ export type AdoptReportInput = {
 
 export type AdoptReport = {
   text: string;
-  /** Whether the toast holds something the reader has to act on. */
+  /** Whether the message holds something the reader has to act on. */
   warn: boolean;
 };
 

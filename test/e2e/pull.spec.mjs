@@ -9,7 +9,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, reopen, test } from "./fixtures/demoRepo.mjs";
-import { expectToast } from "./fixtures/interactions.mjs";
+import { expectMessage } from "./fixtures/interactions.mjs";
 
 test("Pull fast-forwards the branch and reports how many commits arrived", async ({
   demoRepository,
@@ -20,7 +20,7 @@ test("Pull fast-forwards the branch and reports how many commits arrived", async
   await reopen(smartlog);
 
   await smartlog.locator("#btn-pull").click();
-  await expectToast(smartlog, "Pulled 2 commits into main");
+  await expectMessage(smartlog, "Pulled 2 commits into main");
 
   expect(await demoRepository.git(["rev-parse", "main"])).toBe(
     await demoRepository.git(["rev-parse", "origin/main"])
@@ -29,7 +29,7 @@ test("Pull fast-forwards the branch and reports how many commits arrived", async
   // A second pull has nothing to do, and reports that rather than erroring: the button
   // ran a fetch either way, so silence would leave that ambiguous.
   await smartlog.locator("#btn-pull").click();
-  await expectToast(smartlog, "already up to date");
+  await expectMessage(smartlog, "already up to date");
 });
 
 test("Pull ignores an untracked file, which no fast-forward can overwrite", async ({
@@ -45,7 +45,7 @@ test("Pull ignores an untracked file, which no fast-forward can overwrite", asyn
   await reopen(smartlog);
 
   await smartlog.locator("#btn-pull").click();
-  await expectToast(smartlog, "Pulled 2 commits into main");
+  await expectMessage(smartlog, "Pulled 2 commits into main");
 
   expect(await demoRepository.git(["rev-parse", "main"])).toBe(
     await demoRepository.git(["rev-parse", "origin/main"])
@@ -69,8 +69,8 @@ test("Pull refuses a tracked edit and names the file in the way", async ({
 
   await smartlog.locator("#btn-pull").click();
   // Naming the path is the difference between a refusal a reader can act on and a trip to
-  // `git status` to find out which file the toast meant.
-  await expectToast(smartlog, "src/slugify.js");
+  // `git status` to find out which file the message meant.
+  await expectMessage(smartlog, "src/slugify.js");
 });
 
 test("Pull refuses a diverged branch and changes nothing", async ({
@@ -86,7 +86,7 @@ test("Pull refuses a diverged branch and changes nothing", async ({
   await smartlog.locator("#btn-pull").click();
   // Fast-forward only: a merge commit or a silent rebase is a history decision a Pull
   // button should not make, so it names the counts and points at Rebase instead.
-  await expectToast(smartlog, "cannot fast-forward");
+  await expectMessage(smartlog, "cannot fast-forward");
 
   expect(await demoRepository.git(["rev-parse", "main"])).toBe(before);
 });

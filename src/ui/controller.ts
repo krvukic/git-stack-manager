@@ -9,6 +9,7 @@
  */
 import { branchTips, Repository } from "#app/repository";
 import { errorMessage, shortSha } from "#core/values";
+import { GitError } from "#git/runner";
 import { RawData } from "#git/snapshot";
 import { RebaseDestination } from "#history/rebase";
 import {
@@ -36,7 +37,16 @@ export type CommandLog = {
 
 export type ActionResult =
   | { ok: true; data?: unknown; log?: CommandLog }
-  | { ok: false; error: string; log?: CommandLog };
+  | {
+      ok: false;
+      error: string;
+      /**
+       * The `git` or `gh` command whose failure `error` is the output of. Absent for a refusal
+       * that the extension worded, where no command failed.
+       */
+      command?: string;
+      log?: CommandLog;
+    };
 
 /** One entry in the action table. */
 type ActionHandler = (
@@ -97,9 +107,23 @@ export class Controller {
     try {
       return await handler(this, toActionPayload(rawPayload));
     } catch (error: unknown) {
-      return { ok: false, error: errorMessage(error) };
+      return {
+        ok: false,
+        error: errorMessage(error),
+        ...failedCommand(error),
+      };
     }
   }
+}
+
+/**
+ * The command behind a failure, when one ran. A `GitError` also carries a plain label, such as
+ * `pull`, for a refusal that this extension worded before any command ran.
+ */
+function failedCommand(error: unknown): { command?: string } {
+  return error instanceof GitError && /^(git|gh) /.test(error.command)
+    ? { command: error.command }
+    : {};
 }
 
 /**

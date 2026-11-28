@@ -13,7 +13,7 @@ import { expect, reopen, stateOf, test } from "./fixtures/demoRepo.mjs";
 import {
   descriptionOf,
   expectLogEntry,
-  expectToast,
+  expectMessage,
   REBASE_ONTO_TRUNK,
   selectCommit,
 } from "./fixtures/interactions.mjs";
@@ -37,7 +37,7 @@ test("Goto checks out the branch on a commit row", async ({
   });
   await row.hover();
   await row.locator(".goto-btn").click();
-  await expectToast(smartlog, "Checked out mask-utils");
+  await expectMessage(smartlog, "Checked out mask-utils");
 
   expect(await demoRepository.git(["symbolic-ref", "--short", "HEAD"])).toBe(
     "mask-utils"
@@ -61,7 +61,7 @@ test("Goto on a commit no branch names checks out its sha and reports the detach
     /leaving HEAD detached$/
   );
   await row.locator(".goto-btn").click();
-  await expectToast(smartlog, "HEAD is detached");
+  await expectMessage(smartlog, "HEAD is detached");
 
   expect(await demoRepository.git(["rev-parse", "HEAD"])).toBe(
     await demoRepository.git(["rev-parse", "case-utils~1"])
@@ -84,7 +84,7 @@ test("Goto refuses a branch another worktree holds, naming the directory", async
   await reopen(smartlog);
 
   // Git binds a branch to one worktree, so `git switch mask-utils` here fails outright. The
-  // row used to let the click through and relay that refusal as a red toast.
+  // row used to let the click through and relay that refusal as a red message.
   const row = smartlog.locator(".row", {
     hasText: "feat(mask): add maskEmail",
   });
@@ -98,7 +98,7 @@ test("Goto refuses a branch another worktree holds, naming the directory", async
   // Enter runs the same Goto with no button to disable, so the refusal has to be reported.
   await selectCommit(smartlog, "feat(mask): add maskEmail");
   await smartlog.keyboard.press("Enter");
-  await expectToast(smartlog, "mask-utils is checked out in");
+  await expectMessage(smartlog, "mask-utils is checked out in");
   expect(await demoRepository.git(["rev-parse", "HEAD"])).toBe(before);
 });
 
@@ -161,7 +161,7 @@ test("amending a message rewrites the commit and re-parents its descendants", as
     .fill("feat(case): add camelCase, documented");
   await smartlog.locator("#msg-body").fill("Spell out the casing rules.");
   await smartlog.locator("#btn-amend").click();
-  await expectToast(smartlog, "Message amended");
+  await expectMessage(smartlog, "Message amended");
 
   const subjects = await demoRepository.git([
     "log",
@@ -198,10 +198,10 @@ test("Undo restores the refs the amend moved", async ({
     .locator("#msg-subject")
     .fill("feat(case): add camelCase (undo me)");
   await smartlog.locator("#btn-amend").click();
-  await expectToast(smartlog, "Message amended");
+  await expectMessage(smartlog, "Message amended");
 
   await smartlog.locator("#btn-undo").click();
-  await expectToast(smartlog, "Undid Amend message");
+  await expectMessage(smartlog, "Undid Amend message");
 
   expect(await demoRepository.git(["rev-parse", "trim-utils"])).toBe(before);
   await snapshot("after-undo-amend");
@@ -220,7 +220,7 @@ test("amending working changes folds them into HEAD", async ({
   await reopen(smartlog);
   await selectCommit(smartlog, "feat: add escapeHtml");
   await smartlog.locator("#btn-amend-wc").click();
-  await expectToast(smartlog, "Working changes amended into HEAD");
+  await expectMessage(smartlog, "Working changes amended into HEAD");
 
   expect(await demoRepository.git(["status", "--porcelain"])).toBe("");
   expect(await demoRepository.git(["show", "HEAD:src/escape.js"])).toContain(
@@ -238,7 +238,7 @@ test("folding a commit into the one below combines both messages", async ({
     .getByText("feat(case): add snakeCase")
     .click({ button: "right" });
   await smartlog.getByText("Fold into the commit below").click();
-  await expectToast(smartlog, "Folded into the commit below");
+  await expectMessage(smartlog, "Folded into the commit below");
 
   // Fold keeps the upper commit's tree and the lower commit's identity, so one
   // commit carries both messages and the branch pill stays on case-utils.
@@ -289,7 +289,7 @@ test("splitting a commit produces two, with the chosen hunk in the first", async
     .fill("wip(case): note small-word handling TODO");
   await smartlog.locator("#split-msg2").fill("wip(case): trim the result");
   await smartlog.locator("#split-apply").click();
-  await expectToast(smartlog, "Split into two commits");
+  await expectMessage(smartlog, "Split into two commits");
 
   expect(
     (
@@ -338,7 +338,7 @@ test("absorb previews where each change lands, then folds it in", async ({
   await snapshot("absorb-preview", { locator: smartlog.locator("#wc") });
 
   await smartlog.locator("#btn-absorb-apply").click();
-  await expectToast(smartlog, "Absorbed 1 change");
+  await expectMessage(smartlog, "Absorbed 1 change");
 
   // The change is now in the commit that owns the line, not in the working copy.
   expect(await demoRepository.git(["status", "--porcelain"])).toBe("");
@@ -370,7 +370,7 @@ test("committing takes the ticked changes and leaves the rest in the working cop
   await snapshot("commit-form", { locator: smartlog.locator("#wc") });
 
   await smartlog.locator("#btn-commit-do").click();
-  await expectToast(smartlog, "Committed 1 change");
+  await expectMessage(smartlog, "Committed 1 change");
 
   // The subject and body land as git's own subject and body, and only the ticked
   // path is in the commit.
@@ -399,7 +399,7 @@ test("Commit stays dead until the summary carries something", async ({
   await reopen(smartlog);
   await smartlog.locator("#btn-commit").click();
 
-  // git refuses a commit with no message, so the alternative to a dead button is a red toast
+  // git refuses a commit with no message, so the alternative to a dead button is a red message
   // for a form the reader has not filled in yet.
   await expect(smartlog.locator("#btn-commit-do")).toBeDisabled();
   // Whitespace is not a summary either: a paste of spaces used to enable the button and then
@@ -446,7 +446,7 @@ test("a commit on trunk needs a branch, and the suggestion fills it in", async (
   await expect(smartlog.locator("#btn-commit-do")).toBeEnabled();
 
   await smartlog.locator("#btn-commit-do").click();
-  await expectToast(smartlog, "Committed 1 change on off-trunk");
+  await expectMessage(smartlog, "Committed 1 change on off-trunk");
 
   // The commit is on the new branch, and trunk is exactly where it was.
   expect(await demoRepository.git(["branch", "--show-current"])).toBe(
@@ -478,7 +478,7 @@ test("a commit on a branch takes one only when the field is filled in", async ({
 
   await smartlog.locator("#commit-branch").fill("kres/side-branch");
   await smartlog.locator("#btn-commit-do").click();
-  await expectToast(smartlog, "Committed 1 change on kres/side-branch");
+  await expectMessage(smartlog, "Committed 1 change on kres/side-branch");
 
   // The branch HEAD was on stays put: a name forks rather than extending the stack.
   expect(await demoRepository.git(["branch", "--show-current"])).toBe(
@@ -520,7 +520,7 @@ test("discarding one file restores it and leaves the change beside it alone", as
 
   await row.locator(".iconbtn.discard").click();
   await smartlog.locator("#btn-discard-do").click();
-  await expectToast(smartlog, "Discarded src/trim.js");
+  await expectMessage(smartlog, "Discarded src/trim.js");
 
   // Back to the committed content, and the untracked file still untracked: a per-file button
   // whose blast radius is the whole working copy is the failure this catches.
@@ -548,7 +548,7 @@ test("discarding an untracked file says it deletes the file, and deletes it", as
   );
 
   await smartlog.locator("#btn-discard-do").click();
-  await expectToast(smartlog, "Deleted SCRATCH.md");
+  await expectMessage(smartlog, "Deleted SCRATCH.md");
   expect(await demoRepository.git(["status", "--porcelain"])).toBe("");
 });
 
@@ -623,7 +623,7 @@ test("amending into a commit below HEAD folds the change in and carries the stac
   // The button names its destination, so the click is not a guess.
   await expect(smartlog.locator("#btn-amend-into")).toContainText("add parseL");
   await smartlog.locator("#btn-amend-into").click();
-  await expectToast(smartlog, "Amended into");
+  await expectMessage(smartlog, "Amended into");
 
   // The change is in the target and gone from the working copy — the two halves that
   // together mean it moved rather than being copied.
@@ -658,7 +658,7 @@ test("amending into a commit off the checked-out stack is refused, changing noth
 
   await smartlog.getByText("feat(parse): add parseNumbers").click();
   await smartlog.locator("#btn-amend-into").click();
-  await expectToast(smartlog, "not in the stack you have checked out");
+  await expectMessage(smartlog, "not in the stack you have checked out");
 
   expect(await demoRepository.git(["rev-parse", "parse-numbers"])).toBe(before);
   expect(await demoRepository.git(["status", "--porcelain"])).toBe(
@@ -682,7 +682,7 @@ test("rebasing a stack onto trunk moves every branch in it", async ({
     "Fetch origin/main, then replay this commit + 6 above on its tip"
   );
   await entry.click();
-  await expectToast(smartlog, "Rebased case-utils");
+  await expectMessage(smartlog, "Rebased case-utils");
 
   // One rebase per linear chain, and local-experiment forks off pad-utils — so
   // the fork's marker ref has to land it on the rewritten pad-utils, not the old one.
@@ -724,7 +724,7 @@ test("a conflicting rebase stops with the banner, and aborting restores the comm
   await snapshot("rebase-conflict");
 
   await smartlog.locator("#btn-abort").click();
-  await expectToast(smartlog, "Rebase aborted");
+  await expectMessage(smartlog, "Rebase aborted");
 
   expect(await demoRepository.git(["rev-parse", "truncate-words"])).toBe(
     before
@@ -750,7 +750,7 @@ test("resolving a conflict and continuing finishes the rebase", async ({
     "export const truncate = (s, n, suffix = '…') => s.length > n ? s.slice(0, s.lastIndexOf(' ', n)) + suffix : s;\n"
   );
   await smartlog.locator("#btn-continue").click();
-  await expectToast(smartlog, "Rebase finished");
+  await expectMessage(smartlog, "Rebase finished");
 
   expect(await demoRepository.git(["rev-parse", "truncate-words^"])).toBe(
     trunkTip
@@ -774,7 +774,7 @@ test("a continue git refuses re-arms the button for a second attempt", async ({
   // too early does. The banner used to latch "Continuing…" on the first press, so a reload
   // was the only way to reach a second attempt.
   await smartlog.locator("#btn-continue").click();
-  await expectToast(smartlog, "Conflict markers still in src/truncate.js");
+  await expectMessage(smartlog, "Conflict markers still in src/truncate.js");
   await expect(smartlog.locator("#btn-continue")).toBeEnabled();
 
   await writeFile(
@@ -782,7 +782,7 @@ test("a continue git refuses re-arms the button for a second attempt", async ({
     "export const truncate = (s, n, suffix = '…') => s.length > n ? s.slice(0, s.lastIndexOf(' ', n)) + suffix : s;\n"
   );
   await smartlog.locator("#btn-continue").click();
-  await expectToast(smartlog, "Rebase finished");
+  await expectMessage(smartlog, "Rebase finished");
 
   expect(await demoRepository.git(["rev-parse", "truncate-words^"])).toBe(
     trunkTip
@@ -951,7 +951,7 @@ test("Goto on the trunk row lands on the commit it draws, by way of the local br
   });
   await trunkRow.hover();
   await trunkRow.locator(".goto-btn").click();
-  await expectToast(smartlog, "Checked out main, 4 commits forward");
+  await expectMessage(smartlog, "Checked out main, 4 commits forward");
 
   expect(await demoRepository.git(["rev-parse", "HEAD"])).toBe(trunkTip);
   // `symbolic-ref` fails on a detached HEAD, so this is what proves the fast-forward moved

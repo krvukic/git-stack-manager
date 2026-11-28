@@ -12,7 +12,7 @@
 import { expect, reopen, test } from "./fixtures/demoRepo.mjs";
 import {
   descriptionOf,
-  expectToast,
+  expectMessage,
   REBASE_ONTO_TRUNK,
   selectCommit,
 } from "./fixtures/interactions.mjs";
@@ -68,7 +68,7 @@ test("Link stack says why it has nothing to do, and Unstack names the stack it d
   );
 
   await menu.getByText("Unstack #207", { exact: true }).click();
-  await expectToast(smartlog, "Unstacked #207 on GitHub");
+  await expectMessage(smartlog, "Unstacked #207 on GitHub");
   expect(
     fakeGitHub
       .calls()
@@ -81,7 +81,7 @@ test("Link stack says why it has nothing to do, and Unstack names the stack it d
  * The two rebases that take the checked-out commit as one end.
  *
  * The demo opens on `main`, a trunk commit, so each test checks out the commit it needs first.
- * Every one asserts the parent git ends up with: a toast reads the same whichever commit the
+ * Every one asserts the parent git ends up with: a message reads the same whichever commit the
  * rebase landed on.
  */
 test("a commit rebases onto the checked-out commit, with its branch", async ({
@@ -101,7 +101,7 @@ test("a commit rebases onto the checked-out commit, with its branch", async ({
       }
     )
     .click();
-  await expectToast(smartlog, "Rebased escape-html");
+  await expectMessage(smartlog, "Rebased escape-html");
 
   expect(await demoRepository.git(["rev-parse", "escape-html~1"])).toBe(
     await demoRepository.git(["rev-parse", "trim-utils"])
@@ -130,7 +130,7 @@ test("the checked-out commit rebases onto the clicked commit, and HEAD follows",
       }
     )
     .click();
-  await expectToast(smartlog, "Rebased escape-html");
+  await expectMessage(smartlog, "Rebased escape-html");
 
   expect(await demoRepository.git(["rev-parse", "escape-html~1"])).toBe(
     await demoRepository.git(["rev-parse", "pad-utils"])
@@ -259,7 +259,7 @@ test("Escape closes the menu before the panel underneath it", async ({
  * Copy commit hash, and what lands on the clipboard.
  *
  * The full forty characters, where the row prints eight. Asserting the clipboard rather than
- * the toast is the point: a toast naming the short sha would read identically whether the
+ * the message is the point: a message naming the short sha would read identically whether the
  * write carried the whole thing, the eight characters on screen, or nothing at all.
  *
  * Playwright withholds clipboard access until it is granted, which the real hosts have by
@@ -278,7 +278,7 @@ test("Copy commit hash puts the whole sha on the clipboard", async ({
     .click({ button: "right" });
   await smartlog.getByText("Copy commit hash").click();
 
-  await expectToast(smartlog, `Copied ${sha.slice(0, 8)} ✓`);
+  await expectMessage(smartlog, `Copied ${sha.slice(0, 8)} ✓`);
   expect(await smartlog.evaluate(() => navigator.clipboard.readText())).toBe(
     sha
   );
@@ -307,7 +307,7 @@ test("Copy branch name offers one entry per branch, and none without", async ({
     menu.locator(".item", { hasText: /^Copy branch name$/ })
   ).toHaveAttribute("title", "Copy pad-utils to the clipboard");
   await menu.getByText("Copy branch name", { exact: true }).click();
-  await expectToast(smartlog, "Copied pad-utils ✓");
+  await expectMessage(smartlog, "Copied pad-utils ✓");
   expect(await smartlog.evaluate(() => navigator.clipboard.readText())).toBe(
     "pad-utils"
   );
@@ -330,7 +330,7 @@ test("Copy branch name offers one entry per branch, and none without", async ({
   ).toHaveText(["Copy branch name pad-utils", "Copy branch name second-name"]);
 
   await menu.getByText("Copy branch name second-name").click();
-  await expectToast(smartlog, "Copied second-name ✓");
+  await expectMessage(smartlog, "Copied second-name ✓");
   expect(await smartlog.evaluate(() => navigator.clipboard.readText())).toBe(
     "second-name"
   );
@@ -374,10 +374,10 @@ test("Copy commit hash is offered on the HEAD row and mid-conflict", async ({
     .click({ button: "right" });
   await smartlog.getByText(REBASE_ONTO_TRUNK, { exact: true }).click();
   await smartlog.waitForSelector("#conflict.open");
-  // The toast, not just the banner. The banner appears with the model the rebase returned,
+  // The message, not just the banner. The banner appears with the model the rebase returned,
   // and the tree re-laying out under an open menu scrolls it — which this menu closes on, by
   // design. Waiting for the action to have fully landed is what stops that racing the click.
-  await expectToast(smartlog, "Rebase stopped on a conflict");
+  await expectMessage(smartlog, "Rebase stopped on a conflict");
   await smartlog
     .getByText("feat(truncate): break at word boundaries")
     .click({ button: "right" });

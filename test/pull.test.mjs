@@ -101,8 +101,8 @@ test("the refusal names the files it is about", async t => {
   }
 
   // The guard runs before the fetch, so what the branch is doing does not enter into it.
-  // Sending the reader to `git status` to learn which file the toast meant is a round trip
-  // the message can spare them; forty names would fill the toast instead.
+  // Sending the reader to `git status` to learn which file the message meant is a round trip
+  // the refusal can spare them; forty names would fill the message box instead.
   await assert.rejects(() => repository.pull(), /a\.txt, b\.txt and 2 more/);
 });
 
