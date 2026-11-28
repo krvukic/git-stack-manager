@@ -14,6 +14,8 @@ export type Operation = {
   label: string;
   done: number | null;
   total: number | null;
+  /** True for a write that waits behind another one. */
+  queued: boolean;
   startedAt: number;
 };
 
@@ -45,9 +47,16 @@ export function reduceActivity(
           label: "",
           done: null,
           total: null,
+          queued: event.queued,
           startedAt: now,
         },
       ];
+    case "run":
+      return state.map(operation =>
+        operation.id === event.id
+          ? { ...operation, queued: false, startedAt: now }
+          : operation
+      );
     case "step":
       return state.map(operation =>
         operation.id === event.id
@@ -97,14 +106,16 @@ export type SlotView = {
 };
 
 /**
- * A write is named at once, the oldest first. With no write running, a background read is
- * named once it has run for `BACKGROUND_NAMED_AFTER`.
+ * A write is named at once, the running one before those queued behind it. With no write
+ * running, a background read is named once it has run for `BACKGROUND_NAMED_AFTER`.
  */
 export function slotView(state: ActivityState, now: number): SlotView {
   const age = (operation: Operation) => now - operation.startedAt;
   const background = state.filter(operation => operation.kind === "background");
+  const writes = state.filter(operation => operation.kind === "write");
   const counted = [
-    ...state.filter(operation => operation.kind === "write"),
+    ...writes.filter(operation => !operation.queued),
+    ...writes.filter(operation => operation.queued),
     ...background.filter(operation => age(operation) >= BACKGROUND_NAMED_AFTER),
   ];
   const waiting = background
@@ -115,7 +126,12 @@ export function slotView(state: ActivityState, now: number): SlotView {
     text: named ? describeOperation(named) : null,
     more: Math.max(0, counted.length - 1),
     dimmed: named?.kind === "background",
-    description: counted.map(describeOperation).join("\n"),
+    description: counted
+      .map(
+        operation =>
+          `${describeOperation(operation)}${operation.queued ? " (queued)" : ""}`
+      )
+      .join("\n"),
     busy: state.length > 0,
     redrawIn: waiting.length ? Math.min(...waiting) : null,
   };

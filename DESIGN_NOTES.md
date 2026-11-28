@@ -102,6 +102,16 @@ server-sent events. The same stream carries a beat every five seconds, and the p
 a request only once the server has been silent for fifteen: a Submit stack that runs for a minute
 used to be reported as a dead server.
 
+The registry also **queues writes**. Nothing else serialises them: the host handles each
+message as it arrives, and the right-click menu and the keyboard ignore the buttons' busy flags.
+Two rewrites could therefore interleave, with one undo checkpoint taken inside another, or two
+operations of one kind sharing a scratch index. Every write already passes through
+`Controller.logged`, so the queue is a promise chain there, with no change at a call site. A
+read changes nothing and runs beside the write in flight, which leaves one race: a read that
+began before a write can answer after the write's own model, and repaint the older state. Each
+read is numbered when it starts, the model carries the number, and the webview keeps the higher
+one.
+
 **Pull request data** has two costs, one free and one around a second. Sync state is free, because
 `%(upstream:track)` is already part of the ref read, so "has unsubmitted changes" adds no git
 command. Pull request status needs a ~1s `gh pr list`, comparable to the whole rest of the read, so

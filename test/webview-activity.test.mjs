@@ -26,15 +26,23 @@ const after = events =>
     NO_ACTIVITY
   );
 
-/** @type {ActivityEvent} */
-const SUBMIT = { type: "start", id: 1, title: "Submit stack", kind: "write" };
-/** @type {ActivityEvent} */
-const FETCH = {
+/**
+ * @param {number} id
+ * @param {string} title
+ * @param {"write" | "background"} kind
+ * @param {boolean} [queued]
+ * @returns {ActivityEvent}
+ */
+const start = (id, title, kind, queued = false) => ({
   type: "start",
-  id: 2,
-  title: "Pull requests",
-  kind: "background",
-};
+  id,
+  title,
+  kind,
+  queued,
+});
+
+const SUBMIT = start(1, "Submit stack", "write");
+const FETCH = start(2, "Pull requests", "background");
 
 test("with nothing running, the slot is the freshness note's and the bar is still", () => {
   const slot = slotView(NO_ACTIVITY, 0);
@@ -80,7 +88,7 @@ test("a background read past a second is named, dimmed, with its count", () => {
 test("a write comes before older background work, and the rest is counted", () => {
   const state = after([
     [0, FETCH],
-    [0, { type: "start", id: 3, title: "Read repository", kind: "background" }],
+    [0, start(3, "Read repository", "background")],
     [2_000, SUBMIT],
   ]);
   const slot = slotView(state, 2_000);
@@ -99,6 +107,28 @@ test("a read that has run for under a second is not counted beside a write", () 
     [900, FETCH],
   ]);
   assert.equal(slotView(state, 1_000).more, 0);
+});
+
+test("a queued write is counted beside the running one, and named when its turn comes", () => {
+  const queued = after([
+    [0, SUBMIT],
+    [100, start(4, "Rebase onto trunk", "write", true)],
+  ]);
+  const waiting = slotView(queued, 100);
+  assert.equal(waiting.text, "Submit stack");
+  assert.equal(waiting.more, 1);
+  assert.equal(waiting.description, "Submit stack\nRebase onto trunk (queued)");
+
+  const running = after([
+    [0, SUBMIT],
+    [100, start(4, "Rebase onto trunk", "write", true)],
+    [900, { type: "end", id: 1, ok: true }],
+    [900, { type: "run", id: 4 }],
+  ]);
+  const turn = slotView(running, 900);
+  assert.equal(turn.text, "Rebase onto trunk");
+  assert.equal(turn.more, 0);
+  assert.equal(turn.description, "Rebase onto trunk");
 });
 
 test("an operation leaves when it ends, whichever way it ended", () => {

@@ -104,11 +104,22 @@ export function useSmartlog() {
     });
   }, []);
 
+  /** The sequence of the model on screen. `RenderModel.sequence` says what it orders. */
+  const shownSequence = useRef(0);
+
+  /**
+   * Put `next` on screen, unless a newer read is already there. Answers whether it did.
+   */
   const adoptModel = useCallback(
-    (next: RenderModel) => {
+    (next: RenderModel): boolean => {
+      if (next.sequence < shownSequence.current) {
+        return false;
+      }
+      shownSequence.current = next.sequence;
       syncSelection(next.uncommitted);
       setModelReadAt(Date.now());
       setModel(next);
+      return true;
     },
     [syncSelection]
   );
@@ -148,7 +159,14 @@ export function useSmartlog() {
       if (!response.data || !Array.isArray(response.data.rows)) {
         return;
       }
-      adoptModel(response.data);
+      // This read began before the fetch did, so a write can have landed since. The pull
+      // request status is cached on the host, and a fresh read picks it up.
+      if (!adoptModel(response.data)) {
+        const fresh = await rpc<RenderModel>("model");
+        if (fresh.ok && fresh.data) {
+          adoptModel(fresh.data);
+        }
+      }
       // Explain an empty result only when it was asked for, so a plain git repository
       // does not nag on every open.
       if (force && response.data.pullRequestNotice) {

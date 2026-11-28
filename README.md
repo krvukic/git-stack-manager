@@ -128,6 +128,9 @@ Run `just init-repo` once, then pick a host:
   list. While nothing runs, it shows how the last pull request refresh went.
 - Submit stack, the pull request fetch, a rebase onto trunk, Take GitHub's version, Link stack,
   and Absorb report each step. Every other operation reports its start and its end.
+- Operations that change the repository or GitHub run one at a time, in the order you started
+  them. A second one waits its turn, counted in the slot as `+1`, so two rewrites never
+  interleave. Reads run beside them.
 - A thin bar moves along the top bar's lower edge for as long as anything runs. It is the whole
   indication for work too short to name, such as the read after a file save. A background read
   is named in the slot once it has run for a second.

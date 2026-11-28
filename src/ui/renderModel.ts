@@ -152,6 +152,13 @@ export type Row =
   | { type: "commit"; commit: UICommit };
 
 export type RenderModel = {
+  /**
+   * Where the read behind this model came in the order the reads started. A read that began
+   * before a write can answer after the write's own model, and the webview keeps the higher
+   * number, so a slow read never repaints the state from before the write. Zero for a model
+   * built outside the controller.
+   */
+  sequence: number;
   repoName: string;
   /** Label of the action Undo would reverse, or null when the stack is empty. */
   undoLabel?: string | null;
@@ -303,6 +310,7 @@ export function buildModel(
     )
   );
   const model: RenderModel = {
+    sequence: 0,
     repoName: rawData.repoName,
     trunkRef: rawData.trunkRef,
     headSha: rawData.headSha,

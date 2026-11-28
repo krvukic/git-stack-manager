@@ -46,6 +46,17 @@ export type GitOptions = {
   silent?: boolean;
 };
 
+/**
+ * Stops `git status` and `git diff` from taking the index lock to refresh it as they read.
+ *
+ * A read runs whenever a file is saved, beside whatever the reader is doing. With the lock
+ * taken, a checkout that overlapped such a read failed with "Unable to create index.lock",
+ * three times in twenty when the two were started together. The lock is optional for a read,
+ * and git documents this variable for a program that runs status in the background. A write
+ * takes the locks it needs either way.
+ */
+const NO_OPTIONAL_LOCKS = { GIT_OPTIONAL_LOCKS: "0" };
+
 export class GitRunner {
   constructor(readonly cwd: string) {}
 
@@ -126,7 +137,7 @@ export class GitRunner {
         {
           cwd: this.cwd,
           maxBuffer: 256 * 1024 * 1024,
-          env: { ...process.env, ...options.env },
+          env: { ...process.env, ...NO_OPTIONAL_LOCKS, ...options.env },
         },
         (error, stdout, stderr) => {
           if (error) {
@@ -154,7 +165,12 @@ export class GitRunner {
       const child = execFile(
         "git",
         args,
-        { cwd: this.cwd, maxBuffer: 256 * 1024 * 1024, encoding: "buffer" },
+        {
+          cwd: this.cwd,
+          maxBuffer: 256 * 1024 * 1024,
+          encoding: "buffer",
+          env: { ...process.env, ...NO_OPTIONAL_LOCKS },
+        },
         (error, stdout, stderr) => {
           if (error) {
             reject(

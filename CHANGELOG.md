@@ -3,6 +3,25 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] - 2026-11-28
+
+### Added
+
+- Operations that change the repository or GitHub run one at a time, in the order they were
+  started. One that is started while another runs waits its turn, and the slot counts it as
+  `+1`. Two rewrites could interleave before: the right-click menu and the keyboard shortcuts
+  ignored the buttons' busy state.
+
+### Fixed
+
+- A read that began before an operation no longer repaints the tree as it was before the
+  operation, when its answer arrives late. Each read is numbered, and the panel keeps the
+  newest one.
+- An operation no longer fails with "Unable to create index.lock" when a read overlaps it,
+  such as the read after a file save. `git status` took the index lock to refresh the index as
+  it read, and a checkout that started beside it failed three times in twenty. Reads now run
+  with `GIT_OPTIONAL_LOCKS=0`.
+
 ## [1.11.0] - 2026-11-28
 
 ### Added

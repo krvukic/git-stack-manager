@@ -83,22 +83,41 @@ export class Controller {
     this.activity = new ActivityRegistry(repository.git, onActivity);
   }
 
+  /** How many reads have started, which numbers each one. */
+  private lastRead = 0;
+
+  /**
+   * Read the repository, with the read's place in the order they started.
+   *
+   * Numbered at the start, not at the end: a read that began before a write can finish after
+   * it, and its number is what lets the webview drop the older picture. See
+   * `RenderModel.sequence`.
+   */
+  async read(): Promise<{ snapshot: RawData; sequence: number }> {
+    const sequence = ++this.lastRead;
+    return { snapshot: await this.repository.read(), sequence };
+  }
+
   /**
    * The render model. Pull request badges come from the cache only — fetching is
    * a separate action, so a ~1s `gh` round trip never delays a paint.
    */
   async model(): Promise<RenderModel> {
-    return this.buildFrom(await this.repository.read());
+    const { snapshot, sequence } = await this.read();
+    return this.buildFrom(snapshot, sequence);
   }
 
-  buildFrom(snapshot: RawData): RenderModel {
-    return buildModel(
-      snapshot,
-      this.repository.pullRequests.cached(),
-      this.repository.pullRequests.availabilityReason(),
-      this.repository.undoHistory.nextLabel(),
-      this.repository.pullRequests.refreshState()
-    );
+  buildFrom(snapshot: RawData, sequence: number): RenderModel {
+    return {
+      ...buildModel(
+        snapshot,
+        this.repository.pullRequests.cached(),
+        this.repository.pullRequests.availabilityReason(),
+        this.repository.undoHistory.nextLabel(),
+        this.repository.pullRequests.refreshState()
+      ),
+      sequence,
+    };
   }
 
   /**
@@ -185,10 +204,14 @@ const ACTIONS: Record<string, ActionHandler> = {
     }
     const { value, log } = await controller.logged(
       "Refresh",
-      () => controller.repository.read(),
+      () => controller.read(),
       "background"
     );
-    return { ok: true, data: controller.buildFrom(value), log };
+    return {
+      ok: true,
+      data: controller.buildFrom(value.snapshot, value.sequence),
+      log,
+    };
   },
 
   /**
@@ -200,12 +223,12 @@ const ACTIONS: Record<string, ActionHandler> = {
    * keeps it inside GitHub's time budget.
    */
   async pullRequests(controller, payload) {
-    const snapshot = await controller.repository.read();
+    const { snapshot, sequence } = await controller.read();
     await controller.repository.pullRequests.refresh(
       branchTips(snapshot),
       readFlag(payload, "force")
     );
-    return { ok: true, data: controller.buildFrom(snapshot) };
+    return { ok: true, data: controller.buildFrom(snapshot, sequence) };
   },
 
   async files(controller, payload) {
