@@ -14,6 +14,7 @@
  * disabled state of five buttons. Those repairs are gone, along with the bugs they carried.
  */
 import { useCallback, useMemo, useState } from "react";
+import { ActivityBar } from "./components/ActivityBar";
 import {
   ChangesOverlay,
   type WorkingChoosing,
@@ -265,14 +266,19 @@ export function App({ settings }: { settings: HostSettings }) {
         unseenLogEntries={unseenLogEntries}
         openDrawer={openDrawer}
         pullRequestsLoading={smartlog.pullRequestsLoading}
-        pullRequestProgress={smartlog.pullRequestProgress}
         pulling={repository.pulling}
         onPull={() => void repository.pull()}
         onUndo={() => void repository.undoLast()}
         onRefresh={() => void smartlog.refresh()}
         onToggleLog={toggleLog}
+        onShowLog={() => {
+          if (logHidden) {
+            toggleLog();
+          }
+        }}
         onToggleDrawer={toggleDrawer}
       />
+      <ActivityBar />
       <div id="main" className="flex min-h-0 flex-1">
         {/* The left column stacks the tree over the command log: the log takes the bottom
             quarter, and the tree scrolls in what remains. The panel spans the full height at

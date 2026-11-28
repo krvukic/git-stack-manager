@@ -129,7 +129,6 @@ export function useCommitActions(
 
   const runRebase = useCallback(
     async (rootSha: string, destination: RebaseDestination) => {
-      showMessage("Rebasing…", false);
       await runAction<{
         model: RenderModel;
         conflict: unknown;
@@ -175,7 +174,6 @@ export function useCommitActions(
    */
   const linkStack = useCallback(
     async (branch: string) => {
-      showMessage("Linking the stack on GitHub…", false);
       await runAction<{ link: StackLinkOutcome; model: RenderModel }>(
         "linkStack",
         { branch },
@@ -191,7 +189,6 @@ export function useCommitActions(
   /** Dissolve the stack on GitHub that the branch's pull request is in. */
   const unstack = useCallback(
     async (branch: string) => {
-      showMessage("Unstacking on GitHub…", false);
       await runAction<{ stack: number; model: RenderModel }>(
         "unstack",
         { branch },
@@ -212,7 +209,6 @@ export function useCommitActions(
    */
   const adoptRemote = useCallback(
     async (branch: string) => {
-      showMessage("Taking GitHub's version of the stack…", false);
       const response = await runAction<
         AdoptReportInput & { model: RenderModel }
       >(
@@ -291,7 +287,6 @@ export function useCommitActions(
       if (!branch) {
         return;
       }
-      showMessage(`Submitting ${branch}…`, false);
       const response = await whileBusy("submit", () =>
         runAction<{
           created: boolean;
@@ -371,7 +366,6 @@ export function useCommitActions(
       if (!branch) {
         return;
       }
-      showMessage(`Submitting the stack up to ${branch}…`, false);
       const response = await whileBusy("submit", () =>
         runAction<{
           outcomes: Array<{

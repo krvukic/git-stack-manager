@@ -1,6 +1,7 @@
 /**
- * GitRunner — process spawning and the command log. Pure Node, no vscode
- * imports, so both the VS Code extension and the standalone web server use it.
+ * GitRunner — process spawning, and what the running action reports: its commands and its
+ * steps. Pure Node, no vscode imports, so both the VS Code extension and the standalone web
+ * server use it.
  */
 import { AsyncLocalStorage } from "async_hooks";
 import { execFile } from "child_process";
@@ -18,6 +19,19 @@ export class GitError extends Error {
     super(message);
   }
 }
+
+/** Where a running action has got to: `push b`, and optionally 3 of 8. */
+export type ActionStep = {
+  label: string;
+  done: number | null;
+  total: number | null;
+};
+
+/** What `withLog` collects for the action that runs inside it. */
+type ActionReport = {
+  commands: string[];
+  onStep: ((step: ActionStep) => void) | undefined;
+};
 
 export type GitOptions = {
   /** Bytes for stdin; a Buffer for content that need not be UTF-8, such as a rebuilt blob. */
@@ -47,15 +61,42 @@ export class GitRunner {
    * never ran. `AsyncLocalStorage` follows the await chain instead, so each
    * command lands only in the log of the action that issued it.
    */
-  private readonly activeLog = new AsyncLocalStorage<string[]>();
+  private readonly activeLog = new AsyncLocalStorage<ActionReport>();
 
-  /** Run `action`, collecting the git commands it issues. */
+  /**
+   * Run `action`, collecting the git commands it issues.
+   *
+   * `report.onStep` hears each step that the action reports. `report.commands` is the array
+   * to collect into, for a caller that wants the commands of an action that throws.
+   */
   async withLog<T>(
-    run: () => Promise<T>
+    run: () => Promise<T>,
+    report: {
+      commands?: string[];
+      onStep?: (step: ActionStep) => void;
+    } = {}
   ): Promise<{ value: T; commands: string[] }> {
-    const buffer: string[] = [];
-    const value = await this.activeLog.run(buffer, run);
-    return { value, commands: buffer };
+    const commands = report.commands ?? [];
+    const value = await this.activeLog.run(
+      { commands, onStep: report.onStep },
+      run
+    );
+    return { value, commands };
+  }
+
+  /**
+   * Report where the running action has got to. Does nothing outside `withLog`.
+   *
+   * On the runner for the reason `record` is: every operation already holds one, and the
+   * report follows the await chain to the action that issued it, with no callback to thread
+   * through each function in between.
+   */
+  step(label: string, progress?: { done: number; total: number }): void {
+    this.activeLog.getStore()?.onStep?.({
+      label,
+      done: progress?.done ?? null,
+      total: progress?.total ?? null,
+    });
   }
 
   /**
@@ -66,7 +107,7 @@ export class GitRunner {
    * its git half.
    */
   record(command: string): void {
-    this.activeLog.getStore()?.push(command);
+    this.activeLog.getStore()?.commands.push(command);
   }
 
   run(args: string[], options: GitOptions = {}): Promise<string> {

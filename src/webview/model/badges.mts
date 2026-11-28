@@ -249,9 +249,9 @@ export function stackStatusText(
  * commits that this checkout does not. A closed pull request is red too, as its own badge is.
  */
 export function stackStatusBadge(
-  status: UIStackStatus | null
+  status: UIStackStatus | "pending"
 ): SyncBadge | null {
-  if (!status?.top) {
+  if (status === "pending" || !status.top) {
     return null;
   }
   const variants: Record<UIStackStatus["state"], SyncBadge["variant"]> = {

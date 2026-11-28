@@ -127,14 +127,11 @@ function openPanel(
   const repository = new Repository(cwd, trunk, {
     log: line =>
       pullRequestLog.appendLine(`[${new Date().toLocaleTimeString()}] ${line}`),
-    progress: (done, total) =>
-      void panel?.webview.postMessage({
-        type: "pullRequestProgress",
-        done,
-        total,
-      }),
   });
-  const controller = new Controller(repository);
+  const controller = new Controller(
+    repository,
+    event => void panel?.webview.postMessage({ type: "activity", event })
+  );
   const blobProvider = registerBlobProvider(repository);
 
   panel = vscode.window.createWebviewPanel(

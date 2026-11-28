@@ -3,20 +3,16 @@
  * re-read. The view controls sit apart on the right, because they change what you see
  * rather than what the repository contains.
  *
- * `Refresh` carries its own freshness note, rather than that note floating beside the
- * repository name where it read as a property of the repository. The two are one thing —
- * a button and the outcome of the last time it ran — so they are one group.
+ * `Refresh` carries the activity slot, which shows the freshness note while nothing runs,
+ * rather than that note floating beside the repository name where it read as a property of
+ * the repository. The two are one thing — a button and the outcome of the last time it ran —
+ * so they are one group.
  */
 import type { RenderModel } from "#ui/renderModel";
-import { useEffect, useState } from "react";
-import { classes } from "../classes";
 import { canUndo } from "../model/actionGuards.mjs";
 import { truncate } from "../model/commits.mjs";
-import { describeFreshness } from "../model/freshness.mjs";
+import { ActivitySlot } from "./ActivitySlot";
 import { Button } from "./Button";
-
-/** How often the age is recomputed, so it does not freeze and read as fresh. */
-const FRESHNESS_TICK = 15_000;
 
 /**
  * A hairline between groups of actions — catch up, rewrite, re-read — so the row reads as
@@ -27,32 +23,6 @@ function Separator() {
   return <span className="mx-0.5 h-4.5 w-px flex-none bg-edge" />;
 }
 
-function Freshness({ model }: { model: RenderModel }) {
-  // The age is rendered text, so it needs a tick of its own; the model does not change
-  // between refreshes but "2m ago" has to become "3m ago".
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), FRESHNESS_TICK);
-    return () => clearInterval(timer);
-  }, []);
-  const note = describeFreshness(model.pullRequestRefresh, now);
-  return (
-    <span
-      // Reports the button's outcome, so a failure that leaves stale badges on screen is
-      // visible rather than silent. `empty:hidden` keeps it from claiming the group's gap
-      // before the first refresh has run.
-      className={classes(
-        "flex-none text-meta whitespace-nowrap empty:hidden",
-        note.failed ? "text-err" : "text-muted"
-      )}
-      id="pr-freshness"
-      title={note.description}
-    >
-      {note.text}
-    </span>
-  );
-}
-
 export type TopBarProps = {
   model: RenderModel;
   /** The extension's version. Empty when no host stamped one; see `settings.ts`. */
@@ -61,17 +31,13 @@ export type TopBarProps = {
   unseenLogEntries: number;
   openDrawer: string | null;
   pullRequestsLoading: boolean;
-  /**
-   * How far a fetch in progress has gotten; null when idle. A stack within one batch's
-   * worth of branches still gets a value, but it jumps straight to done — only a stack
-   * spanning several batches sees it move.
-   */
-  pullRequestProgress: { done: number; total: number } | null;
   pulling: boolean;
   onPull: () => void;
   onUndo: () => void;
   onRefresh: () => void;
   onToggleLog: () => void;
+  /** Open the command log, which the activity slot's click asks for. */
+  onShowLog: () => void;
   onToggleDrawer: (name: string) => void;
 };
 
@@ -82,12 +48,12 @@ export function TopBar({
   unseenLogEntries,
   openDrawer,
   pullRequestsLoading,
-  pullRequestProgress,
   pulling,
   onPull,
   onUndo,
   onRefresh,
   onToggleLog,
+  onShowLog,
   onToggleDrawer,
 }: TopBarProps) {
   const conflicted = Boolean(model.conflict);
@@ -150,26 +116,22 @@ export function TopBar({
         {model.undoLabel ? `Undo ${truncate(model.undoLabel, 22)}` : "Undo"}
       </Button>
       <Separator />
-      {/* Refresh and its freshness note are one unit: a button plus the outcome of the last
+      {/* Refresh and the slot are one unit: a button plus the outcome of the last
           time it ran. The gap is tighter than the bar's own, so the pair groups visually before
           the eye reaches the next button. */}
       <span className="inline-flex items-center gap-1.5">
         <Button
           id="btn-refresh"
-          // Dead only while pull request status loads, which the label names: the local read
-          // has landed by then, and every file save and ref move already runs it without the
-          // button.
+          // Dead only while pull request status loads, which the slot beside it counts: the
+          // local read has landed by then, and every file save and ref move already runs it
+          // without the button.
           disabled={pullRequestsLoading}
           title="Re-read local git state — branches, commits, working copy — and then pull request status through the gh CLI. The panel re-reads local state by itself and keeps pull request status for a minute; this button reads both now."
           onClick={onRefresh}
         >
-          {pullRequestsLoading
-            ? pullRequestProgress
-              ? `Refreshing PRs… ${pullRequestProgress.done}/${pullRequestProgress.total}`
-              : "Refreshing PRs…"
-            : "Refresh"}
+          {pullRequestsLoading ? "Refreshing PRs…" : "Refresh"}
         </Button>
-        <Freshness model={model} />
+        <ActivitySlot model={model} onOpen={onShowLog} />
       </span>
       {/* Pushes the view controls to the right; everything before it stays left. */}
       <span className="flex-1" />

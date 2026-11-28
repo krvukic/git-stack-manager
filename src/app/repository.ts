@@ -168,6 +168,12 @@ export function branchTips(snapshot: RawData): BranchTip[] {
   );
 }
 
+/**
+ * The pull request fetch's step. The same words as the title of the operation that only
+ * fetches, so the slot prints them once there and as the step inside any other operation.
+ */
+const PULL_REQUEST_STEP = "Pull requests";
+
 export class Repository {
   readonly git: GitRunner;
   readonly pullRequests: PullRequestService;
@@ -190,15 +196,14 @@ export class Repository {
     pullRequestReporting?: {
       /** Where a pull request fetch's duration and outcome go. See `PullRequestService`. */
       log?: (line: string) => void;
-      /** How many of a pull request fetch's branches are answered, and the total. */
-      progress?: (done: number, total: number) => void;
     }
   ) {
     this.git = new GitRunner(cwd);
     this.pullRequests = new PullRequestService(
       cwd,
       pullRequestReporting?.log,
-      pullRequestReporting?.progress
+      // The branches answered so far, as a step of whichever operation asked for the fetch.
+      (done, total) => this.git.step(PULL_REQUEST_STEP, { done, total })
     );
     this.undoHistory = new UndoHistory(this.git);
   }
@@ -616,6 +621,7 @@ export class Repository {
       return snapshot;
     }
     const remote = snapshot.trunkRef.split("/")[0] ?? snapshot.trunkRef;
+    this.git.step("fetch");
     await this.git.run(["fetch", remote]);
     return this.read();
   }
@@ -734,8 +740,15 @@ export class Repository {
       throw new GitError(plan, "link stack");
     }
     await runStackLink(this.git, plan);
+    let updated = 0;
     const written = await Promise.allSettled(
-      plan.branches.map(layer => syncPullRequestMessage(this.git, layer))
+      plan.branches.map(async layer => {
+        await syncPullRequestMessage(this.git, layer);
+        this.git.step("update titles", {
+          done: ++updated,
+          total: plan.branches.length,
+        });
+      })
     );
     // Read again, so the model this action answers with draws the stack as GitHub now has it.
     await this.pullRequests.refresh(branchTips(snapshot), true);
@@ -767,6 +780,7 @@ export class Repository {
     outcomes: SubmitOutcome[]
   ): Promise<StackLinkOutcome | { error: string } | null> {
     try {
+      this.git.step("link");
       const snapshot = await this.read();
       await this.pullRequests.refresh(branchTips(snapshot), true);
       // A pull request opened a moment ago can be missing from that read, and the submit's own

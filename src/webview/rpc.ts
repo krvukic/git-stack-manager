@@ -6,12 +6,13 @@
  * browser posts to `/api/<action>`.
  *
  * Every call resolves — none rejects. A dead server, a dropped SSH tunnel, or a stalled
- * request must not hang the UI or appear as an unhandled rejection, so a timeout caps
- * every HTTP call and `rpc` normalises any network or parse failure to the `{ok: false}`
- * shape the callers already handle. Without that, a rejected fetch left the page on
- * "Loading…" with no hint.
+ * request must not hang the UI or appear as an unhandled rejection, so an HTTP call ends once
+ * the server has been silent for `SILENCE_LIMIT`, and `rpc` normalises any network or parse
+ * failure to the `{ok: false}` shape the callers already handle. Without that, a rejected
+ * fetch left the page on "Loading…" with no hint.
  */
 import type { UIRequest } from "#ui/actionPayload";
+import type { ActivityEvent } from "#ui/activity";
 import type { CommandLog } from "#ui/controller";
 
 /** The reply shape both hosts answer with, mirroring `ActionResult`. */
@@ -28,16 +29,17 @@ export type RpcResult<T = unknown> =
  */
 type HostMessage =
   | { type: "refresh"; full?: boolean; id?: undefined }
-  | {
-      type: "pullRequestProgress";
-      done: number;
-      total: number;
-      id?: undefined;
-    }
+  | { type: "activity"; event: ActivityEvent; id?: undefined }
   | (RpcResult & { type?: undefined; id: number });
 
-/** How long an HTTP call may take before it is reported as unreachable. */
-const HTTP_TIMEOUT = 15_000;
+/**
+ * How long the web host may stay silent before a call still waiting on it is reported as
+ * unreachable.
+ *
+ * Silence, not the call's own age: a Submit stack runs for longer than this, and the server
+ * says that it is still there every few seconds on the event stream below.
+ */
+const SILENCE_LIMIT = 15_000;
 
 type VsCodeApi = {
   postMessage(message: unknown): void;
@@ -70,9 +72,9 @@ if (vscode) {
       }
       return;
     }
-    if (message?.type === "pullRequestProgress") {
-      for (const listener of pullRequestProgressListeners) {
-        listener(message.done, message.total);
+    if (message?.type === "activity") {
+      for (const listener of activityListeners) {
+        listener(message.event);
       }
       return;
     }
@@ -103,20 +105,40 @@ export function onHostRefresh(listener: (full: boolean) => void): () => void {
 }
 
 /**
- * A pull request fetch reporting how many of its branches are answered, and the total.
- * Pushed rather than polled because the fetch it describes is itself the reply to an
- * earlier `rpc("pullRequests", …)` call still in flight — there is no response to attach
- * an intermediate count to.
+ * Each operation's start, steps, and end, as `#ui/activity` reports them. Pushed rather than
+ * polled, because a step belongs to a call that is still in flight: there is no response to
+ * attach it to.
  */
-const pullRequestProgressListeners = new Set<
-  (done: number, total: number) => void
->();
+const activityListeners = new Set<(event: ActivityEvent) => void>();
 
-export function onPullRequestProgress(
-  listener: (done: number, total: number) => void
+export function onActivity(
+  listener: (event: ActivityEvent) => void
 ): () => void {
-  pullRequestProgressListeners.add(listener);
-  return () => pullRequestProgressListeners.delete(listener);
+  activityListeners.add(listener);
+  return () => activityListeners.delete(listener);
+}
+
+/** When the web host was last heard from: an event, a beat, or a reply. */
+let lastHeardAt = Date.now();
+
+/**
+ * The web host's event stream. The extension host posts the same events as messages, so this
+ * opens only in a browser. `EventSource` reconnects by itself when the server restarts.
+ */
+if (!vscode) {
+  const events = new EventSource("/api/events");
+  events.onmessage = message => {
+    lastHeardAt = Date.now();
+    // The stream is this page's own server, which writes only these two shapes.
+    const event = JSON.parse(String(message.data)) as
+      ActivityEvent | { type: "beat" };
+    if (event.type === "beat") {
+      return;
+    }
+    for (const listener of activityListeners) {
+      listener(event);
+    }
+  };
 }
 
 export function rpc<T = unknown>(
@@ -132,19 +154,33 @@ export function rpc<T = unknown>(
     });
   }
   const abortController = new AbortController();
-  const timer = setTimeout(() => abortController.abort(), HTTP_TIMEOUT);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Checked again each time the limit passes, for as long as the server keeps being heard.
+  const watchForSilence = () => {
+    timer = setTimeout(() => {
+      if (Date.now() - lastHeardAt >= SILENCE_LIMIT) {
+        abortController.abort();
+      } else {
+        watchForSilence();
+      }
+    }, SILENCE_LIMIT);
+  };
+  watchForSilence();
   return fetch(`/api/${action}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
     signal: abortController.signal,
   })
-    .then(response => response.json() as Promise<RpcResult<T>>)
+    .then(response => {
+      lastHeardAt = Date.now();
+      return response.json() as Promise<RpcResult<T>>;
+    })
     .catch((error: unknown): RpcResult<T> => ({
       ok: false,
       error:
         error instanceof Error && error.name === "AbortError"
-          ? "Server did not respond within 15s — is `just web` still running?"
+          ? "Server has been silent for 15s — is `just web` still running?"
           : "Cannot reach the server. It may have stopped; restart `just web` and refresh.",
     }))
     .finally(() => clearTimeout(timer));

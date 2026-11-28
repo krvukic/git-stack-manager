@@ -15,6 +15,7 @@ import {
   requireString,
   toActionPayload,
 } from "#ui/actionPayload";
+import { ActivityEvent } from "#ui/activity";
 import { ActionResult, Controller } from "#ui/controller";
 
 const DEFAULT_PORT = 6175;
@@ -59,7 +60,33 @@ const {
   port: PORT,
   open: shouldOpen,
 } = parseArguments(process.argv.slice(2));
-const controller = new Controller(new Repository(repo));
+/**
+ * The pages listening for what the server is doing, each on one long-lived `GET /api/events`.
+ *
+ * A request can only answer once, when its action ends, so the steps in between need a channel
+ * the server writes to as they happen. Server-sent events are that channel over plain HTTP: the
+ * browser reconnects by itself, and nothing here needs a WebSocket library.
+ */
+const listeners = new Set<http.ServerResponse>();
+
+function broadcast(event: ActivityEvent | { type: "beat" }): void {
+  const frame = `data: ${JSON.stringify(event)}\n\n`;
+  for (const listener of listeners) {
+    listener.write(frame);
+  }
+}
+
+/**
+ * How often the server says that it is still there. The page gives up on a request only once
+ * the beats stop, so a Submit stack that runs for a minute is not mistaken for a dead server.
+ */
+const BEAT_INTERVAL_MILLISECONDS = 5_000;
+setInterval(
+  () => broadcast({ type: "beat" }),
+  BEAT_INTERVAL_MILLISECONDS
+).unref();
+
+const controller = new Controller(new Repository(repo), broadcast);
 // server.js compiles to out/hosts/, so two levels reach the repo root that holds media/.
 const mediaPath = path.join(__dirname, "..", "..", "media");
 const htmlPath = path.join(mediaPath, "app.html");
@@ -132,6 +159,17 @@ async function handleRequest(
     }
     if (request.method === "GET" && request.url?.startsWith("/dist/")) {
       serveBundleFile(request.url, response);
+      return;
+    }
+    if (request.method === "GET" && request.url === "/api/events") {
+      response.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-store",
+      });
+      // The first beat goes out at once, so the page knows the channel is open.
+      response.write(`data: ${JSON.stringify({ type: "beat" })}\n\n`);
+      listeners.add(response);
+      request.on("close", () => listeners.delete(response));
       return;
     }
     if (request.method === "POST" && request.url?.startsWith("/api/")) {

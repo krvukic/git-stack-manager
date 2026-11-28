@@ -127,6 +127,18 @@
   --radius-shell: 8px;
   /** The capsule shape. Not a step on the scale — it has to exceed half the pill's height. */
   --radius-capsule: 10px;
+
+  /** The activity bar's stripe, crossing the top bar's width and starting again. */
+  --animate-activity: activity 1.2s linear infinite;
+
+  @keyframes activity {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
 }
 
 /**

@@ -52,8 +52,12 @@ export type UIBranch = {
    * How the stack this branch is in compares with GitHub, or null for a branch with nothing
    * stacked on it or under it, which keeps its own sync badge. Every branch of a stack carries
    * the same status, and `top` marks the one whose row shows it.
+   *
+   * `pending` until the first pull request fetch answers. A status worked out without the pull
+   * requests would read *not linked* for a stack that GitHub links, so the branch shows no
+   * status at all until then.
    */
-  stackStatus: UIStackStatus | null;
+  stackStatus: UIStackStatus | "pending" | null;
   /**
    * Why this branch is still here although its pull request merged, or null when its pull
    * request has not merged or the branch can be removed. `keptReason` in `pruneMerged.ts` owns
@@ -237,8 +241,9 @@ function previewStackLink(
  */
 function statusPerBranch(
   rawData: RawData,
-  pullRequests: Map<string, PullRequestStatus>
-): Map<string, UIStackStatus> {
+  pullRequests: Map<string, PullRequestStatus>,
+  pending: boolean
+): Map<string, UIStackStatus | "pending"> {
   const tips = new Map<string, StackStatusLayer>();
   for (const commit of rawData.commits) {
     commit.branches.forEach((branch, index) => {
@@ -256,10 +261,16 @@ function statusPerBranch(
       });
     });
   }
-  const statuses = new Map<string, UIStackStatus>();
+  const statuses = new Map<string, UIStackStatus | "pending">();
   for (const top of tips.keys()) {
     const chain = stackChain(rawData, top);
     if (chain.length < 2 || chain.at(-1) !== top || statuses.has(top)) {
+      continue;
+    }
+    if (pending) {
+      for (const branch of chain) {
+        statuses.set(branch, "pending");
+      }
       continue;
     }
     const layers = chain.flatMap(branch => tips.get(branch) ?? []);
@@ -326,7 +337,13 @@ export function buildModel(
     rawData.commits.map(commit => [commit.sha, commit])
   );
 
-  const stackStatuses = statusPerBranch(rawData, pullRequests);
+  // A fetch that has not been tried yet. One that failed is not pending: a plain git
+  // repository never gets an answer, and its stacks still have a status.
+  const stackStatuses = statusPerBranch(
+    rawData,
+    pullRequests,
+    pullRequestRefresh?.lastAttemptSucceeded === null
+  );
 
   const toUI = (sha: string): UICommit => {
     const commit = commitBySha.get(sha)!;

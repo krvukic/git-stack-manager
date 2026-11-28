@@ -218,6 +218,7 @@ export async function adoptRemoteStack(
   trunkRefs: string[],
   headBranch: string | null
 ): Promise<AdoptOutcome> {
+  git.step("fetch");
   for (const remote of remotesOf(await readLayerRefs(git, branches))) {
     await git.run(["fetch", remote]);
   }
@@ -250,6 +251,7 @@ export async function adoptRemoteStack(
 
   await requireNothingToLose(git, movers, trunkRefs);
 
+  git.step("move");
   const headLayer = movers.find(layer => layer.branch === headBranch);
   const batch = movers.filter(layer => layer !== headLayer);
   if (batch.length) {

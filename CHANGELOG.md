@@ -3,6 +3,31 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-11-28
+
+### Added
+
+- A slot beside **Refresh** names the operation that runs and the step it is on, such as
+  `Submit stack 3/8 · push b`, followed by `+2` while more run. Submit stack, the pull request
+  fetch, a rebase onto trunk, Take GitHub's version, Link stack, and Absorb report each step.
+- A thin bar moves along the top bar's lower edge for as long as anything runs, including a
+  read that no button started.
+
+### Changed
+
+- A stack shows no status until the first pull request fetch answers. It read *not linked*
+  for a moment at startup, for a stack that GitHub links.
+- In the browser host, a request ends once the server has been silent for 15 seconds. It
+  ended 15 seconds after it started, which reported a long Submit stack as a dead server.
+- The pull request fetch's count, such as `20/40`, shows in the slot, in both hosts. It
+  showed on the **Refresh** button, and only in VS Code.
+
+### Removed
+
+- The six messages that announced an operation as it started, such as "Rebasing…". They hid
+  after three seconds while the work went on, and the slot now says the same for as long as
+  the operation runs.
+
 ## [1.10.0] - 2026-11-28
 
 ### Added

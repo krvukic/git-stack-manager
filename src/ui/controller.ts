@@ -21,6 +21,7 @@ import {
   requireString,
   toActionPayload,
 } from "#ui/actionPayload";
+import { ActivityEvent, ActivityKind, ActivityRegistry } from "#ui/activity";
 import { buildModel, RenderModel } from "#ui/renderModel";
 
 /**
@@ -54,8 +55,33 @@ type ActionHandler = (
   payload: ActionPayload
 ) => Promise<ActionResult>;
 
+/**
+ * The reads that report themselves, each with the title the top bar's slot shows for one that
+ * runs long. The writes name themselves, through `Controller.logged`.
+ */
+const READ_TITLES: Record<string, string> = {
+  model: "Read repository",
+  pullRequests: "Pull requests",
+  files: "Read files",
+  lineCounts: "Count lines",
+  absorbPlan: "Plan absorb",
+  commitDiff: "Read changes",
+  workingCopyDiff: "Read changes",
+  workingCopyFingerprints: "Check line choices",
+  imagePreview: "Read image",
+  splitPreview: "Read changes",
+};
+
 export class Controller {
-  constructor(readonly repository: Repository) {}
+  private readonly activity: ActivityRegistry;
+
+  constructor(
+    readonly repository: Repository,
+    /** Hears each operation start, step, and end. `#ui/activity` says what for. */
+    onActivity: (event: ActivityEvent) => void = () => {}
+  ) {
+    this.activity = new ActivityRegistry(repository.git, onActivity);
+  }
 
   /**
    * The render model. Pull request badges come from the cache only — fetching is
@@ -75,12 +101,16 @@ export class Controller {
     );
   }
 
-  /** Record the git commands `run` executes, tagged with `title`. */
+  /**
+   * Run `run` as an operation named `title`, and record the commands it executes. A `write`
+   * unless the caller says that it only reads.
+   */
   async logged<T>(
     title: string,
-    run: () => Promise<T>
+    run: () => Promise<T>,
+    kind: ActivityKind = "write"
   ): Promise<{ value: T; log: CommandLog }> {
-    const { value, commands } = await this.repository.git.withLog(run);
+    const { value, commands } = await this.activity.run(title, kind, run);
     return { value, log: { title, commands } };
   }
 
@@ -105,7 +135,20 @@ export class Controller {
       return { ok: false, error: `Unknown action: ${action}` };
     }
     try {
-      return await handler(this, toActionPayload(rawPayload));
+      const payload = toActionPayload(rawPayload);
+      const title = READ_TITLES[action];
+      // An explicit Refresh names itself, as a write does.
+      if (
+        title === undefined ||
+        (action === "model" && readFlag(payload, "log"))
+      ) {
+        return await handler(this, payload);
+      }
+      return (
+        await this.activity.run(title, "background", () =>
+          handler(this, payload)
+        )
+      ).value;
     } catch (error: unknown) {
       return {
         ok: false,
@@ -140,8 +183,10 @@ const ACTIONS: Record<string, ActionHandler> = {
     if (!readFlag(payload, "log")) {
       return { ok: true, data: await controller.model() };
     }
-    const { value, log } = await controller.logged("Refresh", () =>
-      controller.repository.read()
+    const { value, log } = await controller.logged(
+      "Refresh",
+      () => controller.repository.read(),
+      "background"
     );
     return { ok: true, data: controller.buildFrom(value), log };
   },
@@ -541,21 +586,15 @@ const ACTIONS: Record<string, ActionHandler> = {
    */
   async submitStack(controller, payload) {
     const branch = requireString(payload, "branch");
-    const { value, log } = await controller.logged(
-      `Submit stack up to ${branch}`,
-      async () => {
-        const outcomes = await controller.repository.submitStack(branch, {
-          draftByDefault: readFlag(payload, "draftByDefault"),
-        });
-        return {
-          outcomes,
-          link: await controller.repository.linkSubmittedStack(
-            branch,
-            outcomes
-          ),
-        };
-      }
-    );
+    const { value, log } = await controller.logged("Submit stack", async () => {
+      const outcomes = await controller.repository.submitStack(branch, {
+        draftByDefault: readFlag(payload, "draftByDefault"),
+      });
+      return {
+        outcomes,
+        link: await controller.repository.linkSubmittedStack(branch, outcomes),
+      };
+    });
     return {
       ok: true,
       data: { ...value, model: await controller.model() },

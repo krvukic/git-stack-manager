@@ -31,17 +31,6 @@ test("a refresh that has never run produces no note at all", () => {
   assert.equal(note.text, "");
 });
 
-test("a refresh in flight is reported as loading", () => {
-  const note = describeFreshness(
-    /** @type {PullRequestRefreshState} */ ({
-      lastAttemptSucceeded: null,
-      fetching: true,
-    }),
-    1000
-  );
-  assert.equal(note.text, "PRs: loading…");
-});
-
 test("a successful refresh reports its age", () => {
   const note = describeFreshness(
     /** @type {PullRequestRefreshState} */ ({

@@ -139,8 +139,10 @@ export async function runStackLink(
     return;
   }
   for (const stack of plan.unstack) {
+    git.step("unstack");
     await runGh(git, ["stack", "unstack", String(stack)]);
   }
+  git.step("link");
   await runGh(git, ["stack", "link", ...plan.pullRequests.map(String)]);
 }
 

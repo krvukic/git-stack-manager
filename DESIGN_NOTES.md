@@ -90,6 +90,18 @@ and reverting your uncommitted edits to get there would be worse than the proble
 outside the extension since the edit, undo refuses and changes nothing. Checkpoints live in memory,
 so they last for the session.
 
+**Activity** (`src/ui/activity.ts`) is tracked on the host, because only the host sees all of
+the work: the pull request fetch inside a Submit stack, the read after a file save, and each step
+of a rebase are work that no button in the webview started. Each operation reports its start, its
+steps, and its end. A step reaches the registry through the store that already collects an
+action's commands: `GitRunner` keeps it in `AsyncLocalStorage`, which follows the await chain, so
+`git.step("push b")` deep inside Submit stack needs no callback threaded through the functions
+above it. The extension host posts each event to the webview. The web host has no such channel,
+since a request answers once, so it writes the events to one long-lived `GET /api/events` as
+server-sent events. The same stream carries a beat every five seconds, and the page gives up on
+a request only once the server has been silent for fifteen: a Submit stack that runs for a minute
+used to be reported as a dead server.
+
 **Pull request data** has two costs, one free and one around a second. Sync state is free, because
 `%(upstream:track)` is already part of the ref read, so "has unsubmitted changes" adds no git
 command. Pull request status needs a ~1s `gh pr list`, comparable to the whole rest of the read, so

@@ -232,7 +232,9 @@ async function submitAfterLookup(
   snapshot: RawData,
   branch: string,
   found: NamedPullRequests | undefined,
-  options: SubmitOptions
+  options: SubmitOptions,
+  /** Hears each phase as it starts: `push`, then `open` or `update`. */
+  report: (phase: string) => void = () => {}
 ): Promise<SubmitOutcome> {
   const { remote } = trunkParts(snapshot);
   const base = baseBranchFor(snapshot, branch);
@@ -251,9 +253,11 @@ async function submitAfterLookup(
     await requirePublishedBase(git, snapshot, remote, branch, base);
   }
 
+  report("push");
   await pushBranch(git, snapshot, remote, branch);
 
   if (existing) {
+    report("update");
     await editPullRequest(git, branch, message);
     // The base to check is the one the pull request actually targets, not the one
     // derived from local shape. An edit does not move the base, and a rewritten
@@ -281,6 +285,7 @@ async function submitAfterLookup(
   }
   const draft =
     snapshot.branchDrafts.get(branch) ?? options.draftByDefault === true;
+  report("open");
   const opened = await createPullRequest(git, branch, base, message, draft);
   return {
     branch,
@@ -319,10 +324,11 @@ export async function submitStack(
 ): Promise<SubmitOutcome[]> {
   const layerOptions = { ...options, besideClosed: false };
   const layers = stackBranchesUpTo(snapshot, branch);
+  git.step("look up");
   const found = await findPullRequests(git, layers);
   await fetchMovedBranches(git, snapshot, found);
   const outcomes: SubmitOutcome[] = [];
-  for (const layer of layers) {
+  for (const [index, layer] of layers.entries()) {
     try {
       outcomes.push(
         await submitAfterLookup(
@@ -330,7 +336,12 @@ export async function submitStack(
           snapshot,
           layer,
           found.get(layer),
-          layerOptions
+          layerOptions,
+          phase =>
+            git.step(`${phase} ${layer}`, {
+              done: index + 1,
+              total: layers.length,
+            })
         )
       );
     } catch (error: unknown) {

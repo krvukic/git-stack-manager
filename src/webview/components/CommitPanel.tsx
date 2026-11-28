@@ -285,7 +285,7 @@ export function CommitPanel({
         {target ? (
           <>
             {/* The stack's status in full, where the tree's badge has room for a few words. */}
-            {target.stackStatus ? (
+            {target.stackStatus && target.stackStatus !== "pending" ? (
               <div className="mb-2 text-body" id="stack-status">
                 {stackStatusText(target.stackStatus)}
               </div>

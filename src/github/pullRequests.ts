@@ -91,8 +91,6 @@ export type PullRequestRefreshState = {
   lastSuccessAt: number | null;
   /** Why the last attempt failed, or null when it succeeded or none has run. */
   lastError: string | null;
-  /** True while a fetch is in flight. */
-  fetching: boolean;
 };
 
 type CacheEntry = {
@@ -198,7 +196,6 @@ export class PullRequestService {
       lastAttemptSucceeded: this.lastAttemptSucceeded,
       lastSuccessAt: this.cache?.fetchedAt ?? null,
       lastError: this.lastError,
-      fetching: this.inFlight !== null,
     };
   }
 

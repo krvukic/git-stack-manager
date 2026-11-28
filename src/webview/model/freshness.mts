@@ -43,11 +43,7 @@ export function describeFreshness(
   now: number
 ): Freshness {
   if (!state || state.lastAttemptSucceeded === null) {
-    return {
-      text: state?.fetching ? "PRs: loading…" : "",
-      failed: false,
-      description: "",
-    };
+    return { text: "", failed: false, description: "" };
   }
   const age =
     state.lastSuccessAt === null

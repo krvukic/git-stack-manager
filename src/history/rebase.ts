@@ -21,7 +21,7 @@
  * chain that had not run yet.
  */
 import { existsSync, readFileSync, rmSync, writeFileSync } from "fs";
-import { uniqueSorted } from "#core/values";
+import { shortSha, uniqueSorted } from "#core/values";
 import { GitError, GitRunner } from "#git/runner";
 import { RawCommit, RawData } from "#git/snapshot";
 import { requireSupportedGit } from "#git/version";
@@ -328,6 +328,13 @@ export async function runRebase(
   return executeSteps(git, plan, plan.steps);
 }
 
+/** A branch by its name, and a commit by its short sha. */
+function shortRef(ref: string): string {
+  return /^[0-9a-f]{40}$/.test(ref)
+    ? shortSha(ref)
+    : ref.replace(/^refs\/heads\//, "");
+}
+
 /**
  * Replay steps in order. On a conflict the remaining steps are journalled and
  * control returns to the user; on success the journal and markers are cleared.
@@ -339,6 +346,10 @@ async function executeSteps(
 ): Promise<RebaseOutcome> {
   for (const [index, step] of steps.entries()) {
     const onto = step.ontoMarker ?? plan.destinationSha;
+    git.step(`replay ${shortRef(step.leaf)}`, {
+      done: index + 1,
+      total: steps.length,
+    });
     try {
       await git.run(
         ["rebase", "--onto", onto, step.upstream, step.leaf, "--update-refs"],

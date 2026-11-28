@@ -22,6 +22,7 @@
  * Nothing writes the working copy. Hunks that absorb could not place stay exactly
  * where they are, and the tally reports them, so a re-run is safe.
  */
+import { shortSha } from "#core/values";
 import { diffLines } from "#git/lineDiff";
 import { GitError, GitRunner } from "#git/runner";
 import { RawCommit, RawData } from "#git/snapshot";
@@ -328,6 +329,10 @@ export async function applyAbsorb(
     async environment => {
       const trees = new Map<string, string>();
       for (const [sha, perPath] of plan.contentByCommit) {
+        git.step(`amend ${shortSha(sha)}`, {
+          done: trees.size + 1,
+          total: plan.contentByCommit.size,
+        });
         trees.set(sha, await writeTree(git, environment, sha, perPath));
       }
       return trees;

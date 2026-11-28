@@ -121,6 +121,19 @@ Run `just init-repo` once, then pick a host:
   stale the badges are as a result. A failed refresh keeps the previous badges, so the age is the
   measure of how much to trust them.
 
+## Activity
+
+- The slot beside **Refresh** names the operation that runs and the step it is on, such as
+  `Submit stack 3/8 · push b`, followed by `+2` while two more run. Hover over it for the whole
+  list. While nothing runs, it shows how the last pull request refresh went.
+- Submit stack, the pull request fetch, a rebase onto trunk, Take GitHub's version, Link stack,
+  and Absorb report each step. Every other operation reports its start and its end.
+- A thin bar moves along the top bar's lower edge for as long as anything runs. It is the whole
+  indication for work too short to name, such as the read after a file save. A background read
+  is named in the slot once it has run for a second.
+- A stack shows no status until the first pull request fetch answers, because a status worked
+  out without the pull requests can be wrong.
+
 ## Messages
 
 Each action reports its outcome in a box at the bottom of the panel.

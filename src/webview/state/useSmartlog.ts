@@ -17,13 +17,7 @@ import type { FileChange } from "#git/snapshot";
 import type { CommandLog } from "#ui/controller";
 import type { RenderModel } from "#ui/renderModel";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  inWebview,
-  onHostRefresh,
-  onPullRequestProgress,
-  rpc,
-  type RpcResult,
-} from "../rpc";
+import { inWebview, onHostRefresh, rpc, type RpcResult } from "../rpc";
 import { useMessages } from "./useMessages";
 
 /** How often the browser host re-reads. In the webview, a file watcher drives the re-read. */
@@ -63,10 +57,6 @@ export function useSmartlog() {
    */
   const [modelReadAt, setModelReadAt] = useState(0);
   const [pullRequestsLoading, setPullRequestsLoading] = useState(false);
-  const [pullRequestProgress, setPullRequestProgress] = useState<{
-    done: number;
-    total: number;
-  } | null>(null);
 
   /**
    * Paths git reported as dirty at the last reconcile.
@@ -132,10 +122,8 @@ export function useSmartlog() {
   const loadPullRequests = useCallback(
     async (force: boolean) => {
       setPullRequestsLoading(true);
-      setPullRequestProgress(null);
       const response = await rpc<RenderModel>("pullRequests", { force });
       setPullRequestsLoading(false);
-      setPullRequestProgress(null);
       if (!response.ok) {
         if (force) {
           showMessage(response.error);
@@ -151,7 +139,6 @@ export function useSmartlog() {
                   lastSuccessAt:
                     current.pullRequestRefresh?.lastSuccessAt ?? null,
                   lastError: response.error,
-                  fetching: false,
                 },
               }
             : current
@@ -245,20 +232,6 @@ export function useSmartlog() {
   }, [loadModel, refresh]);
 
   /**
-   * A push from the host, not a poll: the fetch it describes is itself the in-flight
-   * reply to `loadPullRequests`'s own `rpc` call, so there is nothing to attach an
-   * intermediate count to but a message sent while that call is still pending.
-   */
-  useEffect(() => {
-    if (!inWebview) {
-      return;
-    }
-    return onPullRequestProgress((done, total) =>
-      setPullRequestProgress({ done, total })
-    );
-  }, []);
-
-  /**
    * Run a mutating action: one RPC, its commands into the log, then the model it returns.
    *
    * `selectSha` follows the commit a rewrite produced, because every history edit
@@ -347,7 +320,6 @@ export function useSmartlog() {
     setCommitDraft,
     modelReadAt,
     pullRequestsLoading,
-    pullRequestProgress,
     loadModel,
     loadPullRequests,
     refresh,

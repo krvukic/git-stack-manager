@@ -353,6 +353,35 @@ test("Submit stack looks every layer up in one query, before it opens anything",
   );
 });
 
+test("Submit stack reports the lookup, each branch's push and pull request, then the link", async t => {
+  const { repository } = scratchRepository(t);
+  /** @type {string[]} */
+  const steps = [];
+  const controller = new Controller(repository, event => {
+    if (event.type === "step" && event.label) {
+      steps.push(
+        event.total === null
+          ? event.label
+          : `${event.label} ${event.done}/${event.total}`
+      );
+    }
+  });
+
+  const result = await controller.handle("submitStack", {
+    branch: "feature-b",
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(steps, [
+    "look up",
+    "push feature-a 1/2",
+    "open feature-a 1/2",
+    "push feature-b 2/2",
+    "open feature-b 2/2",
+    "link",
+  ]);
+});
+
 test("submitting a base with local work past its remote reports the inflated diff", async t => {
   // GitHub diffs against the base as pushed. Observed with a real stacked pull
   // request: while the base branch lagged, the pull request listed the parent branch's file
@@ -587,17 +616,34 @@ test("the stack status tells GitHub's restack from a commit that only GitHub has
   run(repo, "git", ["fetch", "-q", "origin"]);
   run(repo, "git", ["switch", "-q", "feature-b"]);
   run(repo, "git", ["rebase", "-q", "--update-refs", "origin/main"]);
-  /** The status that the stack's top branch carries in the model. */
+  const controller = new Controller(repository);
+  /**
+   * The status that the stack's top branch carries in the model, once a pull request fetch has
+   * been tried. Until then the model answers `pending`.
+   */
   const stackState = async () => {
-    const model = await new Controller(repository).model();
+    await controller.handle("pullRequests", { force: true });
+    const model = await controller.model();
     const details = model.rows.flatMap(row =>
       row.type === "commit" ? row.commit.branchDetails : []
     );
-    return present(
-      details.find(branch => branch.name === "feature-b")?.stackStatus,
-      "feature-b's stack status"
-    ).state;
+    const status = details.find(
+      branch => branch.name === "feature-b"
+    )?.stackStatus;
+    return status === "pending" ? status : present(status, "a status").state;
   };
+
+  assert.equal(
+    (await controller.model()).rows.some(
+      row =>
+        row.type === "commit" &&
+        row.commit.branchDetails.some(
+          branch => branch.stackStatus && branch.stackStatus !== "pending"
+        )
+    ),
+    false,
+    "no stack carries a status before the first pull request fetch"
+  );
 
   // Both branches are ahead and behind, as they would be after a teammate's push.
   assert.equal(await stackState(), "restacked");
