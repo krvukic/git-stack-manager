@@ -107,7 +107,7 @@ test("the move refuses the whole stack when one layer holds an unpushed commit",
 
   await assert.rejects(
     () => repository.adoptRemoteStack("middle"),
-    /upper holds 1 commit\(s\) that origin\/upper does not/
+    /upper holds 1 commit\(s\) that origin\/upper does not: [0-9a-f]{8} “work only I have” — submit or move them first/
   );
 
   assert.deepEqual(
@@ -117,7 +117,7 @@ test("the move refuses the whole stack when one layer holds an unpushed commit",
   );
 });
 
-test("the move refuses a locally reworded layer, because --cherry-pick matches on the patch alone", async t => {
+test("the move refuses a locally reworded layer, because a copy is judged by its change alone", async t => {
   const { repo, other, repository } = pushedStack(t, "gsm-adopt-reword-");
   restackFromClone(other);
   run(repo, "git", ["switch", "-q", "lower"]);
@@ -155,6 +155,64 @@ test("the move still runs when layers carry trunk commits from a local rebase", 
   for (const branch of LAYERS) {
     assert.equal(shas.get(branch), shaOf(repo, `origin/${branch}`));
   }
+});
+
+test("the move still runs when trunk changed a line beside a layer's own", async t => {
+  // A patch identifier hashes a diff's context lines. Once trunk changes a line beside the
+  // layer's own, GitHub's copy and the local rebase carry different identifiers, and a gate
+  // that compared them refused a layer whose commit GitHub already had.
+  const lines = ["one", "two", "three", "four", "five", "six", ""].join("\n");
+  const fixture = trunkRepository(t, "gsm-adopt-nearby-", {
+    file: "notes.txt",
+    content: lines,
+  });
+  const { repo, root, origin, repository } = fixture;
+  run(repo, "git", ["switch", "-qc", "lower"]);
+  commitFile(repo, "notes.txt", lines.replace("five", "FIVE"), "lower work");
+  run(repo, "git", ["push", "-qu", "origin", "lower"]);
+  const other = teammateClone(root, origin);
+  // GitHub restacks onto a trunk that changed line three.
+  commitFile(
+    other,
+    "notes.txt",
+    lines.replace("three", "THREE"),
+    "trunk",
+    OTHER
+  );
+  run(other, "git", ["push", "-q", "origin", "main"], OTHER);
+  run(other, "git", ["switch", "-qc", "lower", "origin/lower"], OTHER);
+  run(other, "git", ["rebase", "-q", "main"], OTHER);
+  run(other, "git", ["push", "-qf", "origin", "lower"], OTHER);
+  // Trunk changes the line again, and the local rebase lands on that.
+  commitFile(other, "elsewhere.txt", "x\n", "unrelated", OTHER);
+  run(other, "git", ["switch", "-q", "main"], OTHER);
+  commitFile(
+    other,
+    "notes.txt",
+    lines.replace("three", "3"),
+    "trunk again",
+    OTHER
+  );
+  run(other, "git", ["push", "-q", "origin", "main"], OTHER);
+  run(repo, "git", ["fetch", "-q", "origin"]);
+  run(repo, "git", ["rebase", "-q", "origin/main", "lower"]);
+  assert.equal(
+    run(repo, "git", [
+      "rev-list",
+      "--count",
+      "--cherry-pick",
+      "--left-only",
+      "lower...origin/lower",
+      "^origin/main",
+    ]),
+    "1",
+    "by patch identifier, the layer's commit exists only here"
+  );
+
+  const outcome = await repository.adoptRemoteStack("lower");
+
+  assert.deepEqual(outcome.moved, ["lower"]);
+  assert.equal(shaOf(repo, "lower"), shaOf(repo, "origin/lower"));
 });
 
 test("the move refuses uncommitted changes on the checked-out layer before any ref moves", async t => {

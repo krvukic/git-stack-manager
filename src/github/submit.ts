@@ -16,7 +16,7 @@
  * the pull request says the same thing.
  */
 import { asArray, asRecord, shortSha } from "#core/values";
-import { inspectReplacement, LostCommit } from "#git/lostCommits";
+import { inspectReplacement, ReplacedCommit } from "#git/lostCommits";
 import { FIELD_SEPARATOR, GitError, GitRunner } from "#git/runner";
 import { RawCommit, RawData } from "#git/snapshot";
 import { runGh } from "#github/ghRunner";
@@ -121,7 +121,7 @@ export class RemoteCommitsError extends SubmitRefusal {
   constructor(
     readonly branch: string,
     readonly remoteRef: string,
-    readonly commits: LostCommit[],
+    readonly commits: ReplacedCommit[],
     submitted: SubmitOutcome[] = []
   ) {
     const named = commits
@@ -567,7 +567,7 @@ async function pushInspected(
   ]);
   let lease = SEEN_COMMITS_LEASE;
   if (remoteTip) {
-    const { neverHeld, lost } = await inspectReplacement(git, {
+    const { lost, copies } = await inspectReplacement(git, {
       kept: `refs/heads/${branch}`,
       dropped: remoteTip,
       trunkRefs: trunkRefsOf(snapshot),
@@ -575,7 +575,7 @@ async function pushInspected(
     if (lost.length) {
       throw new RemoteCommitsError(branch, remoteRef, lost);
     }
-    if (neverHeld) {
+    if (copies.length) {
       lease = [`--force-with-lease=refs/heads/${branch}:${remoteTip}`];
     }
   }

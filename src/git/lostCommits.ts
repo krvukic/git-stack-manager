@@ -6,6 +6,8 @@
  * checks only the first half: it asks whether the local branch's reflog reaches the remote
  * commit. GitHub restacks a stack on the server when one of its pull requests merges, which
  * makes commits that no local reflog holds, so git refuses a push that would lose nothing.
+ * Take GitHub's version asks the same question with the sides swapped, before it moves a local
+ * branch onto the remote's commit.
  *
  * A commit counts as a copy when either test passes:
  *
@@ -25,21 +27,24 @@
  */
 import { FIELD_SEPARATOR, GitRunner, RECORD_SEPARATOR } from "#git/runner";
 
-/** A commit that a replacement would delete, with what a refusal needs to name it. */
-export type LostCommit = {
+/** A commit that the side that stays never held, with what a refusal needs to name it. */
+export type ReplacedCommit = {
   sha: string;
   subject: string;
   authorName: string;
+  /** The whole message, which a copy can carry under different wording. */
+  message: string;
 };
 
+/**
+ * The commits on the side that goes that the side that stays never held, newest first. When
+ * both lists are empty, git's own reflog check passes.
+ */
 export type Replacement = {
-  /**
-   * How many commits the side that goes holds that the side that stays never held. Zero means
-   * git's own reflog check passes.
-   */
-  neverHeld: number;
-  /** The ones among them that are not copies, newest first. */
-  lost: LostCommit[];
+  /** The ones that exist nowhere else. */
+  lost: ReplacedCommit[];
+  /** The ones that are copies of the other side's work. */
+  copies: ReplacedCommit[];
 };
 
 type CommitRecord = {
@@ -155,7 +160,7 @@ export async function inspectReplacement(
     .split("\n")
     .filter(Boolean);
   if (!neverHeld.length) {
-    return { neverHeld: 0, lost: [] };
+    return { lost: [], copies: [] };
   }
 
   const keptTree = await git.run(["rev-parse", `${kept}^{tree}`]);
@@ -167,21 +172,21 @@ export async function inspectReplacement(
       ...neverHeld,
     ])
   );
-  const lost: LostCommit[] = [];
+  const replacement: Replacement = { lost: [], copies: [] };
   for (const commit of records) {
     const applied = await mergedTree(git, {
       base: `${commit.sha}^`,
       ours: kept,
       theirs: commit.sha,
     });
-    if (applied === keptTree || (await isRebaseOfHeld(git, commit, held))) {
-      continue;
-    }
-    lost.push({
+    const isCopy =
+      applied === keptTree || (await isRebaseOfHeld(git, commit, held));
+    (isCopy ? replacement.copies : replacement.lost).push({
       sha: commit.sha,
       subject: commit.message.split("\n")[0] ?? "",
       authorName: commit.authorName,
+      message: commit.message.trim(),
     });
   }
-  return { neverHeld: neverHeld.length, lost };
+  return replacement;
 }

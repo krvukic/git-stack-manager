@@ -39,12 +39,18 @@ function pushedFeature(t, featureNotes) {
   run(repo, "git", ["branch", "server"]);
   return {
     repo,
-    inspect: () =>
-      inspectReplacement(new GitRunner(repo), {
+    /** What replacing `server` with `feature` would delete, each commit by its subject. */
+    inspect: async () => {
+      const { lost, copies } = await inspectReplacement(new GitRunner(repo), {
         kept: "refs/heads/feature",
         dropped: shaOf(repo, "server"),
         trunkRefs: ["main", "upstream/absent"],
-      }),
+      });
+      /** @param {import("#git/lostCommits").ReplacedCommit[]} commits */
+      const named = commits =>
+        commits.map(commit => `${commit.subject} by ${commit.authorName}`);
+      return { lost: named(lost), copies: named(copies) };
+    },
   };
 }
 
@@ -77,7 +83,7 @@ test("a commit that the branch held is no loss, and needs no copy test", async t
   // An amend: the commit GitHub has is in the branch's reflog.
   amendFile(repo, "notes.txt", edited("five", "5"), "feat: edit the notes");
 
-  assert.deepEqual(await inspect(), { neverHeld: 0, lost: [] });
+  assert.deepEqual(await inspect(), { lost: [], copies: [] });
 });
 
 test("GitHub's restack is a copy, though trunk changed a line beside the commit's own", async t => {
@@ -97,7 +103,10 @@ test("GitHub's restack is a copy, though trunk changed a line beside the commit'
     ]);
   assert.notEqual(patchOf("server"), patchOf("feature"));
 
-  assert.deepEqual(await inspect(), { neverHeld: 1, lost: [] });
+  assert.deepEqual(await inspect(), {
+    lost: [],
+    copies: ["feat: edit the notes by Test Dev"],
+  });
 });
 
 test("GitHub's restack of a commit that was amended since is still a copy", async t => {
@@ -110,7 +119,10 @@ test("GitHub's restack of a commit that was amended since is still a copy", asyn
   amendFile(repo, "notes.txt", `${NOTES}seven\n`, "feat: edit the notes");
   rebaseOntoTrunk(repo, "feature");
 
-  assert.deepEqual(await inspect(), { neverHeld: 1, lost: [] });
+  assert.deepEqual(await inspect(), {
+    lost: [],
+    copies: ["feat: edit the notes by Test Dev"],
+  });
 });
 
 test("a commit that someone added on GitHub is a loss, and the copy under it is not", async t => {
@@ -118,14 +130,11 @@ test("a commit that someone added on GitHub is a loss, and the copy under it is 
   moveTrunk(repo, edited("one", "ONE"));
   rebaseOntoTrunk(repo, "server", OTHER);
   commitFile(repo, "theirs.txt", "theirs\n", "fix: a suggestion", OTHER);
-  const theirs = shaOf(repo, "server");
   rebaseOntoTrunk(repo, "feature");
 
   assert.deepEqual(await inspect(), {
-    neverHeld: 2,
-    lost: [
-      { sha: theirs, subject: "fix: a suggestion", authorName: "Other Dev" },
-    ],
+    lost: ["fix: a suggestion by Other Dev"],
+    copies: ["feat: edit the notes by Test Dev"],
   });
 });
 
@@ -136,14 +145,11 @@ test("a commit that someone amended on GitHub is a loss, though its author and d
   run(repo, "git", ["switch", "-q", "server"]);
   run(repo, "sh", ["-c", "echo extra > extra.txt && git add extra.txt"]);
   run(repo, "git", ["commit", "-q", "--amend", "--no-edit"], OTHER);
-  const amended = shaOf(repo, "server");
   run(repo, "git", ["switch", "-q", "feature"]);
   amendFile(repo, "notes.txt", edited("five", "5"), "feat: edit the notes");
 
   assert.deepEqual(await inspect(), {
-    neverHeld: 1,
-    lost: [
-      { sha: amended, subject: "feat: edit the notes", authorName: "Test Dev" },
-    ],
+    lost: ["feat: edit the notes by Test Dev"],
+    copies: [],
   });
 });

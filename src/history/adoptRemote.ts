@@ -9,13 +9,13 @@
  * force-pushes all of them, which restarts each check and marks the review comments outdated.
  * `adoptRemoteStack` takes the remote's commits instead, and pushes nothing.
  *
- * Two refusals make the action safe to run. `--cherry-pick` drops every local commit whose patch is
- * already on the remote, so each commit that survives the filter exists nowhere else.
- * `^<trunk>` drops trunk's own commits as well. A layer that a local rebase moved onto a newer
- * trunk carries those commits, and they belong to trunk rather than to the layer. Without that
+ * Two refusals make the action safe to run. `inspectReplacement` finds each local commit that
+ * the remote neither held nor has a copy of, so each commit that it reports exists nowhere
+ * else. It leaves trunk's own commits out. A layer that a local rebase moved onto a newer trunk
+ * carries those commits, and they belong to trunk rather than to the layer. Without that
  * exclusion, the check refuses the half-finished restack that this module repairs. The second
- * refusal compares the commit messages, because a reword leaves the patch identical and
- * `--cherry-pick` matches on the patch alone.
+ * refusal compares the commit messages, because a reword leaves the change identical, and a
+ * copy is judged by its change alone.
  *
  * One `update-ref --stdin` batch moves every layer, and each update names the sha that the
  * preceding ref read returned, so `update-ref` refuses the whole batch when a branch has moved
@@ -23,7 +23,14 @@
  * layer stays out of that batch: its working copy has to move with the branch, so `git reset` moves
  * that layer on its own. The undo checkpoint that the caller takes covers both writes.
  */
-import { FIELD_SEPARATOR, GitError, GitRunner } from "#git/runner";
+import { shortSha } from "#core/values";
+import { inspectReplacement } from "#git/lostCommits";
+import {
+  FIELD_SEPARATOR,
+  GitError,
+  GitRunner,
+  RECORD_SEPARATOR,
+} from "#git/runner";
 
 const COMMAND = "adopt remote";
 
@@ -129,54 +136,19 @@ async function readLayerRefs(
   });
 }
 
-/** The revisions that a gate compares, minus trunk's commits when the snapshot names a trunk. */
-function gateRange(layer: AdoptLayer, trunkRef: string | null): string[] {
-  const range = [`${layer.branch}...${layer.remoteRef}`];
-  return trunkRef ? [...range, `^${trunkRef}`] : range;
-}
-
-/** How many commits on this layer exist nowhere but here — the work that a move would destroy. */
-async function unmatchedLocalCommits(
+/** Every commit message on the remote's side of a layer, trunk's own left out. */
+async function remoteMessages(
   git: GitRunner,
   layer: AdoptLayer,
-  trunkRef: string | null
-): Promise<number> {
-  const count = await git.run([
-    "rev-list",
-    "--count",
-    "--cherry-pick",
-    "--left-only",
-    ...gateRange(layer, trunkRef),
-  ]);
-  return parseInt(count.trim(), 10) || 0;
-}
-
-/**
- * Subjects of the commits that both sides share, newest first, from whichever side `side` names.
- *
- * Reads the pairs that the unmatched-commit count deliberately ignores. `--cherry-mark` keeps the
- * shared commits and marks them `=`, where `--cherry-pick` drops them.
- */
-async function pairedSubjects(
-  git: GitRunner,
-  layer: AdoptLayer,
-  trunkRef: string | null,
-  side: "--left-only" | "--right-only"
-): Promise<string[]> {
-  const output = await git.run([
-    "log",
-    `--format=%m${FIELD_SEPARATOR}%s`,
-    "--cherry-mark",
-    side,
-    ...gateRange(layer, trunkRef),
-  ]);
-  return output
-    .split("\n")
-    .filter(Boolean)
-    .flatMap(line => {
-      const [mark, subject = ""] = line.split(FIELD_SEPARATOR);
-      return mark === "=" ? [subject] : [];
-    });
+  trunkRefs: string[]
+): Promise<Set<string>> {
+  const output = await git.run(
+    ["log", `--format=%B${RECORD_SEPARATOR}`, "--ignore-missing", "--stdin"],
+    {
+      input: `${[layer.remoteSha, ...trunkRefs.map(ref => `^${ref}`)].join("\n")}\n`,
+    }
+  );
+  return new Set(output.split(RECORD_SEPARATOR).map(message => message.trim()));
 }
 
 /**
@@ -188,22 +160,29 @@ async function pairedSubjects(
 async function requireNothingToLose(
   git: GitRunner,
   movers: AdoptLayer[],
-  trunkRef: string | null
+  trunkRefs: string[]
 ): Promise<void> {
   const refusals: string[] = [];
   for (const layer of movers) {
-    const unmatched = await unmatchedLocalCommits(git, layer, trunkRef);
-    if (unmatched) {
+    const { lost, copies } = await inspectReplacement(git, {
+      kept: `refs/remotes/${layer.remoteRef}`,
+      dropped: layer.localSha,
+      trunkRefs,
+    });
+    if (lost.length) {
+      const named = lost
+        .map(commit => `${shortSha(commit.sha)} “${commit.subject}”`)
+        .join(", ");
       refusals.push(
-        `${layer.branch} holds ${unmatched} commit(s) that ${layer.remoteRef} does not — submit or move them first`
+        `${layer.branch} holds ${lost.length} commit(s) that ${layer.remoteRef} does not: ${named} — submit or move them first`
       );
       continue;
     }
-    const [local, remote] = await Promise.all([
-      pairedSubjects(git, layer, trunkRef, "--left-only"),
-      pairedSubjects(git, layer, trunkRef, "--right-only"),
-    ]);
-    if (local.join("\n") !== remote.join("\n")) {
+    if (!copies.length) {
+      continue;
+    }
+    const messages = await remoteMessages(git, layer, trunkRefs);
+    if (copies.some(commit => !messages.has(commit.message))) {
       refusals.push(
         `${layer.branch} and ${layer.remoteRef} carry the same changes under different commit messages, so the move would replace the local wording — submit ${layer.branch} first`
       );
@@ -236,7 +215,7 @@ function remotesOf(layers: LayerRef[]): string[] {
 export async function adoptRemoteStack(
   git: GitRunner,
   branches: string[],
-  trunkRef: string | null,
+  trunkRefs: string[],
   headBranch: string | null
 ): Promise<AdoptOutcome> {
   for (const remote of remotesOf(await readLayerRefs(git, branches))) {
@@ -269,7 +248,7 @@ export async function adoptRemoteStack(
     movers.push({ ...layer, remoteSha: layer.remoteSha });
   }
 
-  await requireNothingToLose(git, movers, trunkRef);
+  await requireNothingToLose(git, movers, trunkRefs);
 
   const headLayer = movers.find(layer => layer.branch === headBranch);
   const batch = movers.filter(layer => layer !== headLayer);

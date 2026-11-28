@@ -238,12 +238,16 @@ export class Repository {
       const key = `${sha} ${remoteSha} ${snapshot.trunkTip?.sha ?? ""}`;
       let divergence = this.divergenceByCommits.get(key);
       if (!divergence) {
-        const { neverHeld, lost } = await inspectReplacement(this.git, {
+        const { lost, copies } = await inspectReplacement(this.git, {
           kept: `refs/heads/${branch}`,
           dropped: remoteSha,
           trunkRefs,
         });
-        divergence = lost.length ? "foreign" : neverHeld ? "copies" : "held";
+        divergence = lost.length
+          ? "foreign"
+          : copies.length
+            ? "copies"
+            : "held";
         this.divergenceByCommits.set(key, divergence);
       }
       divergences.set(branch, divergence);
@@ -663,7 +667,7 @@ export class Repository {
     return adoptRemoteStack(
       this.git,
       branches,
-      snapshot.trunkRef,
+      trunkRefsOf(snapshot),
       snapshot.headBranch
     );
   }

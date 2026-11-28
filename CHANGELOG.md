@@ -3,6 +3,17 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.1] - 2026-11-28
+
+### Fixed
+
+- **Take GitHub's version** moves a branch whose commits GitHub already has, when trunk changed
+  a line beside the branch's own change since. It refused such a branch as holding a commit that
+  the remote does not, because it compared patch identifiers, which cover a diff's context
+  lines. It now runs the copy test that Submit runs.
+- Its refusal names each commit that only this checkout has, such as
+  `1a2b3c4d “work only I have”`.
+
 ## [1.9.0] - 2026-11-28
 
 ### Added
