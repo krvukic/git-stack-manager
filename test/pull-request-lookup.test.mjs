@@ -74,11 +74,6 @@ const summary = pullRequest => ({
   stackEntry: pullRequest.stackEntry ?? null,
 });
 
-if (command === "repo" && subcommand === "view") {
-  process.stdout.write(JSON.stringify({ owner: { login: "example" }, name: "example" }));
-  process.exit(0);
-}
-
 if (command === "pr" && subcommand === "list") {
   const terms = option("--search").split(" OR ");
   const matching = pullRequests

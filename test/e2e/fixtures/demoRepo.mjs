@@ -520,10 +520,9 @@ const CANNED_PULL_REQUESTS = [
  * recipe's own process can see cannot reach a real repository.
  *
  * Two lookups reach `gh api graphql`, each with its own aliases. Submit asks for every
- * layer's pull requests by name, aliased `l{index}`, in one query. The badge fetch
- * resolves the owner and name through `gh repo view` first, then asks for every branch
- * twice over — by name and by tip commit, aliased `n{index}`/`c{index}` — in one query
- * per batch. `#github/submit` and `#github/pullRequests` build and parse those queries,
+ * layer's pull requests by name, aliased `l{index}`, in one query. The badge fetch asks for
+ * every branch twice over — by name and by tip commit, aliased `n{index}`/`c{index}` — in one
+ * query per batch. `#github/submit` and `#github/pullRequests` build and parse those queries,
  * so this reads them back with a regex rather than a GraphQL parser.
  *
  * Every canned record's `headRefOid` is resolved here, against the demo repository's
@@ -571,9 +570,6 @@ process.stdin.on("end", () => {
 function answer() {
   if (args[0] === "pr" && args[1] === "create") {
     return "https://github.com/example/example/pull/101\\n";
-  }
-  if (args[0] === "repo" && args[1] === "view") {
-    return JSON.stringify({ owner: { login: "example" }, name: "strkit" });
   }
   if (args[0] === "api" && args[1] === "graphql") {
     return answerGraphql();

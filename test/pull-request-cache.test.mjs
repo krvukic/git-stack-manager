@@ -5,8 +5,6 @@
  * answers late, and a refresh asked for while another is already running. So the stand-in
  * `gh` answers from a script, one reply per `api graphql` call, which is what lets a test
  * make the second answer differ from the first and then check which one the caller got.
- * `repo view` — the one-time owner/name lookup every fetch needs — answers instantly and
- * outside the script, since no test here is about that call.
  *
  * `check-rollup.test.mjs` covers the badge fields themselves, together with
  * `webview-badges.test.mjs`; nothing here asserts a glyph.
@@ -57,13 +55,11 @@ const NOTHING_FOUND = {
 };
 
 /**
- * Put a `gh` on PATH that answers `repo view` fixed and instant, and `api graphql` from a
- * script, one reply per call.
+ * Put a `gh` on PATH that answers `api graphql` from a script, one reply per call.
  *
  * A reply can sleep before answering, which is how a test holds one fetch open while it
  * asks for another. The call counter is written before the sleep so a concurrent second
- * call still reads the next reply rather than repeating this one. `callCount` counts only
- * `api graphql` calls — `repo view` is a fixed, cached lookup no test here is about.
+ * call still reads the next reply rather than repeating this one.
  *
  * @param {import("node:test").TestContext} t
  * @param {{ output: unknown, sleepMilliseconds?: number }[]} replies
@@ -80,10 +76,6 @@ function installScriptedGh(t, replies) {
     join(binDirectory, "gh"),
     `#!/usr/bin/env node
 const fs = require("fs");
-if (process.argv[2] === "repo" && process.argv[3] === "view") {
-  process.stdout.write(JSON.stringify({ owner: { login: "example" }, name: "example" }));
-  process.exit(0);
-}
 const replies = JSON.parse(fs.readFileSync(${JSON.stringify(repliesPath)}, "utf8"));
 const called = Number(fs.readFileSync(${JSON.stringify(counterPath)}, "utf8"));
 fs.writeFileSync(${JSON.stringify(counterPath)}, String(called + 1));
@@ -226,16 +218,17 @@ test("a fetch's duration and outcome go to the log, not to any command panel", a
 
   await service.refresh(TIPS, true);
 
-  assert.ok(lines.some(line => line.startsWith("gh repo view")));
-  assert.ok(lines.some(line => line.startsWith("gh api graphql")));
-  assert.ok(lines.filter(line => /→ ok in \d+ms/.test(line)).length >= 2);
+  // One process for the whole fetch: `gh` fills in the repository, so nothing asks for it first.
+  assert.deepEqual(
+    lines.filter(line => line.startsWith("gh ")),
+    ["gh api graphql -F owner={owner} -F repo={repo} -F query=@-"]
+  );
+  assert.equal(lines.filter(line => /→ ok in \d+ms/.test(line)).length, 1);
 });
 
 test("a failed fetch logs why, since the badge's own sentence cannot say", async t => {
   // "GitHub did not answer in time" reads the same whether gh was killed, GitHub 504'd, or
-  // the query itself took too long — the log is where that difference has to show up. Every
-  // call this fake `gh` receives fails the same way, so this also covers the `repo view`
-  // lookup a fetch makes before it ever reaches the batch that would 504.
+  // the query itself took too long — the log is where that difference has to show up.
   const root = scratchRoot(t, "gsm-pr-log-");
   const binDirectory = join(root, "fakebin");
   mkdirSync(binDirectory, { recursive: true });
@@ -290,10 +283,10 @@ test("a fetch reports progress once per batch, not once per branch", async t => 
 });
 
 /**
- * Put a `gh` on PATH that answers `repo view` fixed, and `api graphql` by name from
- * `pullRequests`, failing outright for any call whose batch asks about a branch named in
- * the file written at `failPath` — a comma-separated list a test can rewrite between
- * refreshes to make one specific batch start failing.
+ * Put a `gh` on PATH that answers `api graphql` by name from `pullRequests`, failing outright
+ * for any call whose batch asks about a branch named in the file written at `failPath` — a
+ * comma-separated list a test can rewrite between refreshes to make one specific batch start
+ * failing.
  *
  * @param {import("node:test").TestContext} t
  * @param {{
@@ -315,11 +308,6 @@ function installBatchFailableGh(t, pullRequests) {
     join(binDirectory, "gh"),
     `#!/usr/bin/env node
 const fs = require("fs");
-const args = process.argv.slice(2);
-if (args[0] === "repo" && args[1] === "view") {
-  process.stdout.write(JSON.stringify({ owner: { login: "example" }, name: "example" }));
-  process.exit(0);
-}
 const pullRequests = JSON.parse(fs.readFileSync(${JSON.stringify(worldPath)}, "utf8"));
 let query = "";
 process.stdin.on("data", chunk => (query += chunk));

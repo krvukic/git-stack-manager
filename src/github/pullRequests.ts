@@ -165,11 +165,6 @@ export class PullRequestService {
   private availability: PullRequestAvailability | null = null;
   private lastAttemptSucceeded: boolean | null = null;
   private lastError: string | null = null;
-  /** `gh repo view` resolved once and kept: the owner and name do not change mid-session,
-   * and every batch otherwise asked GitHub the same question again. Cached only on
-   * success — a transient failure here should not permanently disable every later fetch
-   * the way a cached rejection would. */
-  private repoIdentity: { owner: string; repo: string } | null = null;
 
   constructor(
     private readonly cwd: string,
@@ -338,7 +333,6 @@ export class PullRequestService {
   }> {
     // A branch with no tip commit has nothing to look up.
     const findable = branches.filter(branch => branch.sha);
-    const { owner, repo } = await this.resolveRepo();
     const byBranch = new Map<string, PullRequestStatus>();
     let done = 0;
     const batches = chunk(findable, BRANCHES_PER_BATCH);
@@ -348,7 +342,7 @@ export class PullRequestService {
       batches,
       BATCH_CONCURRENCY,
       async batch => {
-        const output = await this.lookUp(batch, owner, repo);
+        const output = await this.lookUp(batch);
         try {
           applyBatch(batch, output, byBranch);
         } catch (error: unknown) {
@@ -394,47 +388,27 @@ export class PullRequestService {
   }
 
   /**
-   * The owner and repository name every query below needs: a structured GraphQL query has
-   * no equivalent of `gh pr list` inferring the repository from `cwd`'s remote, so this
-   * asks once and the fetch above trusts the cache.
-   */
-  private async resolveRepo(): Promise<{ owner: string; repo: string }> {
-    if (this.repoIdentity) {
-      return this.repoIdentity;
-    }
-    const output = await this.runGh(["repo", "view", "--json", "owner,name"]);
-    const parsed = asRecord(JSON.parse(output));
-    const owner = asRecord(parsed?.owner)?.login;
-    const name = parsed?.name;
-    if (typeof owner !== "string" || typeof name !== "string") {
-      throw new Error("gh repo view did not report an owner and a name.");
-    }
-    this.repoIdentity = { owner, repo: name };
-    return this.repoIdentity;
-  }
-
-  /**
    * Whether this GitHub knows stacked pull requests. A GitHub Enterprise Server without the
    * feature rejects the whole query over the one unknown field, which would cost every badge,
    * so the first such rejection turns the field off for the rest of the session.
    */
   private stacksSupported = true;
 
-  /** Run `lookupQuery` for one batch, without the stack fields where GitHub rejects them. */
-  private async lookUp(
-    batch: BranchTip[],
-    owner: string,
-    repo: string
-  ): Promise<string> {
+  /**
+   * Run `lookupQuery` for one batch, without the stack fields where GitHub rejects them.
+   *
+   * `gh` fills in `{owner}` and `{repo}`, as `findPullRequests` in `#github/submit` explains.
+   */
+  private async lookUp(batch: BranchTip[]): Promise<string> {
     const ask = (withStacks: boolean) =>
       this.runGh(
         [
           "api",
           "graphql",
-          "-f",
-          `owner=${owner}`,
-          "-f",
-          `repo=${repo}`,
+          "-F",
+          "owner={owner}",
+          "-F",
+          "repo={repo}",
           "-F",
           "query=@-",
         ],

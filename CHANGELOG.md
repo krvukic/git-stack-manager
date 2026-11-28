@@ -3,6 +3,14 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.4] - 2026-11-28
+
+### Changed
+
+- The pull request fetch runs one `gh` process fewer. It asked `gh repo view` for the
+  repository's owner and name before its first query, at about half a second, and `gh` now
+  fills both in from the remote, as Submit's lookup already has it do.
+
 ## [1.8.3] - 2026-11-28
 
 ### Changed
