@@ -288,7 +288,7 @@ test("aborting a conflicting rebase restores the original commits", async () => 
 });
 
 test("rebasing onto a named commit of another stack carries every branch above the root", async () => {
-  // The menu's "onto current commit": one stack moved onto a commit of another.
+  // The menu's "onto checked-out commit": one stack moved onto a commit of another.
   run(repo, "git", ["switch", "-q", "feature-c"]);
   const before = await repository.read();
   const destination = commitOn(before, "feature-c");
@@ -317,7 +317,7 @@ test("rebasing onto a named commit of another stack carries every branch above t
 });
 
 test("rebasing the checked-out commit onto a named commit keeps HEAD on its branch", async () => {
-  // The menu's "current commit onto this commit": HEAD is the root of what moves.
+  // The menu's "checked-out commit onto this commit": HEAD is the root of what moves.
   run(repo, "git", ["switch", "-q", "abortable"]);
   const before = await repository.read();
   const current = commitOn(before, "abortable");

@@ -3,6 +3,23 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.3] - 2026-11-28
+
+### Changed
+
+- The stack status reads as what it means, then what to do next, such as "Branches have local
+  commits that are not on GitHub. Submit stack pushes them." It no longer lists the branches.
+  *Both changed* sends you to **Take GitHub's version** or a rebase. It said that Submit stack
+  overwrites GitHub's version, and Submit stack refuses such a branch.
+- The right-click menu's rebase entries read *checked-out commit* and *trunk tip*, in place of
+  *current commit* and *latest trunk*.
+- The Help drawer's legend explains *pull request closed*, *not on GitHub*, and *both changed*.
+
+### Fixed
+
+- The right-click menu's heading shows as much of the commit's subject as the menu has room
+  for. It stopped at 34 characters before, however wide the menu was.
+
 ## [1.8.2] - 2026-11-23
 
 ### Fixed

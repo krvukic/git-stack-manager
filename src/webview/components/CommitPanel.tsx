@@ -21,6 +21,7 @@
 import type { FileChange } from "#git/snapshot";
 import type { RenderModel, UICommit } from "#ui/renderModel";
 import { useRef, useState } from "react";
+import { stackStatusText } from "../model/badges.mjs";
 import {
   gotoTarget,
   splitMessage,
@@ -291,7 +292,7 @@ export function CommitPanel({
             {/* The stack's status in full, where the tree's badge has room for a few words. */}
             {target.stackStatus ? (
               <div className="mb-2 text-body" id="stack-status">
-                {target.stackStatus.sentence}
+                {stackStatusText(target.stackStatus)}
               </div>
             ) : null}
             {/*

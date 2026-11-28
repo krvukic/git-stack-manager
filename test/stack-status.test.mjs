@@ -1,9 +1,9 @@
 /**
- * Whether a stack matches GitHub, in one sentence.
+ * Whether a stack matches GitHub, and what to do next.
  *
  * Each branch is judged by three commits: its local tip, the commit the last fetch or push left
  * its remote-tracking ref on, and the head of its open pull request. The cases below are the
- * ones a count of commits ahead and behind cannot tell apart, which is why the sentence exists.
+ * ones a count of commits ahead and behind cannot tell apart, which is why the status exists.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -60,7 +60,8 @@ test("every branch at the commit GitHub has is in sync, once the stack is linked
   assert.deepEqual(stackStatus(layers, true), {
     state: "in-sync",
     label: "in sync",
-    sentence: "In sync with GitHub.",
+    meaning: "Every branch matches GitHub.",
+    nextStep: "Nothing to do.",
   });
 });
 
@@ -69,9 +70,10 @@ test("a stack in sync that GitHub does not link says to link it", () => {
   const status = stackStatus(layers, false);
   assert.equal(status.state, "unlinked");
   assert.equal(
-    status.sentence,
-    "These pull requests are not linked as a stack. Link stack links them."
+    status.meaning,
+    "The pull requests are not linked as a stack on GitHub."
   );
+  assert.equal(status.nextStep, "Link stack links them.");
 });
 
 test("a stack nobody pushed is not on GitHub yet", () => {
@@ -80,7 +82,8 @@ test("a stack nobody pushed is not on GitHub yet", () => {
     false
   );
   assert.equal(status.state, "unpushed");
-  assert.equal(status.sentence, "Not on GitHub yet. Submit stack pushes it.");
+  assert.equal(status.meaning, "The stack is not on GitHub yet.");
+  assert.equal(status.nextStep, "Submit stack pushes it.");
 });
 
 test("a rebased branch is a local change, though it is both ahead and behind", () => {
@@ -96,9 +99,10 @@ test("a rebased branch is a local change, though it is both ahead and behind", (
   const status = stackStatus([layer("a", IN_SYNC), rebased], true);
   assert.equal(status.state, "local");
   assert.equal(
-    status.sentence,
-    "b has changes that GitHub does not have. Submit stack pushes them."
+    status.meaning,
+    "Branches have local commits that are not on GitHub."
   );
+  assert.equal(status.nextStep, "Submit stack pushes them.");
 });
 
 test("a pull request head that moved since the last fetch means GitHub is newer", () => {
@@ -107,9 +111,10 @@ test("a pull request head that moved since the last fetch means GitHub is newer"
   const stale = layer("b", { local: "b1", fetched: "b1", github: "b2" });
   const status = stackStatus([layer("a", IN_SYNC), stale], true);
   assert.equal(status.state, "remote");
+  assert.equal(status.meaning, "GitHub has newer commits on the branches.");
   assert.equal(
-    status.sentence,
-    "GitHub has a newer version of b. Take GitHub's version."
+    status.nextStep,
+    "Take GitHub's version moves the local branches to them."
   );
 });
 
@@ -137,8 +142,12 @@ test("a branch moved here while GitHub moved too is reported as both", () => {
   const status = stackStatus([layer("a", IN_SYNC), both], true);
   assert.equal(status.state, "both");
   assert.equal(
-    status.sentence,
-    "You and GitHub both changed b. Submit stack overwrites GitHub's version."
+    status.meaning,
+    "Branches changed locally, and GitHub has commits on them that are not local."
+  );
+  assert.equal(
+    status.nextStep,
+    "Take GitHub's version, or rebase each branch onto GitHub's branch."
   );
 });
 
@@ -149,27 +158,8 @@ test("local changes are reported before the others, and a never-pushed branch co
     layer("c", { local: "c1" }),
   ];
   const status = stackStatus(layers, false);
+  // The never-pushed branch and the amended one are both for Submit stack.
   assert.equal(status.state, "local");
-  // The never-pushed branch first, then the amended one: both are for Submit stack.
-  assert.equal(
-    status.sentence,
-    "c and a have changes that GitHub does not have. Submit stack pushes them."
-  );
-});
-
-test("more than two branches are named as two and a count", () => {
-  const moved = (/** @type {string} */ name) =>
-    layer(name, {
-      local: `${name}2`,
-      fetched: `${name}1`,
-      github: `${name}1`,
-      ahead: 1,
-    });
-  const status = stackStatus(["a", "b", "c", "d"].map(moved), true);
-  assert.equal(
-    status.sentence,
-    "a, b and 2 more have changes that GitHub does not have. Submit stack pushes them."
-  );
 });
 
 test("without a pull request, the counts from the last fetch are all there is", () => {
@@ -202,7 +192,8 @@ test("a closed pull request is reported before the rest, because Submit stack st
   assert.deepEqual(status, {
     state: "closed",
     label: "pull request closed",
-    sentence:
-      "b's pull request #12 is closed, so Submit stack stops there. Reopen it on GitHub, or right-click b's commit and choose Submit as new pull request.",
+    meaning: "Pull request #12 for b is closed. Submit stack stops below it.",
+    nextStep:
+      "Reopen it on GitHub, or right-click the commit and choose Submit as new pull request.",
   });
 });

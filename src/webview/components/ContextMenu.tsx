@@ -102,8 +102,15 @@ export function ContextMenu({
         if ("head" in item) {
           // The horizontal padding is the items' own, so the head's first letter sits on the
           // same left edge as the labels under it rather than hanging outside them.
+          // `contain-inline-size` keeps a long subject from widening the menu: the items set
+          // the width, and the head fills it and clips at its edge.
           return (
-            <FieldLabel as="div" heading className="px-2 py-1" key={index}>
+            <FieldLabel
+              as="div"
+              heading
+              className="truncate px-2 py-1 contain-inline-size"
+              key={index}
+            >
               {item.head}
             </FieldLabel>
           );

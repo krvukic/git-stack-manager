@@ -234,6 +234,13 @@ export function pullRequestBadge(
   };
 }
 
+/** A stack status in full: what it means, then what to do next. */
+export function stackStatusText(
+  status: Pick<UIStackStatus, "meaning" | "nextStep">
+): string {
+  return `${status.meaning} ${status.nextStep}`;
+}
+
 /**
  * The badge on a stack's top row: how the whole stack compares with GitHub.
  *
@@ -259,7 +266,7 @@ export function stackStatusBadge(
   return {
     variant: variants[status.state],
     label: status.label,
-    description: status.sentence,
+    description: stackStatusText(status),
   };
 }
 

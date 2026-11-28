@@ -291,7 +291,7 @@ test("Submit is off beside a closed pull request, and Submit as new pull request
   );
   // `stackStatus` reports the stop too, since Submit stack would otherwise look like the fix.
   await expect(smartlog.locator("#stack-status")).toHaveText(
-    "local-experiment's pull request #173 is closed, so Submit stack stops there. Reopen it on GitHub, or right-click local-experiment's commit and choose Submit as new pull request."
+    "Pull request #173 for local-experiment is closed. Submit stack stops below it. Reopen it on GitHub, or right-click the commit and choose Submit as new pull request."
   );
   expect(
     await demoRepository.git([

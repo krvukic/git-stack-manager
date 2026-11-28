@@ -399,7 +399,7 @@ test("a stack's top row carries one status for the stack, and its other rows car
   );
   await expect(top).toHaveText("to submit");
   expect(await descriptionOf(top)).toBe(
-    "trim-utils has changes that GitHub does not have. Submit stack pushes them."
+    "Branches have local commits that are not on GitHub. Submit stack pushes them."
   );
   // The branches under the top give up their own badge to the stack's.
   await expect(statusBadgeOn(smartlog, "feat(pad): add padStart")).toHaveCount(
@@ -416,7 +416,7 @@ test("a stack's top row carries one status for the stack, and its other rows car
   // The sentence in full, on any branch of the stack, where the row has room for two words.
   await selectCommit(smartlog, "feat(pad): add padStart");
   await expect(smartlog.locator("#stack-status")).toHaveText(
-    "trim-utils has changes that GitHub does not have. Submit stack pushes them."
+    "Branches have local commits that are not on GitHub. Submit stack pushes them."
   );
 });
 
@@ -430,6 +430,6 @@ test("submitting the stack brings its status to in sync", async ({
 
   await expect(statusBadgeOn(smartlog, subject)).toHaveText("in sync");
   await expect(smartlog.locator("#stack-status")).toHaveText(
-    "In sync with GitHub."
+    "Every branch matches GitHub. Nothing to do."
   );
 });

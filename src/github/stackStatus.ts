@@ -1,5 +1,5 @@
 /**
- * stackStatus — one sentence on whether a stack matches GitHub, and what to do when it does not.
+ * stackStatus — what a stack's state against GitHub means, and what to do next.
  *
  * A per-branch sync badge counts commits, and a count cannot tell a rebase from a teammate's
  * push: both leave a branch ahead and behind. Three commits can. For each branch this compares
@@ -36,8 +36,10 @@ export type StackStatus = {
   state: StackState;
   /** A few words for the badge on the stack's top row. */
   label: string;
-  /** The whole sentence, with the action that resolves it. */
-  sentence: string;
+  /** What the state means. */
+  meaning: string;
+  /** The action that resolves it. */
+  nextStep: string;
 };
 
 type LayerState = Exclude<StackState, "unlinked" | "closed">;
@@ -76,17 +78,6 @@ function layerState(layer: StackStatusLayer): LayerState {
   return behind && !ahead ? "remote" : "local";
 }
 
-/** "a", "a and b", or "a, b and 2 more": two names at most, so the sentence stays one line. */
-function nameList(branches: string[]): string {
-  const [first = "", second, ...rest] = branches;
-  if (second === undefined) {
-    return first;
-  }
-  return rest.length
-    ? `${first}, ${second} and ${rest.length} more`
-    : `${first} and ${second}`;
-}
-
 /**
  * The status of the stack `layers` make up.
  *
@@ -108,58 +99,58 @@ export function stackStatus(
     return {
       state: "closed",
       label: "pull request closed",
-      sentence: `${closed.branch}'s pull request #${closed.pullRequest.number} is closed, so Submit stack stops there. Reopen it on GitHub, or right-click ${closed.branch}'s commit and choose Submit as new pull request.`,
+      meaning: `Pull request #${closed.pullRequest.number} for ${closed.branch} is closed. Submit stack stops below it.`,
+      nextStep:
+        "Reopen it on GitHub, or right-click the commit and choose Submit as new pull request.",
     };
   }
-  const states = layers.map(layer => ({
-    branch: layer.branch,
-    state: layerState(layer),
-  }));
-  const named = (state: LayerState) =>
-    states.filter(layer => layer.state === state).map(layer => layer.branch);
-
-  if (states.every(layer => layer.state === "unpushed")) {
+  const states = layers.map(layerState);
+  if (states.every(state => state === "unpushed")) {
     return {
       state: "unpushed",
       label: "not on GitHub",
-      sentence: "Not on GitHub yet. Submit stack pushes it.",
+      meaning: "The stack is not on GitHub yet.",
+      nextStep: "Submit stack pushes it.",
     };
   }
-  const local = [...named("unpushed"), ...named("local")];
-  if (local.length) {
+  if (states.includes("unpushed") || states.includes("local")) {
     return {
       state: "local",
       label: "to submit",
-      sentence: `${nameList(local)} ${local.length === 1 ? "has" : "have"} changes that GitHub does not have. Submit stack pushes them.`,
+      meaning: "Branches have local commits that are not on GitHub.",
+      nextStep: "Submit stack pushes them.",
     };
   }
-  const remote = named("remote");
-  if (remote.length) {
+  if (states.includes("remote")) {
     return {
       state: "remote",
       label: "GitHub is newer",
-      sentence: `GitHub has ${remote.length === 1 ? "a newer version" : "newer versions"} of ${nameList(remote)}. Take GitHub's version.`,
+      meaning: "GitHub has newer commits on the branches.",
+      nextStep: "Take GitHub's version moves the local branches to them.",
     };
   }
-  const both = named("both");
-  if (both.length) {
+  if (states.includes("both")) {
     return {
       state: "both",
       label: "both changed",
-      sentence: `You and GitHub both changed ${nameList(both)}. Submit stack overwrites GitHub's version.`,
+      meaning:
+        "Branches changed locally, and GitHub has commits on them that are not local.",
+      nextStep:
+        "Take GitHub's version, or rebase each branch onto GitHub's branch.",
     };
   }
   if (!linked) {
     return {
       state: "unlinked",
       label: "not linked",
-      sentence:
-        "These pull requests are not linked as a stack. Link stack links them.",
+      meaning: "The pull requests are not linked as a stack on GitHub.",
+      nextStep: "Link stack links them.",
     };
   }
   return {
     state: "in-sync",
     label: "in sync",
-    sentence: "In sync with GitHub.",
+    meaning: "Every branch matches GitHub.",
+    nextStep: "Nothing to do.",
   };
 }

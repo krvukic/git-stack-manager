@@ -94,9 +94,12 @@ test("a commit rebases onto the checked-out commit, with its branch", async ({
   // escape-html is one commit in a stack of its own, so nothing else moves with it.
   await smartlog.getByText("feat: add escapeHtml").click({ button: "right" });
   await smartlog
-    .getByText("Rebase this commit and its descendants onto current commit", {
-      exact: true,
-    })
+    .getByText(
+      "Rebase this commit and its descendants onto checked-out commit",
+      {
+        exact: true,
+      }
+    )
     .click();
   await expectToast(smartlog, "Rebased escape-html");
 
@@ -120,9 +123,12 @@ test("the checked-out commit rebases onto the clicked commit, and HEAD follows",
     .getByText("feat(pad): add padStart")
     .click({ button: "right" });
   await smartlog
-    .getByText("Rebase current commit and its descendants onto this commit", {
-      exact: true,
-    })
+    .getByText(
+      "Rebase checked-out commit and its descendants onto this commit",
+      {
+        exact: true,
+      }
+    )
     .click();
   await expectToast(smartlog, "Rebased escape-html");
 
@@ -148,7 +154,7 @@ test("a rebase that cannot run is dimmed, with the reason", async ({
     .getByText("feat(pad): add padStart")
     .click({ button: "right" });
   await expect(dimmed).toHaveText([
-    "Rebase current commit and its descendants onto this commit — the current commit is on trunk",
+    "Rebase checked-out commit and its descendants onto this commit — the checked-out commit is on trunk",
   ]);
   await smartlog.keyboard.press("Escape");
 
@@ -161,8 +167,8 @@ test("a rebase that cannot run is dimmed, with the reason", async ({
     .getByText("test(trim): cover collapseWhitespace")
     .click({ button: "right" });
   await expect(dimmed).toHaveText([
-    "Rebase this commit and its descendants onto current commit — the current commit is one of its descendants",
-    "Rebase current commit and its descendants onto this commit — already on this commit",
+    "Rebase this commit and its descendants onto checked-out commit — the checked-out commit is one of its descendants",
+    "Rebase checked-out commit and its descendants onto this commit — already on this commit",
   ]);
   await smartlog.keyboard.press("Escape");
 
@@ -171,7 +177,7 @@ test("a rebase that cannot run is dimmed, with the reason", async ({
     .getByText("test(pad): cover padStart (local, unpushed)")
     .click({ button: "right" });
   await expect(
-    menu.locator(".item", { hasText: "current commit" })
+    menu.locator(".item", { hasText: "checked-out commit" })
   ).toHaveCount(0);
   await expect(
     menu.getByText(REBASE_ONTO_TRUNK, { exact: true })

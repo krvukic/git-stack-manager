@@ -95,11 +95,12 @@ function pullRequestOnly(fields: Partial<PullRequestStatus>): UIBranch {
 function stackTop(
   state: UIStackStatus["state"],
   label: string,
-  sentence: string
+  meaning: string,
+  nextStep: string
 ): UIBranch {
   return {
     ...branch(null),
-    stackStatus: { state, label, sentence, top: true },
+    stackStatus: { state, label, meaning, nextStep, top: true },
   };
 }
 
@@ -251,33 +252,71 @@ export function legendGroups(): LegendGroup[] {
       heading: "How a stack compares to GitHub",
       rows: [
         {
-          branch: stackTop("in-sync", "in sync", "In sync with GitHub."),
+          branch: stackTop(
+            "in-sync",
+            "in sync",
+            "Every branch matches GitHub.",
+            "Nothing to do."
+          ),
           what: "Stack in sync",
           why: "On a stack's top branch, and it speaks for every branch in the stack. Their own sync badges give way to it.",
         },
         {
           branch: stackTop(
+            "closed",
+            "pull request closed",
+            "Pull request #12 for my-branch is closed. Submit stack stops below it.",
+            "Reopen it on GitHub, or right-click the commit and choose Submit as new pull request."
+          ),
+          what: "Pull request closed",
+          why: "A pull request in the stack was closed without merging. Submit stack submits the branches below it and stops there.",
+        },
+        {
+          branch: stackTop(
+            "unpushed",
+            "not on GitHub",
+            "The stack is not on GitHub yet.",
+            "Submit stack pushes it."
+          ),
+          what: "Not on GitHub",
+          why: "No branch of the stack has been pushed.",
+        },
+        {
+          branch: stackTop(
             "local",
             "to submit",
-            "my-branch has changes that GitHub does not have. Submit stack pushes them."
+            "Branches have local commits that are not on GitHub.",
+            "Submit stack pushes them."
           ),
           what: "Changes to submit",
-          why: "A branch moved here and GitHub did not: a new commit, an amend, or a rebase. The tooltip and the commit panel name the branches.",
+          why: "A branch moved here and GitHub did not: a new commit, an amend, or a rebase.",
         },
         {
           branch: stackTop(
             "remote",
             "GitHub is newer",
-            "GitHub has a newer version of my-branch. Take GitHub's version."
+            "GitHub has newer commits on the branches.",
+            "Take GitHub's version moves the local branches to them."
           ),
           what: "GitHub is newer",
           why: "GitHub moved and this checkout did not, which is what a restack after a merge leaves. Known without a fetch, from the pull request's head.",
         },
         {
           branch: stackTop(
+            "both",
+            "both changed",
+            "Branches changed locally, and GitHub has commits on them that are not local.",
+            "Take GitHub's version, or rebase each branch onto GitHub's branch."
+          ),
+          what: "Both changed",
+          why: "A branch moved here, and GitHub has commits on it that this checkout does not.",
+        },
+        {
+          branch: stackTop(
             "unlinked",
             "not linked",
-            "These pull requests are not linked as a stack. Link stack links them."
+            "The pull requests are not linked as a stack on GitHub.",
+            "Link stack links them."
           ),
           what: "Not linked",
           why: "Every branch is in sync, and GitHub does not link the pull requests as a stack in this order.",

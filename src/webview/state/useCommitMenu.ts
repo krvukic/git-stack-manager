@@ -18,7 +18,6 @@ import {
   stackStop,
   submitMode,
   submitTarget,
-  truncate,
   type RebaseRefusal,
 } from "../model/commits.mjs";
 
@@ -139,16 +138,16 @@ function rebaseItems(
     const head = findCommit(model, model.headSha);
     items.push(
       rebaseItem(
-        "Rebase this commit and its descendants onto current commit",
+        "Rebase this commit and its descendants onto checked-out commit",
         `Re-parent ${moving} on the commit you are on, without a fetch.`,
         rebaseRefusal(model, commit, model.headSha),
-        "the current commit",
+        "the checked-out commit",
         () =>
           actions.onRebase(commit.sha, { kind: "commit", sha: model.headSha })
       ),
       head
         ? rebaseItem(
-            "Rebase current commit and its descendants onto this commit",
+            "Rebase checked-out commit and its descendants onto this commit",
             `Re-parent ${movingSet(model, head.sha, "the commit you are on")} on this one, without a fetch.`,
             rebaseRefusal(model, head, commit.sha),
             "this commit",
@@ -158,7 +157,7 @@ function rebaseItems(
         : {
             // A trunk commit is not this checkout's to move.
             label:
-              "Rebase current commit and its descendants onto this commit — the current commit is on trunk",
+              "Rebase checked-out commit and its descendants onto this commit — the checked-out commit is on trunk",
           }
     );
   }
@@ -166,7 +165,7 @@ function rebaseItems(
   const base = stackBaseSha(model, commit);
   items.push(
     {
-      label: "Rebase this commit and its descendants onto latest trunk",
+      label: "Rebase this commit and its descendants onto trunk tip",
       description: `Fetch ${model.trunkRef || "trunk"}, then replay ${moving} on its tip — every commit above this one, stacked or not.`,
       run: () => actions.onRebase(commit.sha, { kind: "trunk" }),
     },
@@ -186,9 +185,7 @@ export function commitMenuItems(
   commit: UICommit,
   actions: CommitMenuActions
 ): MenuItem[] {
-  const items: MenuItem[] = [
-    { head: `${commit.shortSha} ${truncate(commit.subject, 34)}` },
-  ];
+  const items: MenuItem[] = [{ head: `${commit.shortSha} ${commit.subject}` }];
 
   if (!commit.isHead) {
     // The separator closes Goto's section rather than opening Copy's, so the HEAD row — which

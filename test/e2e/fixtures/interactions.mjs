@@ -43,7 +43,7 @@ export async function expectLogEntry(page, title) {
 
 /** The menu entry most rebase tests click, exactly as the menu prints it. */
 export const REBASE_ONTO_TRUNK =
-  "Rebase this commit and its descendants onto latest trunk";
+  "Rebase this commit and its descendants onto trunk tip";
 
 /**
  * A control's description, wherever the tooltip layer has left it.
