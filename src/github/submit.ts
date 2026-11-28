@@ -15,8 +15,9 @@
  * commit message the single source of truth: edit it in the sidebar, submit, and
  * the pull request says the same thing.
  */
-import { asArray, asRecord } from "#core/values";
-import { GitError, GitRunner } from "#git/runner";
+import { asArray, asRecord, shortSha } from "#core/values";
+import { inspectReplacement, LostCommit } from "#git/lostCommits";
+import { FIELD_SEPARATOR, GitError, GitRunner } from "#git/runner";
 import { RawCommit, RawData } from "#git/snapshot";
 import { runGh } from "#github/ghRunner";
 
@@ -72,6 +73,20 @@ export type SubmitOptions = {
 };
 
 /**
+ * A refusal that comes before a branch's push, so the branch reaches GitHub unchanged. Submit
+ * stack stops at one, because the branches above target the refused branch.
+ */
+export class SubmitRefusal extends GitError {
+  constructor(
+    message: string,
+    /** What a Submit stack submitted below the refused branch before it stopped, bottom first. */
+    readonly submitted: SubmitOutcome[]
+  ) {
+    super(message, "submit");
+  }
+}
+
+/**
  * Submit's refusal of a branch whose newest pull request someone closed on GitHub.
  *
  * Closing a pull request is a decision about its branch. Without this refusal, Submit would find
@@ -79,17 +94,46 @@ export type SubmitOptions = {
  * one, because `gh pr create` checks only for an open one. So the refusal comes before the push,
  * and it names what to do instead: reopen the pull request, or ask for a new one.
  */
-export class ClosedPullRequestError extends GitError {
+export class ClosedPullRequestError extends SubmitRefusal {
   constructor(
     readonly branch: string,
     readonly number: number,
-    /** What a Submit stack submitted below `branch` before it stopped, bottom first. */
-    readonly submitted: SubmitOutcome[],
+    submitted: SubmitOutcome[],
     consequence: string
   ) {
     super(
       `Pull request #${number} for ${branch} is closed, so ${consequence}. Reopen it on GitHub, or right-click ${branch}'s commit and choose Submit as new pull request.`,
-      "submit"
+      submitted
+    );
+  }
+}
+
+/** How many commits a refusal names before it counts the rest. */
+const NAMED_COMMITS = 3;
+
+/**
+ * Submit's refusal of a push that would delete commits that only GitHub has: a teammate's push,
+ * a suggestion committed on a review, or a bot's fix. `inspectReplacement` finds them, and the
+ * refusal names each one in place of git's hint to pull, which refuses a branch that moved on
+ * both sides.
+ */
+export class RemoteCommitsError extends SubmitRefusal {
+  constructor(
+    readonly branch: string,
+    readonly remoteRef: string,
+    readonly commits: LostCommit[],
+    submitted: SubmitOutcome[] = []
+  ) {
+    const named = commits
+      .slice(0, NAMED_COMMITS)
+      .map(
+        commit =>
+          `${shortSha(commit.sha)} “${commit.subject}” by ${commit.authorName}`
+      );
+    const rest = commits.length - named.length;
+    super(
+      `GitHub has ${commits.length} ${commits.length === 1 ? "commit" : "commits"} on ${branch} that your branch does not: ${named.join(", ")}${rest ? ` and ${rest} more` : ""}. Take GitHub's version, or rebase ${branch} onto ${remoteRef}, then submit again.${submitted.length ? ` Submit stack submitted only ${joinNames(submitted.map(outcome => outcome.branch))}.` : ""}`,
+      submitted
     );
   }
 }
@@ -114,7 +158,69 @@ export async function submitBranch(
   options: SubmitOptions = {}
 ): Promise<SubmitOutcome> {
   const found = await findPullRequests(git, [branch]);
+  await fetchMovedBranches(git, snapshot, found);
   return submitAfterLookup(git, snapshot, branch, found.get(branch), options);
+}
+
+/**
+ * Fetch every branch whose open pull request's head is not the commit that the last fetch left
+ * on its remote-tracking ref: GitHub moved those, by a restack or by someone's push.
+ *
+ * `findPullRequests` already returns each head, so a Submit after which GitHub did not move
+ * adds no network round trip. `pushBranch` then inspects what the fetch brought in. A branch
+ * with no open pull request has no head to compare, and `pushBranch` fetches it when the
+ * server rejects the push.
+ */
+async function fetchMovedBranches(
+  git: GitRunner,
+  snapshot: RawData,
+  found: Map<string, NamedPullRequests>
+): Promise<void> {
+  const { remote } = trunkParts(snapshot);
+  const heads = [...found].flatMap(([branch, named]) =>
+    named.open?.headSha ? [{ branch, headSha: named.open.headSha }] : []
+  );
+  if (!heads.length) {
+    return;
+  }
+  const output = await git.run([
+    "for-each-ref",
+    `--format=%(refname)${FIELD_SEPARATOR}%(objectname)`,
+    ...heads.map(({ branch }) => `refs/remotes/${remote}/${branch}`),
+  ]);
+  const fetched = new Map(
+    output
+      .split("\n")
+      .filter(Boolean)
+      .map(line => {
+        const [ref = "", sha = ""] = line.split(FIELD_SEPARATOR);
+        return [ref, sha] as const;
+      })
+  );
+  const moved = heads
+    .filter(
+      ({ branch, headSha }) =>
+        fetched.get(`refs/remotes/${remote}/${branch}`) !== headSha
+    )
+    .map(({ branch }) => branch);
+  if (moved.length) {
+    await fetchWithTrunk(git, snapshot, moved);
+  }
+}
+
+/**
+ * Fetch `branches` together with trunk, in one round trip.
+ *
+ * A restack puts each branch on trunk's newest commit. Without trunk's own ref brought up to
+ * date, `inspectReplacement` would count that commit as one that only GitHub has on the branch.
+ */
+async function fetchWithTrunk(
+  git: GitRunner,
+  snapshot: RawData,
+  branches: string[]
+): Promise<void> {
+  const trunk = trunkParts(snapshot);
+  await git.run(["fetch", trunk.remote, trunk.branch, ...branches]);
 }
 
 /**
@@ -145,7 +251,7 @@ async function submitAfterLookup(
     await requirePublishedBase(git, snapshot, remote, branch, base);
   }
 
-  await pushBranch(git, remote, branch);
+  await pushBranch(git, snapshot, remote, branch);
 
   if (existing) {
     await editPullRequest(git, branch, message);
@@ -196,7 +302,7 @@ async function submitAfterLookup(
  * submitting the top of an unsubmitted stack on its own failed with GitHub's "Base ref must
  * be a branch", and the stack had to be submitted one layer at a time from the bottom. A
  * failure stops the walk: the layers above would target the one that just failed. So does a
- * layer whose pull request is closed, because the layers above it target that branch.
+ * `SubmitRefusal`, because the layers above it target that branch.
  *
  * `besideClosed` never reaches a layer. It is a choice about one branch, which
  * **Submit as new pull request** makes.
@@ -214,6 +320,7 @@ export async function submitStack(
   const layerOptions = { ...options, besideClosed: false };
   const layers = stackBranchesUpTo(snapshot, branch);
   const found = await findPullRequests(git, layers);
+  await fetchMovedBranches(git, snapshot, found);
   const outcomes: SubmitOutcome[] = [];
   for (const layer of layers) {
     try {
@@ -227,17 +334,25 @@ export async function submitStack(
         )
       );
     } catch (error: unknown) {
-      if (!(error instanceof ClosedPullRequestError)) {
-        throw error;
+      if (error instanceof ClosedPullRequestError) {
+        throw new ClosedPullRequestError(
+          layer,
+          error.number,
+          outcomes,
+          outcomes.length
+            ? `Submit stack submitted only ${joinNames(outcomes.map(outcome => outcome.branch))}`
+            : "Submit stack pushed nothing"
+        );
       }
-      throw new ClosedPullRequestError(
-        layer,
-        error.number,
-        outcomes,
-        outcomes.length
-          ? `Submit stack submitted only ${joinNames(outcomes.map(outcome => outcome.branch))}`
-          : "Submit stack pushed nothing"
-      );
+      if (error instanceof RemoteCommitsError) {
+        throw new RemoteCommitsError(
+          layer,
+          error.remoteRef,
+          error.commits,
+          outcomes
+        );
+      }
+      throw error;
     }
   }
   return outcomes;
@@ -390,19 +505,84 @@ async function findStaleBase(
  * `-u` an explicit refspec leaves the branch with no upstream, and the tree would
  * keep reading "not submitted" straight after a successful push.
  */
+const SEEN_COMMITS_LEASE = ["--force-with-lease", "--force-if-includes"];
+
+/**
+ * The rejections of a push whose lease no longer holds. `stale info` is git's own check against
+ * the refs that the server advertised. The others are a server's answer for a branch that
+ * moved after it advertised them, and the wording depends on the server's git version.
+ */
+const MOVED_SINCE_FETCH =
+  /stale info|incorrect old value|failed to update ref|cannot lock ref/;
+
+/**
+ * Push `branch`, once `inspectReplacement` finds that the push deletes nothing.
+ *
+ * `MOVED_SINCE_FETCH` matches the rejection that means GitHub moved the branch after the last
+ * fetch: `fetchMovedBranches` had no pull request head to notice it by, or the move came after
+ * it ran. One fetch and a second inspection answer both, and a second rejection stands.
+ */
 async function pushBranch(
   git: GitRunner,
+  snapshot: RawData,
   remote: string,
   branch: string
 ): Promise<void> {
-  await git.run([
-    "push",
-    "--force-with-lease",
-    "--force-if-includes",
-    "-u",
-    remote,
-    `${branch}:${branch}`,
+  try {
+    await pushInspected(git, snapshot, remote, branch);
+  } catch (error: unknown) {
+    if (
+      !(error instanceof GitError) ||
+      error instanceof SubmitRefusal ||
+      !MOVED_SINCE_FETCH.test(error.message)
+    ) {
+      throw error;
+    }
+    await fetchWithTrunk(git, snapshot, [branch]);
+    await pushInspected(git, snapshot, remote, branch);
+  }
+}
+
+/**
+ * One attempt at the push, under the lease that the remote commit calls for.
+ *
+ * A remote commit that the branch's reflog reaches takes `SEEN_COMMITS_LEASE`. One that the
+ * branch never held, and whose commits are all copies, is what GitHub's restack leaves: git
+ * would refuse it under `--force-if-includes`, so the lease names the exact commit that was
+ * inspected instead. The server then accepts the push only while the branch still points at
+ * that commit, so a push that lands on GitHub between the inspection and this one still fails.
+ */
+async function pushInspected(
+  git: GitRunner,
+  snapshot: RawData,
+  remote: string,
+  branch: string
+): Promise<void> {
+  const remoteRef = `${remote}/${branch}`;
+  const remoteTip = await git.tryRun([
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    `refs/remotes/${remoteRef}`,
   ]);
+  let lease = SEEN_COMMITS_LEASE;
+  if (remoteTip) {
+    const { neverHeld, lost } = await inspectReplacement(git, {
+      kept: `refs/heads/${branch}`,
+      dropped: remoteTip,
+      trunkRefs: trunkRefsOf(snapshot),
+    });
+    if (lost.length) {
+      throw new RemoteCommitsError(branch, remoteRef, lost);
+    }
+    if (neverHeld) {
+      lease = [`--force-with-lease=refs/heads/${branch}:${remoteTip}`];
+    }
+  }
+  // An untranslated rejection, since `pushBranch` reads git's reason out of it.
+  await git.run(["push", ...lease, "-u", remote, `${branch}:${branch}`], {
+    env: { LC_ALL: "C" },
+  });
 }
 
 /** Read the message from the branch tip, whether or not it is checked out. */
@@ -421,6 +601,8 @@ type ExistingPullRequest = {
   isDraft: boolean;
   /** The base recorded on GitHub, which an edit leaves alone. */
   baseRefName: string | null;
+  /** The commit GitHub has the branch on, which `fetchMovedBranches` compares. */
+  headSha: string | null;
 };
 
 /** What GitHub holds under one branch's name, as the two facts Submit acts on. */
@@ -492,7 +674,7 @@ function lookupQuery(branches: string[]): string {
   const aliases = branches
     .map(
       (branch, index) =>
-        `  l${index}: pullRequests(headRefName: ${JSON.stringify(branch)}, states: [OPEN, CLOSED, MERGED], orderBy: { field: CREATED_AT, direction: DESC }, first: ${PULL_REQUESTS_PER_NAME}) { nodes { number url isDraft baseRefName state } }`
+        `  l${index}: pullRequests(headRefName: ${JSON.stringify(branch)}, states: [OPEN, CLOSED, MERGED], orderBy: { field: CREATED_AT, direction: DESC }, first: ${PULL_REQUESTS_PER_NAME}) { nodes { number url isDraft baseRefName headRefOid state } }`
     )
     .join("\n");
   return `query($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) {\n${aliases}\n} }`;
@@ -515,6 +697,7 @@ function namedPullRequests(nodes: unknown[]): NamedPullRequests {
         isDraft: open.isDraft === true,
         baseRefName:
           typeof open.baseRefName === "string" ? open.baseRefName : null,
+        headSha: typeof open.headRefOid === "string" ? open.headRefOid : null,
       },
       closed: null,
     };
@@ -601,6 +784,20 @@ async function createPullRequest(
       .find(line => line.startsWith("http")) ?? null;
   const matched = url?.match(/\/pull\/(\d+)/)?.[1];
   return { number: matched ? Number(matched) : 0, url };
+}
+
+/**
+ * Every ref that holds trunk's commits: the one the snapshot names, and the remote's copy,
+ * which a fetch moves while a local trunk branch stays behind.
+ */
+function trunkRefsOf(snapshot: RawData): string[] {
+  const { remote, branch } = trunkParts(snapshot);
+  return [
+    ...new Set([
+      ...(snapshot.trunkRef ? [snapshot.trunkRef] : []),
+      `${remote}/${branch}`,
+    ]),
+  ];
 }
 
 /**

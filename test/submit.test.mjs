@@ -461,7 +461,7 @@ test("the push refuses to clobber a commit this checkout has never seen", async 
   // remote-tracking ref, which this extension's own fetch (every rebase onto
   // trunk does one) has already advanced past the teammate's commit. Reproduced
   // against a live remote, that push reported "forced update" and destroyed the
-  // commit. `--force-if-includes` is what rejects it.
+  // commit. Submit finds the commit before it pushes, and names it.
   const { root, repo, origin, repository } = scratchRepository(t);
   await repository.submit("feature-a");
 
@@ -479,12 +479,222 @@ test("the push refuses to clobber a commit this checkout has never seen", async 
   run(repo, "git", ["commit", "-q", "--amend", "--no-edit"]);
   run(repo, "git", ["fetch", "-q", "origin"]);
 
-  await assert.rejects(
-    () => repository.submit("feature-a"),
-    /reject|stale|fetch first|force-if-includes/i
-  );
+  // The refusal names their commit and nothing else: the original of the amended commit is in
+  // the reflog, so replacing it is the point of the amend.
+  await assert.rejects(() => repository.submit("feature-a"), {
+    message: `GitHub has 1 commit on feature-a that your branch does not: ${theirCommit.slice(0, 8)} “teammate work” by Other Dev. Take GitHub's version, or rebase feature-a onto origin/feature-a, then submit again.`,
+  });
   // Their commit is still the remote tip.
   assert.equal(shaOf(repo, "origin/feature-a"), theirCommit);
+  assert.equal(run(origin, "git", ["rev-parse", "feature-a"]), theirCommit);
+});
+
+/**
+ * Restack `feature-a` and `feature-b` on the server, as GitHub does once a lower pull request
+ * merges: trunk moves, then each branch is rebased onto it and force-pushed. The checkout
+ * under test learns of none of it until it fetches.
+ *
+ * GitHub commits the restack as someone else, so its copies never share a sha with a local
+ * rebase of the same commits.
+ *
+ * @param {string} root
+ * @param {string} origin
+ * @returns {string} The clone that stands in for GitHub
+ */
+function restackOnServer(root, origin) {
+  const github = teammateClone(root, origin, "github");
+  commitFile(github, "trunk.txt", "trunk\n", "trunk moves", OTHER);
+  run(github, "git", ["push", "-q", "origin", "HEAD:main"]);
+  run(github, "git", ["switch", "-q", "-c", "a", "origin/feature-a"]);
+  run(github, "git", ["rebase", "-q", "main"], OTHER);
+  run(github, "git", ["switch", "-q", "-c", "b", "origin/feature-b"]);
+  run(
+    github,
+    "git",
+    ["rebase", "-q", "--onto", "a", "origin/feature-a"],
+    OTHER
+  );
+  run(github, "git", [
+    "push",
+    "-q",
+    "--force",
+    "origin",
+    "a:feature-a",
+    "b:feature-b",
+  ]);
+  return github;
+}
+
+/**
+ * Amend a branch's commit in place, which gives Submit a commit to push.
+ *
+ * @param {string} repo
+ * @param {string} branch
+ * @param {string} file
+ */
+function amendBranch(repo, branch, file) {
+  run(repo, "git", ["switch", "-q", branch]);
+  writeFileSync(join(repo, file), "amended\n");
+  run(repo, "git", ["add", "-A"]);
+  run(repo, "git", ["commit", "-q", "--amend", "--no-edit"]);
+}
+
+test("submitting a stack replaces the layers GitHub restacked after a merge", async t => {
+  // Merging a lower pull request makes GitHub rebase the layers above it on the server, which
+  // moves each remote branch to a commit this checkout never held. A local rebase of the older
+  // commits then diverged, and `--force-if-includes` refused the push with "remote ref updated
+  // since checkout", although every commit it would delete was a copy of a local one.
+  const { root, repo, origin, repository } = scratchRepository(t);
+  await repository.submitStack("feature-b");
+  const originalA = shaOf(repo, "feature-a");
+  restackOnServer(root, origin);
+
+  // Locally: fetch GitHub's restack, then add a fix to the bottom layer and rebase the stack
+  // from the commits it had before.
+  run(repo, "git", ["fetch", "-q", "origin"]);
+  run(repo, "git", ["switch", "-q", "feature-a"]);
+  commitFile(repo, "a-fix.txt", "fix\n", "fix: part A");
+  run(repo, "git", ["switch", "-q", "feature-b"]);
+  run(repo, "git", ["rebase", "-q", "--onto", "feature-a", originalA]);
+  run(repo, "git", ["rebase", "-q", "--update-refs", "origin/main"]);
+  assert.throws(
+    () =>
+      run(repo, "git", [
+        "push",
+        "--force-with-lease",
+        "--force-if-includes",
+        "origin",
+        "feature-a",
+      ]),
+    /remote ref updated since checkout/,
+    "git's own check refuses the push"
+  );
+
+  await repository.submitStack("feature-b");
+  for (const branch of ["feature-a", "feature-b"]) {
+    assert.equal(
+      run(origin, "git", ["rev-parse", branch]),
+      shaOf(repo, branch)
+    );
+    assert.equal(shaOf(repo, `origin/${branch}`), shaOf(repo, branch));
+  }
+});
+
+test("Submit fetches a branch only when its pull request's head moved", async t => {
+  const { root, repo, origin, repository } = scratchRepository(t);
+  await repository.submitStack("feature-b");
+  const github = restackOnServer(root, origin);
+  // The top branch, so the stack stays one line of commits.
+  amendBranch(repo, "feature-b", "b.txt");
+  /** @param {Record<string, string>} heads */
+  const answerWithHeads = heads =>
+    installFakeGh(
+      t,
+      root,
+      Object.fromEntries(
+        Object.entries(heads).map(([branch, headRefOid], index) => [
+          branch,
+          JSON.stringify([
+            {
+              number: index + 1,
+              url: null,
+              isDraft: false,
+              baseRefName: null,
+              headRefOid,
+              state: "OPEN",
+            },
+          ]),
+        ])
+      )
+    );
+  /** @param {string[]} commands */
+  const fetches = commands =>
+    commands.filter(command => command.startsWith("git fetch"));
+
+  // GitHub's heads are the restacked commits, which no fetch has brought in yet.
+  answerWithHeads({
+    "feature-a": shaOf(github, "a"),
+    "feature-b": shaOf(github, "b"),
+  });
+  const moved = await repository.git.withLog(() =>
+    repository.submitStack("feature-b")
+  );
+  // Trunk comes along, since the restack put both branches on its newest commit.
+  assert.deepEqual(fetches(moved.commands), [
+    "git fetch origin main feature-a feature-b",
+  ]);
+  for (const branch of ["feature-a", "feature-b"]) {
+    assert.equal(
+      run(origin, "git", ["rev-parse", branch]),
+      shaOf(repo, branch)
+    );
+  }
+
+  // Each head is now the commit the last push left, so nothing is fetched.
+  answerWithHeads({
+    "feature-a": shaOf(repo, "origin/feature-a"),
+    "feature-b": shaOf(repo, "origin/feature-b"),
+  });
+  const still = await repository.git.withLog(() =>
+    repository.submitStack("feature-b")
+  );
+  assert.deepEqual(fetches(still.commands), []);
+});
+
+test("a push that GitHub's restack got ahead of is fetched and inspected once", async t => {
+  // No pull request head says that GitHub moved, so the first sign is the server's own
+  // rejection: the remote-tracking ref still holds the commit from before the restack.
+  const { root, repo, origin, repository } = scratchRepository(t);
+  await repository.submitStack("feature-b");
+  const github = restackOnServer(root, origin);
+  amendBranch(repo, "feature-a", "a.txt");
+
+  const { commands } = await repository.git.withLog(() =>
+    repository.submit("feature-a")
+  );
+
+  assert.deepEqual(
+    commands.filter(command => /^git (fetch|push)/.test(command)),
+    [
+      "git push --force-with-lease --force-if-includes -u origin feature-a:feature-a",
+      "git fetch origin main feature-a",
+      `git push --force-with-lease=refs/heads/feature-a:${shaOf(github, "a")} -u origin feature-a:feature-a`,
+    ]
+  );
+  assert.equal(
+    run(origin, "git", ["rev-parse", "feature-a"]),
+    shaOf(repo, "feature-a")
+  );
+});
+
+test("a commit that lands on GitHub during Submit stack still stops the push", async t => {
+  const { root, repo, origin, repository } = scratchRepository(t);
+  await repository.submitStack("feature-b");
+  const otherRepo = teammateClone(root, origin, "clone");
+  run(otherRepo, "git", ["switch", "-q", "-c", "theirs", "origin/feature-b"]);
+  commitFile(otherRepo, "theirs.txt", "theirs\n", "teammate work", OTHER);
+  const theirCommit = shaOf(otherRepo, "HEAD");
+  // The teammate's push goes out from a hook, after Submit has inspected the remote commit and
+  // before git sends the push. That is the gap the lease on the inspected commit covers.
+  const hooks = join(repo, ".git", "hooks");
+  mkdirSync(hooks, { recursive: true });
+  writeFileSync(
+    join(hooks, "pre-push"),
+    `#!/bin/sh
+grep -q refs/heads/feature-b || exit 0
+[ -e ${JSON.stringify(join(root, "pushed"))} ] && exit 0
+touch ${JSON.stringify(join(root, "pushed"))}
+unset $(git rev-parse --local-env-vars)
+git -C ${JSON.stringify(otherRepo)} push -q origin theirs:feature-b
+`,
+    { mode: 0o755 }
+  );
+  amendBranch(repo, "feature-b", "b.txt");
+
+  await assert.rejects(() => repository.submitStack("feature-b"), {
+    message: `GitHub has 1 commit on feature-b that your branch does not: ${theirCommit.slice(0, 8)} “teammate work” by Other Dev. Take GitHub's version, or rebase feature-b onto origin/feature-b, then submit again. Submit stack submitted only feature-a.`,
+  });
+  assert.equal(run(origin, "git", ["rev-parse", "feature-b"]), theirCommit);
 });
 
 test("a commit with no body clears the pull request body rather than leaving it stale", async t => {

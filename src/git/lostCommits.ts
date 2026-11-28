@@ -1,0 +1,187 @@
+/**
+ * lostCommits — the commits that would exist nowhere once one copy of a branch replaces another.
+ *
+ * Submit force-pushes the local branch over the one on GitHub. That is safe when every commit on
+ * GitHub's side is one that the local branch held, or a copy of one. `--force-if-includes`
+ * checks only the first half: it asks whether the local branch's reflog reaches the remote
+ * commit. GitHub restacks a stack on the server when one of its pull requests merges, which
+ * makes commits that no local reflog holds, so git refuses a push that would lose nothing.
+ *
+ * A commit counts as a copy when either test passes:
+ *
+ *   - Its change is already on the side that stays. Applying the commit's change to that side,
+ *     in memory, leaves that side's tree as it was.
+ *   - It is a rebase of a commit that the side that stays held. GitHub's restack keeps the
+ *     author, the author date, and the message, which find the candidate in the reflog.
+ *     Replaying the candidate onto the commit's parent has to reproduce the commit's tree, so
+ *     a commit that someone amended on GitHub does not pass.
+ *
+ * Both compare trees, not patch identifiers. A patch identifier hashes the diff with its context
+ * lines, so a trunk change two lines above a commit's own gives GitHub's copy and the local one
+ * different identifiers.
+ *
+ * Neither test needs a working tree. Each is one `git merge-tree` per commit tested, and they
+ * run only when the reflog does not already hold the commit.
+ */
+import { FIELD_SEPARATOR, GitRunner, RECORD_SEPARATOR } from "#git/runner";
+
+/** A commit that a replacement would delete, with what a refusal needs to name it. */
+export type LostCommit = {
+  sha: string;
+  subject: string;
+  authorName: string;
+};
+
+export type Replacement = {
+  /**
+   * How many commits the side that goes holds that the side that stays never held. Zero means
+   * git's own reflog check passes.
+   */
+  neverHeld: number;
+  /** The ones among them that are not copies, newest first. */
+  lost: LostCommit[];
+};
+
+type CommitRecord = {
+  sha: string;
+  authorName: string;
+  authorEmail: string;
+  authorDate: string;
+  message: string;
+};
+
+const RECORD_FORMAT = `${["%H", "%an", "%ae", "%aI", "%B"].join(FIELD_SEPARATOR)}${RECORD_SEPARATOR}`;
+
+function parseRecords(output: string | null): CommitRecord[] {
+  return (output ?? "")
+    .split(RECORD_SEPARATOR)
+    .map(record => record.replace(/^\n/, ""))
+    .filter(Boolean)
+    .map(record => {
+      const [
+        sha = "",
+        authorName = "",
+        authorEmail = "",
+        authorDate = "",
+        message = "",
+      ] = record.split(FIELD_SEPARATOR);
+      return { sha, authorName, authorEmail, authorDate, message };
+    });
+}
+
+/**
+ * The tree that applying `theirs`' changes since `base` to `ours` gives, or null when they
+ * conflict or `base` does not exist.
+ */
+async function mergedTree(
+  git: GitRunner,
+  { base, ours, theirs }: { base: string; ours: string; theirs: string }
+): Promise<string | null> {
+  const output = await git.tryRun([
+    "merge-tree",
+    "--write-tree",
+    `--merge-base=${base}`,
+    ours,
+    theirs,
+  ]);
+  return output?.split("\n")[0] ?? null;
+}
+
+/** Whether `commit` is a rebase of one of `held`: same author, date, and message, same change. */
+async function isRebaseOfHeld(
+  git: GitRunner,
+  commit: CommitRecord,
+  held: CommitRecord[]
+): Promise<boolean> {
+  const candidates = held.filter(
+    candidate =>
+      candidate.sha !== commit.sha &&
+      candidate.authorName === commit.authorName &&
+      candidate.authorEmail === commit.authorEmail &&
+      candidate.authorDate === commit.authorDate &&
+      candidate.message === commit.message
+  );
+  if (!candidates.length) {
+    return false;
+  }
+  const tree = await git.run(["rev-parse", `${commit.sha}^{tree}`]);
+  for (const candidate of candidates) {
+    const replayed = await mergedTree(git, {
+      base: `${candidate.sha}^`,
+      ours: `${commit.sha}^`,
+      theirs: candidate.sha,
+    });
+    if (replayed === tree) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * What replacing `dropped` with `kept` would delete.
+ *
+ * `kept` is the full name of the ref that stays, because its reflog says which commits that
+ * side held. `dropped` is the commit that the other side is on. The commits of `trunkRefs`
+ * never count: they belong to trunk on both sides. A trunk ref that does not exist is skipped.
+ */
+export async function inspectReplacement(
+  git: GitRunner,
+  {
+    kept,
+    dropped,
+    trunkRefs,
+  }: { kept: string; dropped: string; trunkRefs: string[] }
+): Promise<Replacement> {
+  const held = parseRecords(
+    await git.tryRun([
+      "log",
+      "--walk-reflogs",
+      `--format=${RECORD_FORMAT}`,
+      kept,
+    ])
+  );
+  // On stdin, because a long-lived branch's reflog can outgrow the argument list.
+  const excluded = [
+    kept,
+    ...trunkRefs,
+    ...new Set(held.map(commit => commit.sha)),
+  ];
+  const neverHeld = (
+    await git.run(["rev-list", "--ignore-missing", "--stdin"], {
+      input: `${[dropped, ...excluded.map(commit => `^${commit}`)].join("\n")}\n`,
+    })
+  )
+    .split("\n")
+    .filter(Boolean);
+  if (!neverHeld.length) {
+    return { neverHeld: 0, lost: [] };
+  }
+
+  const keptTree = await git.run(["rev-parse", `${kept}^{tree}`]);
+  const records = parseRecords(
+    await git.run([
+      "log",
+      "--no-walk=unsorted",
+      `--format=${RECORD_FORMAT}`,
+      ...neverHeld,
+    ])
+  );
+  const lost: LostCommit[] = [];
+  for (const commit of records) {
+    const applied = await mergedTree(git, {
+      base: `${commit.sha}^`,
+      ours: kept,
+      theirs: commit.sha,
+    });
+    if (applied === keptTree || (await isRebaseOfHeld(git, commit, held))) {
+      continue;
+    }
+    lost.push({
+      sha: commit.sha,
+      subject: commit.message.split("\n")[0] ?? "",
+      authorName: commit.authorName,
+    });
+  }
+  return { neverHeld: neverHeld.length, lost };
+}

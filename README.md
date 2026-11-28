@@ -184,6 +184,12 @@ Every one of these is conflict-free and leaves your working copy alone, except w
   closed, and pushes nothing. Reopen the pull request on GitHub to keep using it, or choose
   **Submit as new pull request** in the commit's right-click menu to open a new one beside it. A
   merged pull request needs neither, because Submit opens a new one for the next round of work.
+- **Submit pushes over GitHub's restack.** When a pull request in a stack merges, GitHub rebases
+  the branches above it on the server. Submit fetches each branch that GitHub moved, and pushes
+  your version over GitHub's when every commit there is a copy of one of yours. A commit that
+  only GitHub has stops the push: a teammate's push, a suggestion committed on a review, or a
+  bot's fix. Submit names the commit and its author, and you can choose **Take GitHub's
+  version** or rebase onto GitHub's branch.
 - **Submit stack** submits every branch from the bottom of the stack up to the selected one, bottom
   first, so each pull request has its base on GitHub by the time it opens. It stops at a branch
   whose pull request is closed, after submitting the branches below it.

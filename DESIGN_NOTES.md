@@ -157,6 +157,22 @@ refspec explicitly and passes `-u`, because the branch it submits is usually not
 one. Without `-u` that branch would end up with no upstream, and the tree would still read "not
 submitted" after a successful push.
 
+`--force-if-includes` asks only whether the branch's reflog reaches the remote commit, and
+**GitHub's restack** makes commits that no reflog holds: when a pull request in a stack merges,
+GitHub rebases the branches above it on the server. Git therefore refuses a push that would lose
+nothing. Submit assumes one author per branch, whose checkout is the source of truth, so it
+answers the question that git cannot: `inspectReplacement` (`src/git/lostCommits.ts`) tests each
+commit that the branch never held as a copy, by tree. A patch identifier is no use for this,
+because it hashes the diff's context lines, and a trunk change beside the commit's own gives the
+two copies different identifiers. When every such commit is a copy, the push names the inspected
+commit in its lease, and the server accepts it only while the branch still points there. A commit
+that is no copy stops the push, and the refusal names it and its author.
+
+The fetch that brings GitHub's commits in is scoped. Submit's one lookup already returns each
+pull request's head, so Submit fetches only the branches whose head differs from the
+remote-tracking ref, together with trunk, which the restack put them on. A push that the server
+rejects because the branch moved since then fetches that branch and inspects it once more.
+
 Submit opens a pull request in the state the branch's **draft choice** names, and leaves the state
 of an open one alone, as Sapling's submit does. The choice is stored in git config, as
 `branch.<name>.gsm-draft`, for three reasons: both hosts read the same value, `git branch -m`

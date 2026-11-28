@@ -27,11 +27,11 @@ import {
   unstack,
 } from "#github/stackLink";
 import {
-  ClosedPullRequestError,
   stackChain,
   submitBranch,
   SubmitOptions,
   SubmitOutcome,
+  SubmitRefusal,
   submitStack,
   syncPullRequestMessage,
 } from "#github/submit";
@@ -653,8 +653,8 @@ export class Repository {
       outcomes.forEach(outcome => this.rememberSubmitted(outcome));
       return outcomes;
     } catch (error: unknown) {
-      // Submit stack has already opened the pull requests below the closed one it stopped at.
-      if (error instanceof ClosedPullRequestError) {
+      // Submit stack has already opened the pull requests below the branch it stopped at.
+      if (error instanceof SubmitRefusal) {
         error.submitted.forEach(outcome => this.rememberSubmitted(outcome));
       }
       throw error;

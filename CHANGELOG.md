@@ -3,6 +3,18 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.6] - 2026-11-28
+
+### Fixed
+
+- Submit and Submit stack push a stack that GitHub restacked after a merge. They failed with
+  "remote ref updated since checkout" on every branch, although the push would have lost nothing:
+  GitHub's commits were copies of the local ones. Submit fetches the branches that GitHub moved,
+  tests each commit there as a copy, and pushes with a lease on the commit that it tested.
+- A commit that only GitHub has still stops the push, and the message names it, such as
+  `0e11d52 “Fix the chart axis” by Dana`, with what to do: **Take GitHub's version**, or rebase
+  onto GitHub's branch. Git's own message said to pull, which refuses such a branch.
+
 ## [1.8.5] - 2026-11-28
 
 ### Fixed
