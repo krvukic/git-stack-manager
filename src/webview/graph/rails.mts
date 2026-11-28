@@ -16,9 +16,6 @@ import type { Edge, GraphLayout } from "./layout.mjs";
 /** Horizontal distance between lane centres. */
 export const LANE_WIDTH = 18;
 
-/** Deepest lane the indent classes cover; past this the indent stops growing. */
-export const MAX_INDENT_LANE = 8;
-
 /** What a row draws at its own lane, which sets the node's shape. */
 export type RowKind = "commit" | "trunk-tip" | "base" | "ellipsis";
 
@@ -185,7 +182,7 @@ export function railGeometry(
     lines,
     curves,
     node,
-    indentLane: Math.min(rightmostLane, MAX_INDENT_LANE),
+    indentLane: rightmostLane,
     bottomLaneCentres: [...lanesToBottom].map(centerX),
   };
 }

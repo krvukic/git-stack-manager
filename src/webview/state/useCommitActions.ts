@@ -498,3 +498,5 @@ export function useCommitActions(
     closeSplit,
   };
 }
+
+export type CommitActions = ReturnType<typeof useCommitActions>;

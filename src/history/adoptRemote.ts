@@ -4,7 +4,7 @@
  * GitHub restacks a stack whenever one of its pull requests merges: GitHub retargets the new bottom
  * pull request at the trunk, then force-pushes every remaining branch onto the squash commit. A
  * checkout that has only fetched since that restack still points at the pre-rebase commits, so
- * `syncBadge` marks every layer diverged even though the remote holds the commits that the pull
+ * `stackStatus` reports that GitHub is newer, and the remote holds the commits that the pull
  * requests name. A local rebase reaches those same trees under new shas, and a submit then
  * force-pushes all of them, which restarts each check and marks the review comments outdated.
  * `adoptRemoteStack` takes the remote's commits instead, and pushes nothing.

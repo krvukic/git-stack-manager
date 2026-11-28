@@ -26,8 +26,6 @@ export function useStoredWidth({
 }): {
   /** What to draw, which a narrow window can hold below the request. */
   width: number;
-  /** What was asked for, so a nudge starts from the request rather than the clamp. */
-  requestedWidth: number;
   /** The window, for a handle that reports the bounds it is working within. */
   viewportWidth: number;
   onResize: (width: number, persist: boolean) => void;
@@ -55,7 +53,6 @@ export function useStoredWidth({
 
   return {
     width: clamp(requestedWidth, viewportWidth),
-    requestedWidth,
     viewportWidth,
     onResize,
   };

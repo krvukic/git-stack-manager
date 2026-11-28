@@ -2,11 +2,10 @@
  * Which pull request a branch's badge shows.
  *
  * `pull-request-cache.test.mjs` scripts each reply by position. The stand-in `gh` here answers
- * `pr list --search` and `api graphql` from a table of pull requests instead, and reproduces the
- * GitHub behaviour that picks a branch's badge:
+ * `api graphql` from a table of pull requests instead, and reproduces the GitHub behaviour
+ * that picks a branch's badge:
  *
  * - A sha matches every pull request that contains the commit, not only the one it heads.
- * - `head:` in a search matches by prefix.
  * - `Repository.pullRequests` lists oldest first unless the query passes `orderBy`.
  * - `Commit.associatedPullRequests` lists oldest first unless the query passes `orderBy`,
  *   and answers with only open or merged pull requests, never closed ones.
@@ -39,7 +38,7 @@ function sha(character) {
 }
 
 /**
- * Put a `gh` on PATH that answers `pr list --search` and `api graphql` from `pullRequests`.
+ * Put a `gh` on PATH that answers `api graphql` from `pullRequests`.
  *
  * `knowsStacks: false` answers the way a GitHub without stacked pull requests does: it rejects
  * any query that names `stackEntry`.
@@ -58,10 +57,7 @@ function installStandInGitHub(t, pullRequests, { knowsStacks = true } = {}) {
     join(binDirectory, "gh"),
     `#!/usr/bin/env node
 const fs = require("fs");
-const args = process.argv.slice(2);
-const [command, subcommand] = args;
 const pullRequests = JSON.parse(fs.readFileSync(${JSON.stringify(worldPath)}, "utf8"));
-const option = name => args[args.indexOf(name) + 1];
 const summary = pullRequest => ({
   number: pullRequest.number,
   state: pullRequest.state,
@@ -73,28 +69,6 @@ const summary = pullRequest => ({
   reviewDecision: null,
   stackEntry: pullRequest.stackEntry ?? null,
 });
-
-if (command === "pr" && subcommand === "list") {
-  const terms = option("--search").split(" OR ");
-  const matching = pullRequests
-    .filter(pullRequest =>
-      terms.some(term =>
-        term.startsWith("head:")
-          ? pullRequest.headRefName.startsWith(term.slice("head:".length))
-          : pullRequest.commits.includes(term)
-      )
-    )
-    .sort((left, right) => right.number - left.number)
-    .slice(0, Number(option("--limit")));
-  const rows = matching.map(pullRequest => ({
-    ...summary(pullRequest),
-    statusCheckRollup: pullRequest.checks
-      ? [{ __typename: "CheckRun", status: "COMPLETED", conclusion: pullRequest.checks }]
-      : [],
-  }));
-  process.stdout.write(JSON.stringify(rows));
-  process.exit(0);
-}
 
 let query = "";
 process.stdin.on("data", chunk => (query += chunk));

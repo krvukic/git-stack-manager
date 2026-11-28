@@ -53,9 +53,6 @@ function StatusLetter({
   return (
     <span
       className={classes(
-        // `st` and the letter itself are how the end-to-end suite reads a row's state.
-        "st",
-        status,
         "w-3.5 flex-none text-center font-[monospace] font-bold",
         STATUS_COLOURS[status] ?? "text-fg"
       )}

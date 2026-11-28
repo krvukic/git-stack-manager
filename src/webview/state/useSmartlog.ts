@@ -41,30 +41,6 @@ export type LogEntry = CommandLog & { id: number };
  */
 export type CommitDraft = { subject: string; body: string; branch: string };
 
-export type SmartlogState = {
-  model: RenderModel | null;
-  /** Set when the first load failed and there is nothing to draw. */
-  loadError: string | null;
-  selectedSha: string | null;
-  toast: Toast;
-  log: LogEntry[];
-  /** Paths the next commit or amend takes. */
-  pickedPaths: Set<string>;
-  commitDraft: CommitDraft;
-  /**
-   * When the model on screen was read, as a timestamp, or 0 before the first one arrives.
-   *
-   * Recorded on adoption rather than read where it is used: a commit's age belongs to the
-   * data it describes, and `Date.now()` in a render would make that render impure. The
-   * enrichment paths below leave it alone — a pull request status arriving does not make the
-   * commits any younger.
-   */
-  modelReadAt: number;
-  pullRequestsLoading: boolean;
-  /** How far a fetch in progress has gotten, for a stack with enough branches to show it. */
-  pullRequestProgress: { done: number; total: number } | null;
-};
-
 export function useSmartlog() {
   const [model, setModel] = useState<RenderModel | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -77,6 +53,14 @@ export function useSmartlog() {
     body: "",
     branch: "",
   });
+  /**
+   * When the model on screen was read, as a timestamp, or 0 before the first one arrives.
+   *
+   * Recorded on adoption rather than read where it is used: a commit's age belongs to the
+   * data it describes, and `Date.now()` in a render would make that render impure. The
+   * enrichment paths below leave it alone — a pull request status arriving does not make the
+   * commits any younger.
+   */
   const [modelReadAt, setModelReadAt] = useState(0);
   const [pullRequestsLoading, setPullRequestsLoading] = useState(false);
   const [pullRequestProgress, setPullRequestProgress] = useState<{

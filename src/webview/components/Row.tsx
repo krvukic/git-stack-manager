@@ -16,7 +16,7 @@ import { classes } from "../classes";
 import type { GraphLayout } from "../graph/layout.mjs";
 import { railGeometry, type RowKind } from "../graph/rails.mjs";
 import { trunkBehindBadge } from "../model/badges.mjs";
-import { gotoTarget } from "../model/commits.mjs";
+import { gotoDescription, gotoTarget } from "../model/commits.mjs";
 import { Button } from "./Button";
 import { Badge, BranchPills, Pill, YouAreHere } from "./Pills";
 import { RailFillers, RailGutter } from "./Rails";
@@ -199,11 +199,7 @@ export const CommitRow = memo(function CommitRow({
       kind="commit"
       isHead={commit.isHead}
       rowHeight={rowHeight}
-      className={classes(
-        "row clickable",
-        commit.isHead && "head",
-        isSelected && "selected"
-      )}
+      className={classes("row clickable", isSelected && "selected")}
       sha={commit.sha}
       onClick={() => onSelect(commit)}
       onContextMenu={event => onContextMenu(event, commit)}
@@ -212,13 +208,7 @@ export const CommitRow = memo(function CommitRow({
           <GotoButton
             onGoto={() => onGoto(commit)}
             disabled={Boolean(goto.heldBy)}
-            description={
-              goto.heldBy
-                ? `${goto.ref} is checked out in ${goto.heldBy}`
-                : goto.detach
-                  ? `Check out ${commit.shortSha}, leaving HEAD detached`
-                  : `Check out ${goto.ref}`
-            }
+            description={gotoDescription(commit)}
           />
         )
       }
@@ -301,11 +291,7 @@ export function TrunkTipRow({
       kind="trunk-tip"
       isHead={row.isHead}
       rowHeight={rowHeight}
-      className={classes(
-        "row",
-        row.isHead && "head",
-        canGoto && !heldBy && "clickable"
-      )}
+      className={classes("row", canGoto && !heldBy && "clickable")}
       trailing={
         canGoto ? (
           <GotoButton
@@ -372,11 +358,7 @@ export function BaseRow({
       kind="base"
       isHead={row.isHead}
       rowHeight={rowHeight}
-      className={classes(
-        "row",
-        row.isHead && "head",
-        canGoto && !heldBy && "clickable"
-      )}
+      className={classes("row", canGoto && !heldBy && "clickable")}
       trailing={
         canGoto && branch ? (
           <GotoButton

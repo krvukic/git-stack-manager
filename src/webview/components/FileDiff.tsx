@@ -192,7 +192,7 @@ function HunkView({
   return (
     // `[&+&]:border-t` draws a line only *between* hunks, so the first sits flush against the
     // file's own heading.
-    <div className="dfhunk [&+&]:border-t [&+&]:border-t-edge">
+    <div className="[&+&]:border-t [&+&]:border-t-edge">
       <div className="flex items-center gap-2 bg-accent/8 px-2 py-0.75 font-[monospace] text-meta text-muted">
         {choosing ? (
           <Checkbox
@@ -285,7 +285,7 @@ function FileView({
     <div className="dffile mb-3 rounded-card border border-edge">
       <div className="flex items-center gap-2 border-b border-b-edge bg-card px-2 py-1.25 font-[monospace] text-body">
         {heading}
-        <span className={`st ${file.status}`}>{file.status}</span>
+        <span>{file.status}</span>
         {/* `wrap-anywhere`, not truncation: a path here is the heading of the block below it,
             and a reader needs all of it. */}
         <span className="flex-1 wrap-anywhere">
@@ -301,7 +301,7 @@ function FileView({
         </span>
       </div>
       {reason ? (
-        <div className="whole border-b border-b-edge px-2 py-1 text-meta text-muted">
+        <div className="border-b border-b-edge px-2 py-1 text-meta text-muted">
           {reason}
         </div>
       ) : null}

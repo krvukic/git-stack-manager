@@ -64,8 +64,7 @@ export function affectsWorkingCopy(
  * In a linked worktree `.git` is a file naming `.git/worktrees/<name>`, so a watcher on
  * `<checkout>/.git/refs/**` matched nothing and a commit made there never refreshed the
  * tree. `gitDirectory` holds this checkout's `HEAD` and index; `commonDirectory` holds
- * the refs and the `gh stack` state the panel reads. The two are the
- * same directory in the main checkout.
+ * the refs. The two are the same directory in the main checkout.
  */
 export function gitDirectoriesOf(repositoryPath: string): {
   gitDirectory: string;

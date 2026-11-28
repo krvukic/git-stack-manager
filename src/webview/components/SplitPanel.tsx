@@ -116,7 +116,7 @@ function SplitForm({
           <div
             className={classes(
               "hunk mb-2 rounded-sm border",
-              chosen.has(hunk.id) ? "chosen border-accent" : "border-edge"
+              chosen.has(hunk.id) ? "border-accent" : "border-edge"
             )}
             key={hunk.id}
           >

@@ -170,11 +170,7 @@ export function buildOwnerMap(
  * This is `_iscontinuous` inverted. Absorbing across a seam where the stack
  * deleted something can resurrect it, so case 1 declines when this is true.
  */
-export function hasGapBetween(
-  map: OwnerMap,
-  start: number,
-  end: number
-): boolean {
+function hasGapBetween(map: OwnerMap, start: number, end: number): boolean {
   if (end <= start) {
     return false;
   }
@@ -197,7 +193,7 @@ export function hasGapBetween(
  * Returns an empty list when the hunk cannot be placed; the caller reports it and
  * leaves the change in the working copy.
  */
-export function analyseHunk(map: OwnerMap, hunk: Hunk): Fixup[] {
+function analyseHunk(map: OwnerMap, hunk: Hunk): Fixup[] {
   const { oldStart, oldEnd, newLines } = hunk;
   // Hunk coordinates index the tip file, so resolve them through `visible` to
   // reach the cells (which also hold lines the tip no longer shows).

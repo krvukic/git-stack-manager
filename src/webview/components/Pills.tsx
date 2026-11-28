@@ -56,7 +56,7 @@ export function Pill({
 }
 
 /**
- * How a branch compares to its remote, and where it sits in a `gh stack`.
+ * How a branch compares to its remote, and where it sits in a stack on GitHub.
  *
  * Each variant is a wash of its own colour rather than a solid fill: these sit next to a
  * branch pill that is already solid, and two solids side by side read as two pills. The

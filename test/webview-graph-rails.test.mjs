@@ -13,7 +13,6 @@ import { layoutGraph } from "../src/webview/graph/layout.mts";
 import {
   centerX,
   LANE_WIDTH,
-  MAX_INDENT_LANE,
   railGeometry,
   rowHeightFor,
 } from "../src/webview/graph/rails.mts";
@@ -90,10 +89,10 @@ test("the indent clears the widest lane a rail touches, not just the row's own",
   );
 });
 
-test("the indent stops growing past the deepest lane the stylesheet covers", () => {
+test("the indent clears every lane, however many stacks fork off one base", () => {
   const rows = [];
-  // Twelve stacks all forking off one base, which is more lanes than there are indent
-  // classes. The indent has to saturate rather than name a class that does not exist.
+  // Twelve stacks all forking off one base. An indent that stopped at the eighth lane left
+  // the last four rails running under the base row's text.
   for (let index = 0; index < 12; index++) {
     rows.push(commit(`s${index}`, "bs"));
   }
@@ -106,8 +105,8 @@ test("the indent stops growing past the deepest lane the stylesheet covers", () 
     false,
     ROW_HEIGHT
   );
-  assert.ok(layout.maxLane > MAX_INDENT_LANE);
-  assert.equal(rails.indentLane, MAX_INDENT_LANE);
+  assert.equal(layout.maxLane, 12);
+  assert.equal(rails.indentLane, 12);
 });
 
 test("only lanes whose line reaches the bottom edge get a filler strip", () => {

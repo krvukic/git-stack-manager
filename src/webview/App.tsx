@@ -84,11 +84,7 @@ export function App({ settings }: { settings: HostSettings }) {
 
   // Kept across loads and re-fitted to the window; the changes overlay's width works the same
   // way, through the same hook.
-  const {
-    width: sidebarWidth,
-    requestedWidth,
-    onResize: onSidebarResize,
-  } = useStoredWidth({
+  const { width: sidebarWidth, onResize: onSidebarResize } = useStoredWidth({
     initial: () => readStoredSidebarWidth() ?? SIDEBAR_DEFAULT_WIDTH,
     clamp: clampSidebarWidth,
     store: storeSidebarWidth,
@@ -341,26 +337,7 @@ export function App({ settings }: { settings: HostSettings }) {
                 setMenu({
                   x: event.clientX,
                   y: event.clientY,
-                  items: commitMenuItems(model, commit, {
-                    onGoto: c => void commitActions.gotoCommit(c),
-                    onCopySha: commit => void commitActions.copySha(commit),
-                    onCopyBranchName: branch =>
-                      void commitActions.copyBranchName(branch),
-                    onLinkStack: branch => void commitActions.linkStack(branch),
-                    onUnstack: branch => void commitActions.unstack(branch),
-                    onAdoptRemote: branch =>
-                      void commitActions.adoptRemote(branch),
-                    onDeleteBranch: branch =>
-                      void commitActions.deleteBranch(branch),
-                    onSubmit: c => void commitActions.submitCommit(c),
-                    onSubmitBesideClosed: c =>
-                      void commitActions.submitCommit(c, true),
-                    onSubmitStack: c => void commitActions.submitStack(c),
-                    onSplit: c => void commitActions.openSplit(c),
-                    onFold: c => void commitActions.foldCommit(c),
-                    onRebase: (rootSha, destination) =>
-                      void commitActions.runRebase(rootSha, destination),
-                  }),
+                  items: commitMenuItems(model, commit, commitActions),
                 });
               }}
               onGoto={commit => void commitActions.gotoCommit(commit)}
@@ -383,7 +360,6 @@ export function App({ settings }: { settings: HostSettings }) {
         <Splitter
           isOpen={Boolean(selectedCommit)}
           width={sidebarWidth}
-          requestedWidth={requestedWidth}
           onResize={onSidebarResize}
         />
         {selectedCommit ? (

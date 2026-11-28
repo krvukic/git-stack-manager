@@ -3,6 +3,24 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.5] - 2026-11-28
+
+### Fixed
+
+- A row's text clears every rail, however many stacks fork off one commit. The indent stopped
+  growing at the ninth lane, so the rails past it ran under the text.
+
+### Changed
+
+- The Vite build passes `build.rolldownOptions`. Vite 8 deprecates `build.rollupOptions`.
+
+### Removed
+
+- Eight class names that no style and no test read, a second copy of the sidebar's width that
+  the splitter received beside the first, and the one-to-one table that renamed each commit
+  action for the right-click menu. The Goto tooltip is worded in one place for the row and the
+  commit panel.
+
 ## [1.8.4] - 2026-11-28
 
 ### Changed

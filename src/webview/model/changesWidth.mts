@@ -24,7 +24,7 @@ export const CHANGES_MIN_WIDTH = 520;
 /** Window left visible on each side, so the overlay stays an overlay. */
 export const CHANGES_SIDE_MARGIN = 48;
 /** The share of the window the overlay takes until an edge is dragged. */
-export const CHANGES_DEFAULT_SHARE = 0.76;
+const CHANGES_DEFAULT_SHARE = 0.76;
 /**
  * Pixels one arrow press adds to the width. Twice the splitter's step because the overlay
  * grows from its centre, so each edge still travels the splitter's 16.

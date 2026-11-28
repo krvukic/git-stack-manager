@@ -167,8 +167,6 @@ export function ButtonRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className={classes("btnrow flex flex-wrap gap-2", className)}>
-      {children}
-    </div>
+    <div className={classes("flex flex-wrap gap-2", className)}>{children}</div>
   );
 }

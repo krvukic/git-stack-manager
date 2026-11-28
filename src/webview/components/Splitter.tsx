@@ -19,14 +19,11 @@ import { useWidthDrag } from "../state/useWidthDrag";
 export function Splitter({
   isOpen,
   width,
-  requestedWidth,
   onResize,
 }: {
   isOpen: boolean;
   /** The width actually applied, which a narrow window can hold below the request. */
   width: number;
-  /** What was asked for, so a nudge starts from the request rather than the clamp. */
-  requestedWidth: number;
   onResize: (width: number, persist: boolean) => void;
 }) {
   const splitter = useRef<HTMLDivElement>(null);
@@ -67,12 +64,7 @@ export function Splitter({
     // Nudge from the applied width rather than the requested one, so a key press in a
     // narrow window moves by one step instead of first jumping back to a width this window
     // already refused.
-    onResize(
-      step === null
-        ? SIDEBAR_DEFAULT_WIDTH
-        : clampSidebarWidth(requestedWidth, window.innerWidth) + step,
-      true
-    );
+    onResize(step === null ? SIDEBAR_DEFAULT_WIDTH : width + step, true);
   };
 
   return (

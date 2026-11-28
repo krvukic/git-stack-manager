@@ -6,7 +6,6 @@
  * gets the `gh stack` section, and a stopped rebase replaces the rebase entries with an
  * explanation instead of hiding them.
  */
-import type { RebaseDestination } from "#history/rebase";
 import type { RenderModel, UIBranch, UICommit } from "#ui/renderModel";
 import type { MenuItem } from "../components/ContextMenu";
 import {
@@ -20,24 +19,24 @@ import {
   submitTarget,
   type RebaseRefusal,
 } from "../model/commits.mjs";
+import type { CommitActions } from "./useCommitActions";
 
-export type CommitMenuActions = {
-  onGoto: (commit: UICommit) => void;
-  onCopySha: (commit: UICommit) => void;
-  onCopyBranchName: (branch: string) => void;
-  onLinkStack: (branch: string) => void;
-  onUnstack: (branch: string) => void;
-  onAdoptRemote: (branch: string) => void;
-  onDeleteBranch: (branch: string) => void;
-  onSubmit: (commit: UICommit) => void;
-  /** Submit as new pull request, beside the branch's closed one. */
-  onSubmitBesideClosed: (commit: UICommit) => void;
-  onSubmitStack: (commit: UICommit) => void;
-  onSplit: (commit: UICommit) => void;
-  onFold: (commit: UICommit) => void;
-  /** Rebase the commit `rootSha` names, and its descendants, onto `destination`. */
-  onRebase: (rootSha: string, destination: RebaseDestination) => void;
-};
+/** The commit actions the menu runs, straight from `useCommitActions`. */
+export type CommitMenuActions = Pick<
+  CommitActions,
+  | "gotoCommit"
+  | "copySha"
+  | "copyBranchName"
+  | "linkStack"
+  | "unstack"
+  | "adoptRemote"
+  | "deleteBranch"
+  | "submitCommit"
+  | "submitStack"
+  | "openSplit"
+  | "foldCommit"
+  | "runRebase"
+>;
 
 /**
  * One **Copy branch name** entry per branch on the commit, or none when it carries no branch.
@@ -58,7 +57,7 @@ function copyBranchItems(
     label:
       branches.length > 1 ? `Copy branch name ${name}` : "Copy branch name",
     description: `Copy ${name} to the clipboard`,
-    run: () => actions.onCopyBranchName(name),
+    run: () => void actions.copyBranchName(name),
   }));
 }
 
@@ -79,7 +78,7 @@ function deleteItems(commit: UICommit, actions: CommitMenuActions): MenuItem[] {
           label: `Delete branch ${branch.name}`,
           description:
             "Remove the local branch. Its commits stay in the reflog, and Undo puts the branch back",
-          run: () => actions.onDeleteBranch(branch.name),
+          run: () => void actions.deleteBranch(branch.name),
         }
   );
 }
@@ -143,7 +142,10 @@ function rebaseItems(
         rebaseRefusal(model, commit, model.headSha),
         "the checked-out commit",
         () =>
-          actions.onRebase(commit.sha, { kind: "commit", sha: model.headSha })
+          void actions.runRebase(commit.sha, {
+            kind: "commit",
+            sha: model.headSha,
+          })
       ),
       head
         ? rebaseItem(
@@ -152,7 +154,10 @@ function rebaseItems(
             rebaseRefusal(model, head, commit.sha),
             "this commit",
             () =>
-              actions.onRebase(head.sha, { kind: "commit", sha: commit.sha })
+              void actions.runRebase(head.sha, {
+                kind: "commit",
+                sha: commit.sha,
+              })
           )
         : {
             // A trunk commit is not this checkout's to move.
@@ -167,14 +172,14 @@ function rebaseItems(
     {
       label: "Rebase this commit and its descendants onto trunk tip",
       description: `Fetch ${model.trunkRef || "trunk"}, then replay ${moving} on its tip — every commit above this one, stacked or not.`,
-      run: () => actions.onRebase(commit.sha, { kind: "trunk" }),
+      run: () => void actions.runRebase(commit.sha, { kind: "trunk" }),
     },
     rebaseItem(
       "Rebase this commit and its descendants onto stack base",
       `Re-parent ${moving} on the commit this stack forked from, without pulling in newer trunk commits.`,
       base ? rebaseRefusal(model, commit, base) : null,
       "the stack base",
-      () => actions.onRebase(commit.sha, { kind: "base" })
+      () => void actions.runRebase(commit.sha, { kind: "base" })
     )
   );
   return items;
@@ -191,7 +196,7 @@ export function commitMenuItems(
     // The separator closes Goto's section rather than opening Copy's, so the HEAD row — which
     // has no Goto — does not get a hairline directly under the heading.
     items.push(
-      { label: "Goto", run: () => actions.onGoto(commit) },
+      { label: "Goto", run: () => void actions.gotoCommit(commit) },
       { separator: true }
     );
   }
@@ -201,7 +206,7 @@ export function commitMenuItems(
     {
       label: "Copy commit hash",
       description: `Copy the full sha, ${commit.sha}, to the clipboard`,
-      run: () => actions.onCopySha(commit),
+      run: () => void actions.copySha(commit),
     },
     ...copyBranchItems(commit, actions)
   );
@@ -225,7 +230,7 @@ export function commitMenuItems(
         ? {
             label: `Submit ${submittable.name} as new pull request`,
             description: `#${mode.number} is closed, and Submit leaves it closed. Push the branch and open a new pull request beside it, from this commit message. Reopen #${mode.number} on GitHub instead to keep using it`,
-            run: () => actions.onSubmitBesideClosed(commit),
+            run: () => void actions.submitCommit(commit, true),
           }
         : {
             label:
@@ -234,7 +239,7 @@ export function commitMenuItems(
                 : `Submit ${submittable.name} as pull request`,
             description:
               "Push the branch and set the pull request title and body from this commit message",
-            run: () => actions.onSubmit(commit),
+            run: () => void actions.submitCommit(commit),
           }
     );
     const layers = stackBranchesUpTo(model, commit);
@@ -248,7 +253,7 @@ export function commitMenuItems(
           : {
               label: `Submit stack — ${layers.length} branches up to ${submittable.name}`,
               description: `Submit each branch from the bottom up, so every pull request has its base on GitHub, then link the pull requests as a stack${stop ? `. Stops at ${stop.branch}, whose pull request #${stop.number} is closed` : ""}`,
-              run: () => actions.onSubmitStack(commit),
+              run: () => void actions.submitStack(commit),
             }
       );
     }
@@ -259,12 +264,12 @@ export function commitMenuItems(
     {
       label: "Split into two commits…",
       description: "Choose which changes go in the first commit",
-      run: () => actions.onSplit(commit),
+      run: () => void actions.openSplit(commit),
     },
     {
       label: "Fold into the commit below",
       description: "Combine this commit with its parent, keeping both messages",
-      run: () => actions.onFold(commit),
+      run: () => void actions.foldCommit(commit),
     },
     { separator: true },
     ...rebaseItems(model, commit, actions)
@@ -286,14 +291,14 @@ export function commitMenuItems(
             label: `Link stack — ${link.count} pull requests`,
             description:
               "gh stack link — make GitHub link this stack's pull requests in the order the tree draws them, then set each one's title and body from its commit message. Pushes no code",
-            run: () => actions.onLinkStack(published.name),
+            run: () => void actions.linkStack(published.name),
           },
       ...(stack
         ? [
             {
               label: `Unstack #${stack.number}`,
               description: `gh stack unstack ${stack.number} — dissolve this stack on GitHub. The pull requests stay open, each with the base it has`,
-              run: () => actions.onUnstack(published.name),
+              run: () => void actions.unstack(published.name),
             },
           ]
         : []),
@@ -304,7 +309,7 @@ export function commitMenuItems(
         // shas, which the next submit then force-pushes over every branch.
         label: "Take GitHub's version",
         description: `Fetch ${remoteOf(published) ?? "the remote"}, then point every branch of this stack at the commit that its remote branch has, where GitHub's restack left it once a lower pull request merged. This pushes nothing, Undo puts the branches back, and a branch with work that the remote does not have stays where it is`,
-        run: () => actions.onAdoptRemote(published.name),
+        run: () => void actions.adoptRemote(published.name),
       }
     );
   }

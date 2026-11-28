@@ -23,6 +23,7 @@ import type { RenderModel, UICommit } from "#ui/renderModel";
 import { useRef, useState } from "react";
 import { stackStatusText } from "../model/badges.mjs";
 import {
+  gotoDescription,
   gotoTarget,
   splitMessage,
   stackBranchesUpTo,
@@ -199,7 +200,7 @@ export function CommitPanel({
         {commit.sha}
       </div>
       {commit.branchDetails?.length ? (
-        <div className="branchrow">
+        <div>
           {commit.branchDetails.map(branch => (
             <BranchPills
               key={branch.name}
@@ -272,13 +273,7 @@ export function CommitPanel({
             id="btn-goto"
             variant="primary"
             disabled={Boolean(goto.heldBy)}
-            title={
-              goto.heldBy
-                ? `${goto.ref} is checked out in ${goto.heldBy}`
-                : goto.detach
-                  ? `Check out ${commit.shortSha}, leaving HEAD detached`
-                  : `Check out ${goto.ref}`
-            }
+            title={gotoDescription(commit)}
             onClick={onGoto}
           >
             Goto

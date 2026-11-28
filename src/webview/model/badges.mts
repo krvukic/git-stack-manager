@@ -14,7 +14,7 @@ import type { PullRequestStatus } from "#github/pullRequests";
 import type { UIStackStatus } from "#ui/renderModel";
 
 export type SyncBadge = {
-  /** Suffix of the stylesheet class that paints it: `.badge.ahead` and so on. */
+  /** Which wash `Badge` in `Pills.tsx` paints it with. */
   variant:
     "unpushed" | "ahead" | "diverged" | "trackstrunk" | "gone" | "synced";
   label: string;
@@ -156,13 +156,13 @@ export function trunkBehindBadge(
   };
 }
 
-export const CI_GLYPH: Record<string, string> = {
+const CI_GLYPH: Record<string, string> = {
   success: "✓",
   failure: "✗",
   pending: "●",
 };
 
-export const REVIEW_GLYPH: Record<string, string> = {
+const REVIEW_GLYPH: Record<string, string> = {
   APPROVED: "✓",
   CHANGES_REQUESTED: "↻",
   REVIEW_REQUIRED: "○",

@@ -49,7 +49,7 @@ export default defineConfig({
      */
     cssCodeSplit: false,
     sourcemap: true,
-    rollupOptions: {
+    rolldownOptions: {
       input: resolve(import.meta.dirname, "src/webview/main.tsx"),
       output: {
         /**

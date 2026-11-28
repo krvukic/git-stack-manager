@@ -285,10 +285,7 @@ export function planRebase(
  * A rebase checks out commits as it replays them, so any uncommitted change
  * would be caught in the middle. Refuse before touching anything.
  */
-export function requireCleanWorkingCopy(
-  snapshot: RawData,
-  command: string
-): void {
+function requireCleanWorkingCopy(snapshot: RawData, command: string): void {
   if (!snapshot.uncommitted.length) {
     return;
   }

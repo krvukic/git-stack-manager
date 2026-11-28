@@ -144,7 +144,6 @@ export function useLineChoices(
     chooser,
     pickFile,
     toggleAll,
-    setFileChoice,
     lineSelections,
     forget,
   };

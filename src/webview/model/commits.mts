@@ -61,7 +61,7 @@ export function amendTargets(model: RenderModel): UICommit[] {
 }
 
 /** Local commits at or above `sha`: the set a rebase rooted there moves. */
-export function descendantShas(model: RenderModel, sha: string): Set<string> {
+function descendantShas(model: RenderModel, sha: string): Set<string> {
   const childrenOf = new Map<string, string[]>();
   for (const row of model.rows) {
     if (row.type !== "commit") {
@@ -286,6 +286,17 @@ export function gotoTarget(commit: UICommit): GotoTarget {
     return { ref: commit.sha, detach: true, heldBy: null };
   }
   return { ref: only.name, detach: false, heldBy: only.worktree };
+}
+
+/** What a Goto button's tooltip says: where it lands, or why it cannot. */
+export function gotoDescription(commit: UICommit): string {
+  const { ref, detach, heldBy } = gotoTarget(commit);
+  if (heldBy) {
+    return `${ref} is checked out in ${heldBy}`;
+  }
+  return detach
+    ? `Check out ${commit.shortSha}, leaving HEAD detached`
+    : `Check out ${ref}`;
 }
 
 /**

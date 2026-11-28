@@ -54,7 +54,7 @@ export function Tree({
   /**
    * The shared text edge for `pills-right`, from the widest rail in this graph — narrow
    * stacks then keep their text near the left rather than being indented for lanes they do
-   * not have. Same arithmetic as the `il<n>` classes: lane * 18 + dot.
+   * not have. Same arithmetic as the indent of `.row .content`: lane * 18 + dot.
    *
    * On `:root` because `.row .content` reads it by inheritance, and a wrapper element here
    * would have to join the tree's own layout to pass it down.

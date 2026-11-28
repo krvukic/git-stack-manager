@@ -42,9 +42,7 @@
     height: var(--row-height, 26px);
     /* Indent past this row's own rightmost rail, so a branch pill hugs its own dot rather
        than clearing the whole gutter. `--lane` comes from the render, which already knows
-       the number; this was nine hand-written `.il0`–`.il8` rules, and that ladder is why
-       `rails.mts` clamps at `MAX_INDENT_LANE` — past the last rule the indent silently
-       stopped growing. */
+       the number. */
     margin-left: calc(var(--lane, 0) * 18px + 20px);
     /* Whatever does not fit is clipped. `nowrap` alone still let the pills overflow the
        row and print across its neighbours, because a flex item that cannot shrink simply

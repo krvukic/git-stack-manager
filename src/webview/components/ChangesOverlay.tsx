@@ -16,7 +16,7 @@
  * and that is a property of the repository rather than of the commit being read, so the width
  * is remembered rather than asked for again.
  */
-import type { CommitDiff, FileDiff } from "#git/diff";
+import type { FileDiff } from "#git/diff";
 import type { WorkingFileDiff } from "#history/partialSelection";
 import type { UICommit } from "#ui/renderModel";
 import { useCallback, useMemo, useRef } from "react";
@@ -296,5 +296,3 @@ export function ChangesOverlay({
     </Modal>
   );
 }
-
-export type { CommitDiff };
