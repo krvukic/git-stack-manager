@@ -293,6 +293,16 @@ export function legendGroups(): LegendGroup[] {
         },
         {
           branch: stackTop(
+            "restacked",
+            "to submit",
+            "GitHub restacked the branches after a merge.",
+            "Submit stack pushes the local commits. Take GitHub's version keeps GitHub's commits instead."
+          ),
+          what: "Restacked by GitHub",
+          why: "GitHub rebased the branches after a merge, and a branch also moved here. Every commit on GitHub is a copy of a local one, so Submit stack pushes over them.",
+        },
+        {
+          branch: stackTop(
             "remote",
             "GitHub is newer",
             "GitHub has newer commits on the branches.",
@@ -309,7 +319,17 @@ export function legendGroups(): LegendGroup[] {
             "Take GitHub's version, or rebase each branch onto GitHub's branch."
           ),
           what: "Both changed",
-          why: "A branch moved here, and GitHub has commits on it that this checkout does not.",
+          why: "A branch moved here, and GitHub has a commit on it that is no copy of a local one: a teammate's push, a suggestion committed on a review, or a bot's fix.",
+        },
+        {
+          branch: stackTop(
+            "moved",
+            "GitHub moved",
+            "GitHub changed the branches since the last fetch.",
+            "Submit stack fetches them first, and pushes only when no GitHub commit would be lost."
+          ),
+          what: "GitHub moved",
+          why: "A branch moved here, and GitHub moved it too since the last fetch. Known without a fetch, from the pull request's head.",
         },
         {
           branch: stackTop(

@@ -24,6 +24,17 @@ export type BranchSync = {
   gone: boolean;
 };
 
+/**
+ * What a branch that is both ahead of and behind its remote would replace there, as
+ * `#git/lostCommits` reads it:
+ *
+ *   - `held`: the remote's commits are ones that the branch held, so only the branch moved.
+ *   - `copies`: the remote has commits that the branch never held, each a copy of its own
+ *     work, which is what GitHub's restack leaves.
+ *   - `foreign`: the remote has a commit that exists nowhere else.
+ */
+export type RemoteDivergence = "held" | "copies" | "foreign";
+
 export type RawCommit = {
   sha: string;
   parents: string[];
@@ -78,6 +89,12 @@ export type RawData = {
    * exists. `#github/stackStatus` compares these with the local tips.
    */
   upstreamTips: Map<string, string>;
+  /**
+   * How each branch that is both ahead of and behind its remote differs from it, keyed by
+   * branch name. The reader leaves it empty and `Repository.read` fills it, because the answer
+   * for one pair of commits holds across reads, and the repository keeps it.
+   */
+  divergences: Map<string, RemoteDivergence>;
   /**
    * Whether each branch's pull request should open as a draft, for every branch with a stored
    * choice. `#git/branchDraft` owns where the choice is stored.

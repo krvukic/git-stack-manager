@@ -140,6 +140,13 @@ pull request head already arrives with the badges, so the comparison needs no fe
 remote-tracking commit costs one `for-each-ref`, which the reader starts before it awaits the
 history walk, so the two run side by side.
 
+A branch that the last fetch left both ahead and behind needs one more fact, because three states
+look alike there: a local rebase, GitHub's restack under a local rebase, and a teammate's push.
+`Repository.read` asks `inspectReplacement`, the test that Submit runs before it pushes, so the
+status promises only what Submit does. The answer costs a few git processes per branch, so the
+repository keeps it under the three commits that it depends on: the local tip, the remote commit,
+and trunk's tip. A restack is then inspected once, not once per file save.
+
 **Submit** (`src/github/submit.ts`) exists because pushing and describing a change are two separate
 things on GitHub. The push updates the branch, and GitHub sets the pull request's title and body
 once, at creation, from whatever the commit message said then. An amended message plus a force push

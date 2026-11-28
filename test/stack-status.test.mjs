@@ -4,6 +4,8 @@
  * Each branch is judged by three commits: its local tip, the commit the last fetch or push left
  * its remote-tracking ref on, and the head of its open pull request. The cases below are the
  * ones a count of commits ahead and behind cannot tell apart, which is why the status exists.
+ * A branch that is both ahead and behind also carries its `divergence`, which the repository
+ * read works out from the commits themselves.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -17,16 +19,24 @@ import { present } from "./present.mjs";
  * the open pull request's head on GitHub (`github`).
  *
  * @param {string} branch
- * @param {{ local: string, fetched?: string | null, github?: string | null, ahead?: number, behind?: number }} commits
+ * @param {{ local: string, fetched?: string | null, github?: string | null, ahead?: number, behind?: number, divergence?: StackStatusLayer["divergence"] }} commits
  * @returns {StackStatusLayer}
  */
 function layer(
   branch,
-  { local, fetched = null, github = null, ahead = 0, behind = 0 }
+  {
+    local,
+    fetched = null,
+    github = null,
+    ahead = 0,
+    behind = 0,
+    divergence = null,
+  }
 ) {
   return {
     branch,
     sha: local,
+    divergence,
     upstreamSha: fetched,
     sync: fetched
       ? {
@@ -131,14 +141,54 @@ test("commits fetched and not yet taken also mean GitHub is newer", () => {
   );
 });
 
-test("a branch moved here while GitHub moved too is reported as both", () => {
-  const both = layer("b", {
+test("a branch moved here while GitHub moved too, before any fetch, says that GitHub moved", () => {
+  // All three commits differ, and GitHub's are not here to inspect. Submit stack fetches them.
+  const moved = layer("b", {
     local: "b2",
     fetched: "b1",
     github: "b3",
     ahead: 1,
     behind: 1,
   });
+  const status = stackStatus([layer("a", IN_SYNC), moved], true);
+  assert.equal(status.state, "moved");
+  assert.equal(status.label, "GitHub moved");
+  assert.equal(
+    status.meaning,
+    "GitHub changed the branches since the last fetch."
+  );
+  assert.equal(
+    status.nextStep,
+    "Submit stack fetches them first, and pushes only when no GitHub commit would be lost."
+  );
+});
+
+/** A branch rebased here after the fetch brought GitHub's own rewrite of it in. */
+const FETCHED_AND_REBASED = {
+  local: "b2",
+  fetched: "b3",
+  github: "b3",
+  ahead: 1,
+  behind: 1,
+};
+
+test("GitHub's restack under a local rebase is still to submit, and says whose commits win", () => {
+  const restacked = layer("b", {
+    ...FETCHED_AND_REBASED,
+    divergence: "copies",
+  });
+  const status = stackStatus([layer("a", IN_SYNC), restacked], true);
+  assert.equal(status.state, "restacked");
+  assert.equal(status.label, "to submit");
+  assert.equal(status.meaning, "GitHub restacked the branches after a merge.");
+  assert.equal(
+    status.nextStep,
+    "Submit stack pushes the local commits. Take GitHub's version keeps GitHub's commits instead."
+  );
+});
+
+test("a commit that only GitHub has is reported as both changed", () => {
+  const both = layer("b", { ...FETCHED_AND_REBASED, divergence: "foreign" });
   const status = stackStatus([layer("a", IN_SYNC), both], true);
   assert.equal(status.state, "both");
   assert.equal(
@@ -148,6 +198,33 @@ test("a branch moved here while GitHub moved too is reported as both", () => {
   assert.equal(
     status.nextStep,
     "Take GitHub's version, or rebase each branch onto GitHub's branch."
+  );
+});
+
+test("the states are reported in the order Submit stack resolves them", () => {
+  const local = layer("a", {
+    local: "a2",
+    fetched: "a1",
+    github: "a1",
+    ahead: 1,
+  });
+  const restacked = layer("b", {
+    ...FETCHED_AND_REBASED,
+    divergence: "copies",
+  });
+  const newer = layer("c", { local: "c1", fetched: "c1", github: "c2" });
+  const both = layer("d", { ...FETCHED_AND_REBASED, divergence: "foreign" });
+  const moved = layer("e", {
+    local: "e2",
+    fetched: "e1",
+    github: "e3",
+    ahead: 1,
+    behind: 1,
+  });
+  const order = [local, restacked, newer, both, moved];
+  assert.deepEqual(
+    order.map((_, index) => stackStatus(order.slice(index), true).state),
+    ["local", "restacked", "remote", "both", "moved"]
   );
 });
 
@@ -172,7 +249,12 @@ test("without a pull request, the counts from the last fetch are all there is", 
   });
   const base = layer("a", { local: "a1", fetched: "a1" });
   assert.equal(stackStatus([base, ahead], false).state, "local");
-  assert.equal(stackStatus([base, diverged], false).state, "both");
+  // The counts say that both sides moved, and the divergence says what GitHub's side holds.
+  assert.equal(stackStatus([base, diverged], false).state, "local");
+  assert.equal(
+    stackStatus([base, { ...diverged, divergence: "foreign" }], false).state,
+    "both"
+  );
 });
 
 test("a closed pull request is reported before the rest, because Submit stack stops at it", () => {

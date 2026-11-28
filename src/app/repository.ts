@@ -12,9 +12,10 @@ import { errorMessage } from "#core/values";
 import { writeBranchDraft } from "#git/branchDraft";
 import { CommitDiff, readCommitDiff, readWorkingCopyDiff } from "#git/diff";
 import { fullShas, LineCount, readLineCounts } from "#git/lineCounts";
+import { inspectReplacement } from "#git/lostCommits";
 import { readRawData } from "#git/reader";
 import { GitError, GitRunner } from "#git/runner";
-import { FileChange, RawData } from "#git/snapshot";
+import { FileChange, RawData, RemoteDivergence } from "#git/snapshot";
 import {
   BranchTip,
   PullRequestService,
@@ -34,6 +35,7 @@ import {
   SubmitRefusal,
   submitStack,
   syncPullRequestMessage,
+  trunkRefsOf,
 } from "#github/submit";
 import {
   AbsorbPlan,
@@ -175,6 +177,12 @@ export class Repository {
    * makes a new commit under a new sha and leaves the old entry correct.
    */
   private readonly lineCountsBySha = new Map<string, LineCount>();
+  /**
+   * `readDivergences`' answer for each pair of local and remote commit, under the trunk commit
+   * it was read against. Never invalidated, for the reason `lineCountsBySha` gives: the three
+   * shas name everything the answer depends on.
+   */
+  private readonly divergenceByCommits = new Map<string, RemoteDivergence>();
 
   constructor(
     cwd: string,
@@ -209,8 +217,51 @@ export class Repository {
     return value;
   }
 
-  read(): Promise<RawData> {
-    return readRawData(this.git, this.trunkOverride);
+  async read(): Promise<RawData> {
+    const snapshot = await readRawData(this.git, this.trunkOverride);
+    return { ...snapshot, divergences: await this.readDivergences(snapshot) };
+  }
+
+  /**
+   * What each branch that is both ahead of and behind its remote would replace there.
+   *
+   * A count cannot tell a rebase from GitHub's restack or from a teammate's push, and
+   * `inspectReplacement` can. It costs a few git processes per branch, so each answer is kept:
+   * a restack is inspected once, not once per file save.
+   */
+  private async readDivergences(
+    snapshot: RawData
+  ): Promise<Map<string, RemoteDivergence>> {
+    const divergences = new Map<string, RemoteDivergence>();
+    const trunkRefs = trunkRefsOf(snapshot);
+    const inspect = async (branch: string, sha: string, remoteSha: string) => {
+      const key = `${sha} ${remoteSha} ${snapshot.trunkTip?.sha ?? ""}`;
+      let divergence = this.divergenceByCommits.get(key);
+      if (!divergence) {
+        const { neverHeld, lost } = await inspectReplacement(this.git, {
+          kept: `refs/heads/${branch}`,
+          dropped: remoteSha,
+          trunkRefs,
+        });
+        divergence = lost.length ? "foreign" : neverHeld ? "copies" : "held";
+        this.divergenceByCommits.set(key, divergence);
+      }
+      divergences.set(branch, divergence);
+    };
+    // A branch whose inspection fails keeps no entry, and its status then reads as a local
+    // change, which is what the counts alone said.
+    await Promise.allSettled(
+      snapshot.commits.flatMap(commit =>
+        commit.branchSyncs.flatMap(sync => {
+          const remoteSha =
+            sync.upstream && snapshot.upstreamTips.get(sync.upstream);
+          return sync.ahead && sync.behind && remoteSha
+            ? [inspect(sync.name, commit.sha, remoteSha)]
+            : [];
+        })
+      )
+    );
+    return divergences;
   }
 
   /**

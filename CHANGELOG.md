@@ -3,6 +3,22 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-11-28
+
+### Added
+
+- The stack status reads *GitHub moved* when GitHub changed a branch since the last fetch and
+  the branch also changed here. Submit stack fetches such a branch first, and pushes only when
+  no GitHub commit would be lost.
+
+### Changed
+
+- After GitHub restacks a stack and you rebase it, the status reads *to submit*, with "GitHub
+  restacked the branches after a merge. Submit stack pushes the local commits. Take GitHub's
+  version keeps GitHub's commits instead."
+- *Both changed* now means that GitHub has a commit that is no copy of a local one. It was
+  reported for any branch that had moved on both sides, including a plain restack.
+
 ## [1.8.6] - 2026-11-28
 
 ### Fixed

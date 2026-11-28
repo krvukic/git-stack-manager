@@ -10,12 +10,16 @@
  *   - GitHub has not moved since the last fetch, and the tip has: only the local branch moved,
  *     which is what a rebase or an amend leaves.
  *   - GitHub moved and the tip did not: GitHub is newer.
- *   - Both moved: both changed.
+ *   - Both moved, and the fetch has not brought GitHub's commits in: GitHub moved.
+ *
+ * A branch that the last fetch left both ahead and behind needs a fourth fact, which the
+ * repository read supplies as its `divergence`: whether the remote's commits are ones that
+ * the branch held, copies that GitHub's restack made, or commits that exist nowhere else.
  *
  * None of this fetches. The remote-tracking commit comes from the repository read, and the
  * pull request head from the query that already draws the badges.
  */
-import { BranchSync } from "#git/snapshot";
+import { BranchSync, RemoteDivergence } from "#git/snapshot";
 import { PullRequestStatus } from "#github/pullRequests";
 
 /** One branch of a stack, bottom first, with the three commits the comparison needs. */
@@ -27,10 +31,20 @@ export type StackStatusLayer = {
   /** The commit the branch's own remote-tracking ref is on, or null when it has none. */
   upstreamSha: string | null;
   pullRequest: PullRequestStatus | null;
+  /** Null for a branch that is not both ahead of and behind its remote. */
+  divergence: RemoteDivergence | null;
 };
 
 export type StackState =
-  "in-sync" | "unpushed" | "local" | "remote" | "both" | "unlinked" | "closed";
+  | "in-sync"
+  | "unpushed"
+  | "local"
+  | "restacked"
+  | "remote"
+  | "both"
+  | "moved"
+  | "unlinked"
+  | "closed";
 
 export type StackStatus = {
   state: StackState;
@@ -44,6 +58,17 @@ export type StackStatus = {
 
 type LayerState = Exclude<StackState, "unlinked" | "closed">;
 
+/**
+ * A branch that the last fetch left both ahead and behind. Without a `divergence` it reads as
+ * a local change, which is what a rebase or an amend leaves.
+ */
+function divergedState(layer: StackStatusLayer): LayerState {
+  if (layer.divergence === "copies") {
+    return "restacked";
+  }
+  return layer.divergence === "foreign" ? "both" : "local";
+}
+
 function layerState(layer: StackStatusLayer): LayerState {
   const head =
     layer.pullRequest?.state === "OPEN" && layer.pullRequest.headSha
@@ -56,26 +81,23 @@ function layerState(layer: StackStatusLayer): LayerState {
   if ((head ?? pushed) === layer.sha) {
     return "in-sync";
   }
-  const ahead = layer.sync?.ahead ?? 0;
-  const behind = layer.sync?.behind ?? 0;
-  if (!head) {
-    // No pull request to say what GitHub has now, so the last fetch is all there is.
-    if (ahead && behind) {
-      return "both";
-    }
-    return behind ? "remote" : "local";
-  }
   if (!pushed) {
     // Pushed under another name, which leaves nothing to compare the pull request head with.
     return "local";
   }
-  if (head !== pushed) {
-    // GitHub moved since the last fetch.
-    return layer.sha === pushed ? "remote" : "both";
+  if (head && head !== pushed) {
+    // GitHub moved since the last fetch, so its commits are not here to inspect.
+    return layer.sha === pushed ? "remote" : "moved";
   }
-  // GitHub is where the last fetch left it. A tip that is only behind was never moved here:
-  // the fetch brought in commits that the branch has not taken yet.
-  return behind && !ahead ? "remote" : "local";
+  // GitHub is where the last fetch left it, or no pull request says otherwise. A tip that is
+  // only behind was never moved here: the fetch brought in commits that the branch has not
+  // taken yet.
+  const ahead = layer.sync?.ahead ?? 0;
+  const behind = layer.sync?.behind ?? 0;
+  if (ahead && behind) {
+    return divergedState(layer);
+  }
+  return behind ? "remote" : "local";
 }
 
 /**
@@ -86,9 +108,10 @@ function layerState(layer: StackStatusLayer): LayerState {
  * Submit stack that pushes them.
  *
  * When several states apply, the first of these is reported: a closed pull request, nothing
- * pushed, local changes, GitHub newer, both changed. A closed pull request comes first because
- * Submit stack stops at it, which makes every later sentence's advice wrong for the branches
- * above it. Local changes come next because Submit stack resolves the most.
+ * pushed, local changes, a restack, GitHub newer, both changed, GitHub moved. A closed pull
+ * request comes first because Submit stack stops at it, which makes every later sentence's
+ * advice wrong for the branches above it. Local changes come next because Submit stack
+ * resolves the most.
  */
 export function stackStatus(
   layers: StackStatusLayer[],
@@ -121,6 +144,15 @@ export function stackStatus(
       nextStep: "Submit stack pushes them.",
     };
   }
+  if (states.includes("restacked")) {
+    return {
+      state: "restacked",
+      label: "to submit",
+      meaning: "GitHub restacked the branches after a merge.",
+      nextStep:
+        "Submit stack pushes the local commits. Take GitHub's version keeps GitHub's commits instead.",
+    };
+  }
   if (states.includes("remote")) {
     return {
       state: "remote",
@@ -137,6 +169,15 @@ export function stackStatus(
         "Branches changed locally, and GitHub has commits on them that are not local.",
       nextStep:
         "Take GitHub's version, or rebase each branch onto GitHub's branch.",
+    };
+  }
+  if (states.includes("moved")) {
+    return {
+      state: "moved",
+      label: "GitHub moved",
+      meaning: "GitHub changed the branches since the last fetch.",
+      nextStep:
+        "Submit stack fetches them first, and pushes only when no GitHub commit would be lost.",
     };
   }
   if (!linked) {

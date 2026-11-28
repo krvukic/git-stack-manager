@@ -580,6 +580,54 @@ test("submitting a stack replaces the layers GitHub restacked after a merge", as
   }
 });
 
+test("the stack status tells GitHub's restack from a commit that only GitHub has", async t => {
+  const { root, repo, origin, repository } = scratchRepository(t);
+  await repository.submitStack("feature-b");
+  const github = restackOnServer(root, origin);
+  run(repo, "git", ["fetch", "-q", "origin"]);
+  run(repo, "git", ["switch", "-q", "feature-b"]);
+  run(repo, "git", ["rebase", "-q", "--update-refs", "origin/main"]);
+  /** The status that the stack's top branch carries in the model. */
+  const stackState = async () => {
+    const model = await new Controller(repository).model();
+    const details = model.rows.flatMap(row =>
+      row.type === "commit" ? row.commit.branchDetails : []
+    );
+    return present(
+      details.find(branch => branch.name === "feature-b")?.stackStatus,
+      "feature-b's stack status"
+    ).state;
+  };
+
+  // Both branches are ahead and behind, as they would be after a teammate's push.
+  assert.equal(await stackState(), "restacked");
+  assert.deepEqual(
+    [...(await repository.read()).divergences],
+    [
+      ["feature-b", "copies"],
+      ["feature-a", "copies"],
+    ]
+  );
+  // One pair of commits is inspected once, however often the tree is read.
+  const again = await repository.git.withLog(() => repository.read());
+  assert.deepEqual(
+    again.commands.filter(command => /merge-tree|walk-reflogs/.test(command)),
+    []
+  );
+
+  commitFile(github, "theirs.txt", "theirs\n", "teammate work", OTHER);
+  run(github, "git", ["push", "-q", "origin", "b:feature-b"]);
+  run(repo, "git", ["fetch", "-q", "origin"]);
+  assert.equal(
+    (await repository.read()).divergences.get("feature-b"),
+    "foreign"
+  );
+  // The restack under it is reported first, since Submit stack still pushes that branch.
+  assert.equal(await stackState(), "restacked");
+  await repository.submit("feature-a");
+  assert.equal(await stackState(), "both");
+});
+
 test("Submit fetches a branch only when its pull request's head moved", async t => {
   const { root, repo, origin, repository } = scratchRepository(t);
   await repository.submitStack("feature-b");

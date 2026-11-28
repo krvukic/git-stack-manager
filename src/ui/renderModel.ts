@@ -252,6 +252,7 @@ function statusPerBranch(
           ? (rawData.upstreamTips.get(sync.upstream) ?? null)
           : null,
         pullRequest: pullRequests.get(branch) ?? null,
+        divergence: rawData.divergences.get(branch) ?? null,
       });
     });
   }

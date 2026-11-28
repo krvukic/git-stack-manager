@@ -37,6 +37,7 @@ import {
   ConflictState,
   RawCommit,
   RawData,
+  RemoteDivergence,
 } from "#git/snapshot";
 import { parseStatus } from "#git/statusParser";
 import { requireSupportedGit } from "#git/version";
@@ -659,6 +660,7 @@ export async function readRawData(
     trunkBranchSync: trunkBranch?.sync ?? null,
     headBranch: head.branch,
     uncommitted: status.uncommitted,
+    divergences: new Map<string, RemoteDivergence>(),
   };
   if (!head.sha) {
     return {

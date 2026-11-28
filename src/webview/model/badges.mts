@@ -258,9 +258,11 @@ export function stackStatusBadge(
     "in-sync": "synced",
     unpushed: "unpushed",
     local: "unpushed",
+    restacked: "unpushed",
     unlinked: "ahead",
     remote: "diverged",
     both: "diverged",
+    moved: "diverged",
     closed: "diverged",
   };
   return {

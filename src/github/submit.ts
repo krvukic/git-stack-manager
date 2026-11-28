@@ -790,7 +790,7 @@ async function createPullRequest(
  * Every ref that holds trunk's commits: the one the snapshot names, and the remote's copy,
  * which a fetch moves while a local trunk branch stays behind.
  */
-function trunkRefsOf(snapshot: RawData): string[] {
+export function trunkRefsOf(snapshot: RawData): string[] {
   const { remote, branch } = trunkParts(snapshot);
   return [
     ...new Set([
