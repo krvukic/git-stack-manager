@@ -1,8 +1,8 @@
 /**
- * Where each hunk would land, before anything is rewritten.
+ * Shows where each hunk would land, before Absorb rewrites anything.
  *
- * Absorb's whole value is that the placement is inspectable, and a wrong guess is quiet
- * rather than loud — so the preview is the confirmation step.
+ * Absorb is useful because the reader can inspect the placement. A wrong placement raises no
+ * error, so the preview is the confirmation step.
  */
 
 import { Button, ButtonRow } from "./Button";
@@ -11,13 +11,13 @@ import { FieldLabel } from "./Field";
 export type AbsorbTarget = { sha: string; subject: string; hunks: number };
 export type AbsorbSkip = { path: string; reason: string };
 
-/** `null` while closed; `loading` covers the round trip that works out placement. */
+/** `null` while the preview is closed. `loading` covers the round trip that works out placement. */
 export type AbsorbPlan =
   | { state: "loading" }
   | { state: "error"; error: string }
   | { state: "ready"; targets: AbsorbTarget[]; skipped: AbsorbSkip[] };
 
-/** The card every state draws inside, so the box cannot drift between them. */
+/** The card that every state draws inside, so the box is the same in each state. */
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div
@@ -37,7 +37,7 @@ function Title() {
   );
 }
 
-/** A change that could not be placed, and why. Amber, because it is a partial outcome. */
+/** A change that Absorb could not place, and why. Amber, because the outcome is partial. */
 function Skip({ children }: { children: React.ReactNode }) {
   return <div className="text-meta text-mod">{children}</div>;
 }
@@ -72,8 +72,9 @@ export function AbsorbPreview({
       </Shell>
     );
   }
-  // Nothing placeable: say so, and still list what was skipped and why — that list is the
-  // only explanation the reader gets for an absorb that would do nothing.
+  // Absorb can place nothing. The preview states that, and still lists each skipped change
+  // with its reason. That list is the only explanation the reader gets for an absorb that
+  // would do nothing.
   if (!plan.targets.length) {
     return (
       <Shell>
@@ -97,8 +98,8 @@ export function AbsorbPreview({
           </span>
           {/*
             The sha and subject are styled here rather than inherited. They used to pick up the
-            tree's own `.sha` and `.subject` rules, which now live on the row components — a
-            preview line is not a row, so it says what it wants.
+            tree's own `.sha` and `.subject` rules, which now live on the row components. A
+            preview line is not a row, so it carries its own styles.
           */}
           <span className="flex-none font-[monospace] text-meta/none text-muted">
             {target.sha.slice(0, 8)}

@@ -1,10 +1,12 @@
 /**
- * Which merged branches the automatic removal may take, and what it says after taking them.
+ * Which merged branches the automatic removal may delete, and the message it shows after
+ * deleting them.
  *
- * The host decides which branches can go and gives each of the rest a reason to stay
- * (`keptReason` in `pruneMerged.ts`); these functions only read that.
+ * The host works out which branches can go, and gives each of the others a reason to stay
+ * (`keptReason` in `pruneMerged.ts`). These functions only read that result.
  *
- * Separate from the hook so the wording is assertable without rendering a tree.
+ * The functions are separate from the hook, so a test can assert the wording without
+ * rendering a tree.
  */
 import type { MergedBranch } from "#history/pruneMerged";
 

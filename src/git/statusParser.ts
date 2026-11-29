@@ -1,10 +1,10 @@
 /**
- * statusParser — read `git status --porcelain=v2 --branch -z`.
+ * Parses the output of `git status --porcelain=v2 --branch -z`.
  *
- * Kept separate because it is pure string handling with a format quirk worth
- * isolating: a rename is a "2" record carrying two NUL-separated paths, so a parse
- * that mishandles it silently shifts every following entry. Being pure, it is
- * directly testable without a repository.
+ * The parser is kept separate because it is pure string handling, with one format quirk
+ * worth isolating. A rename is a "2" record that carries two NUL-separated paths, so a
+ * parser that mishandles it silently shifts every following entry. Because the parser is
+ * pure, a test can run it without a repository.
  *
  * Format reference: https://git-scm.com/docs/git-status#_porcelain_format_version_2
  */
@@ -18,10 +18,10 @@ export type StatusResult = {
 };
 
 /**
- * Parse `status --porcelain=v2 --branch -z`. Beyond the file list this reports
- * HEAD's sha and branch, and unmerged ("u") entries flag a conflicted merge or
- * rebase. Record types: "1" ordinary, "2" rename/copy (path then origPath),
- * "u" unmerged, "?" untracked, "!" ignored.
+ * Parse `status --porcelain=v2 --branch -z`. Beyond the file list, the result reports HEAD's
+ * sha and branch. An unmerged ("u") entry sets `hasUnmerged`, which means a conflicted merge
+ * or rebase. Record types: "1" ordinary, "2" rename/copy (path then origPath), "u" unmerged,
+ * "?" untracked, "!" ignored.
  */
 export function parseStatus(output: string): StatusResult {
   const uncommitted: FileChange[] = [];
@@ -92,7 +92,7 @@ function fieldsAfter(entry: string, count: number): string {
   return entry.slice(position);
 }
 
-/** Collapse a two-letter XY status into the single letter the UI colours by. */
+/** Collapse a two-letter XY status into the single letter that the UI colours by. */
 function primaryStatus(xy: string): string {
   const staged = xy[0];
   return staged && staged !== "." ? staged : (xy[1] ?? "");

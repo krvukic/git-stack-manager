@@ -1,39 +1,43 @@
 /**
- * pullRequests — per-branch pull request status, read through the `gh` CLI.
+ * Reads each branch's pull request status through the `gh` CLI.
  *
- * This is the one data source that cannot ride along with the git reads: the round trip
- * costs real network time, while the whole smartlog read costs a handful of local
- * processes. Blocking the render on it would make every refresh feel broken, and the file
- * watcher fires often enough that a per-refresh network call would also invite rate
- * limiting.
+ * This is the one data source that cannot come with the git reads. The round trip costs
+ * real network time, while the whole smartlog read costs a handful of local processes.
+ * Blocking the render on it would make every refresh feel broken. The file watcher also
+ * fires often enough that a network call per refresh would invite rate limiting.
  *
- * So the status is fetched out of band and cached. The model always renders immediately
- * from whatever the cache holds — possibly nothing on first paint — and the UI asks for a
- * refreshed copy separately.
+ * So the status is fetched apart from the read, and cached. The model always renders
+ * immediately from whatever the cache holds, which may be nothing on first paint. The UI
+ * asks for a refreshed copy in a separate request.
  *
- * Each branch is found two ways at once, because neither alone covers every branch. By
- * name — `Repository.pullRequests(headRefName: …)` — for the ordinary case, and it is
- * also what survives a local amend or rebase after pushing: the pull request's head moves
- * away from what the branch now points at, but its name does not. By tip commit —
- * `Commit.associatedPullRequests` — for the opposite case, where Sapling or `gh stack`
- * push under a server-side branch of their own choosing (a local `dev/playwright_readme`
- * lands as `pr26403`), so the name a lookup would ask about was never the pull request's.
- * Both are exact, structured GraphQL lookups rather than a text match, so their cost is
- * bounded by the branch count rather than by how many pull requests happen to mention a
- * similar string anywhere in the repository's history.
+ * Each branch is looked up in two ways at once, because neither way alone covers every
+ * branch:
  *
- * One alias per lookup per branch batches all of it into one query per batch;
- * `BRANCHES_PER_BATCH` keeps each batch small so a failure — GitHub still has bad days —
- * costs a page's branches rather than the whole fetch, and so progress has something to
+ *   - By name, with `Repository.pullRequests(headRefName: …)`. This covers the ordinary
+ *     case. It also still works after a local amend or rebase that follows a push: the pull
+ *     request's head is no longer the commit that the branch points at, but its name has
+ *     not changed.
+ *   - By tip commit, with `Commit.associatedPullRequests`. This covers the opposite case,
+ *     where Sapling or `gh stack` push under a server-side branch of their own choosing (a
+ *     local `dev/playwright_readme` arrives as `pr26403`). The name that a lookup would ask
+ *     about was then never the pull request's name.
+ *
+ * Both are exact, structured GraphQL lookups and not a text match. So their cost is bounded
+ * by the branch count, not by how many pull requests mention a similar string anywhere in
+ * the repository's history.
+ *
+ * One alias per lookup per branch batches all of it into one query per batch.
+ * `BRANCHES_PER_BATCH` keeps each batch small. A failure, and GitHub still fails at times,
+ * then costs one page's branches and not the whole fetch. Progress also has something to
  * report between pages.
  *
- * GitHub can take a moment to associate a just-opened pull request with its commit, same
- * as it can take a moment to process a push at all. Submit hands its own answer to
- * `remember`, whose records fill in for branches a fetch found nothing for; see `cached`.
+ * GitHub can take a moment to associate a just-opened pull request with its commit, as it
+ * can take a moment to process a push at all. Submit passes its own answer to `remember`,
+ * whose records fill in for branches that a fetch found nothing for. See `cached`.
  *
- * A missing `gh`, a repository with no GitHub remote, or a failed auth check are
- * all normal: this extension works fine on a plain git repo. Those cases
- * degrade to "no pull request information", reported once rather than per refresh.
+ * A missing `gh`, a repository with no GitHub remote, and a failed auth check are all
+ * normal, because this extension works on a plain git repo. Each of those cases falls back
+ * to "no pull request information", reported once and not on every refresh.
  */
 import { asArray, asRecord, errorMessage } from "#core/values";
 import { classifyGhFailure, ghFailureDetail, spawnGh } from "#github/ghRunner";
@@ -46,9 +50,9 @@ export type PullRequestStatus = {
   title: string;
   url: string;
   /**
-   * The commit the pull request's head pointed at when GitHub last answered. For a merged
-   * pull request that is the commit that merged, which is how a local branch is proven not
-   * to have moved since. Empty when unknown.
+   * The commit that the pull request's head pointed at when GitHub last answered. For a
+   * merged pull request, that is the commit that merged, which proves that a local branch
+   * on the same commit has not moved since. Empty when unknown.
    */
   headSha: string;
   /** APPROVED | CHANGES_REQUESTED | REVIEW_REQUIRED, or null when none applies. */
@@ -79,10 +83,10 @@ export type PullRequestAvailability = {
 /**
  * How the last pull request fetch went, for the header indicator.
  *
- * Outcome and age are tracked separately because a failed refresh keeps the previous
- * snapshot on screen: the badges are then stale but still correct. Reporting only the
- * failure would leave how stale unknown, and reporting only the age would imply it is
- * still advancing.
+ * Outcome and age are tracked separately, because a failed refresh keeps the previous
+ * snapshot on screen. The badges are then stale but still correct. Reporting only the
+ * failure would not show how stale they are, and reporting only the age would imply that
+ * refreshes still succeed.
  */
 export type PullRequestRefreshState = {
   /** Whether the most recent attempt succeeded. Null before the first attempt. */
@@ -104,7 +108,7 @@ type RememberedEntry = {
   at: number;
 };
 
-/** A local branch and the commit it points at, the two ways to find its pull request. */
+/** A local branch and the commit that it points at: the two ways to find its pull request. */
 export type BranchTip = {
   name: string;
   sha: string;
@@ -114,31 +118,31 @@ export type BranchTip = {
 const CACHE_TIME_TO_LIVE_MILLISECONDS = 60_000;
 const FETCH_TIMEOUT_MILLISECONDS = 20_000;
 /**
- * Branches per GraphQL call. Each branch costs two exact, structured lookups rather than
- * a free-text search, so this is not about staying under a resource limit — it is about
- * keeping one slow or failed round trip from costing the whole stack's worth of branches
- * rather than one page of it, and about giving progress something to report between pages.
+ * Branches per GraphQL call. Each branch costs two exact, structured lookups and not a
+ * free-text search, so the number does not exist to stay under a resource limit. It keeps
+ * one slow or failed round trip from costing more than one page of the stack's branches,
+ * and it gives progress something to report between pages.
  */
 const BRANCHES_PER_BATCH = 20;
 /**
- * Batches in flight at once. GitHub's secondary rate limits penalise a burst of concurrent
- * requests from one token more than they do the same requests spread out, so a stack large
- * enough to need several batches still sends them a couple at a time rather than all at once.
+ * Batches that run at once. GitHub's secondary rate limits penalise a burst of concurrent
+ * requests from one token more than the same requests spread out. So a stack that is large
+ * enough to need several batches still sends them a couple at a time, not all at once.
  */
 const BATCH_CONCURRENCY = 2;
-/** Pull requests read per lookup, per branch. A branch can carry more than one over its
- * life — reopened, or closed then replaced — and `preferPullRequest` picks the one that
- * matters, but the API has to be asked for more than the one most callers will ever want. */
+/** Pull requests read per lookup, per branch. A branch can have more than one over its
+ * life, when one is reopened, or closed and then replaced. `preferPullRequest` picks the one
+ * that matters, but the query has to ask for more than the one that most callers want. */
 const PULL_REQUESTS_PER_BRANCH = 3;
 
 /**
- * How long a directly-read pull request outlives the fetch that failed to find it.
+ * How long a directly-read pull request is kept after a fetch failed to find it.
  *
- * It covers GitHub associating a just-opened pull request with its branch and commit,
- * which takes seconds — three against a quiet repository, longer under load — so a few
- * minutes is already generous. Bounded rather than permanent because nothing refreshes
- * such a record: a branch a fetch never finds a match for would otherwise keep reporting
- * `OPEN` long past a merge.
+ * The time covers GitHub associating a just-opened pull request with its branch and commit.
+ * That takes seconds, three against a quiet repository and longer under load, so a few
+ * minutes is already generous. The time is bounded and not permanent, because nothing
+ * refreshes such a record. A branch that no fetch ever matches would otherwise keep
+ * reporting `OPEN` long after a merge.
  */
 const REMEMBERED_TIME_TO_LIVE_MILLISECONDS = 300_000;
 
@@ -146,18 +150,18 @@ export class PullRequestService {
   private cache: CacheEntry | null = null;
   /** In-flight fetch, so concurrent callers share one `gh` invocation. */
   private inFlight: Promise<Map<string, PullRequestStatus>> | null = null;
-  /** The single follow-up a forced caller waits for while a fetch is already running. */
+  /** The single follow-up fetch that a forced caller waits for while a fetch is running. */
   private queuedForce: Promise<Map<string, PullRequestStatus>> | null = null;
   /**
    * Pull requests read outside a fetch, by branch.
    *
-   * GitHub's GraphQL API answers `associatedPullRequests` for a commit it has not
-   * finished processing yet with an empty list rather than an error. So the refresh that
-   * follows a submit still asks about a pull request the API does not know about yet,
-   * finds nothing, and caches that nothing for a minute — leaving the button offering to
-   * open the pull request it just opened. Submit learns the number from `pr create`
-   * directly, which does not depend on GitHub having caught up, so what it learned is
-   * merged over the fetched map until the next fetch does too.
+   * For a commit that GitHub has not finished processing, its GraphQL API answers
+   * `associatedPullRequests` with an empty list and not with an error. So the refresh that
+   * follows a submit asks about a pull request that the API does not know yet, finds
+   * nothing, and caches that empty result for a minute. The button then offers to open the
+   * pull request that it just opened. Submit learns the number from `pr create` directly,
+   * which does not depend on GitHub's processing. So `cached` fills the gaps in the fetched
+   * map with what Submit learned, until a fetch reports the branch too.
    */
   private remembered = new Map<string, RememberedEntry>();
   private availability: PullRequestAvailability | null = null;
@@ -167,22 +171,22 @@ export class PullRequestService {
   constructor(
     private readonly cwd: string,
     /**
-     * Where a fetch attempt's duration and outcome go. Defaulted to a no-op rather than
-     * made optional at each call site, since every caller but the diagnostic log itself
-     * wants the same nothing.
+     * Receives each fetch attempt's duration and outcome. Defaults to a no-op, which saves
+     * a check at each call site, because every caller except the diagnostic log wants no
+     * output.
      *
-     * The fetch runs behind a cache, often with no button behind it, and its own failure is
-     * swallowed so that the previous badges stay. A timeout that only ever says
+     * The fetch runs behind a cache, often with no button that started it, and its failure
+     * is caught so that the previous badges stay. A timeout that only reports
      * "GitHub did not answer in time" cannot be told apart from a slow query, a dropped
-     * connection, or GitHub genuinely rate-limiting this token, and the difference matters
-     * for what to do next.
+     * connection, or GitHub rate-limiting this token, and the difference matters for what
+     * to do next.
      */
     private readonly log: (line: string) => void = () => {},
     /**
-     * How many of a fetch's branches have been answered, and the total — called once per
-     * batch rather than once per branch, since a batch is the unit that actually returns.
-     * Batches run concurrently, so this fires as each one settles rather than in a fixed
-     * order; a fetch of one branch in one batch still calls it once, at completion.
+     * Receives how many of a fetch's branches have been answered, and the total. Called
+     * once per batch and not once per branch, because a batch is the unit that returns.
+     * Batches run concurrently, so the calls come as each batch returns, not in a fixed
+     * order. A fetch of one branch in one batch still makes one call, when it completes.
      */
     private readonly onProgress: (
       done: number,
@@ -201,8 +205,9 @@ export class PullRequestService {
 
   /**
    * Cached statuses, or an empty map when nothing has been fetched yet. A directly-read
-   * pull request fills a branch the last fetch had nothing for; where the fetch does
-   * carry the branch, it wins, since it also carries checks and review decision.
+   * pull request fills in for a branch that the last fetch had nothing for. Where the fetch
+   * does have the branch, the fetched status is used, because it also carries the checks
+   * and the review decision.
    */
   cached(): Map<string, PullRequestStatus> {
     const byBranch = new Map(this.cache?.byBranch);
@@ -215,15 +220,15 @@ export class PullRequestService {
   }
 
   /**
-   * Record a pull request read outside the search index, so its badge appears now rather
-   * than whenever GitHub finishes indexing it. Dropped as soon as a fetch reports the
-   * same branch.
+   * Record a pull request read outside the search index, so its badge appears now and not
+   * whenever GitHub finishes indexing it. The record is dropped as soon as a fetch reports
+   * the same branch.
    */
   remember(branch: string, status: PullRequestStatus): void {
     this.remembered.set(branch, { status, at: Date.now() });
   }
 
-  /** The records still young enough to trust, expiring the rest on the way past. */
+  /** The records that are still young enough to trust. Deletes the rest. */
   private liveRemembered(): Map<string, RememberedEntry> {
     const cutoff = Date.now() - REMEMBERED_TIME_TO_LIVE_MILLISECONDS;
     for (const [branch, entry] of this.remembered) {
@@ -249,11 +254,11 @@ export class PullRequestService {
   }
 
   /**
-   * Fetch unless the cache is still fresh. Concurrent calls join the in-flight
-   * request rather than starting a second `gh` process.
+   * Fetch unless the cache is still fresh. Concurrent calls share the request that is
+   * already running, and do not start a second `gh` process.
    *
-   * `branches` scopes the query. Passing none skips the fetch outright rather than
-   * asking GitHub for every pull request in the repository.
+   * `branches` scopes the query. An empty list skips the fetch outright, and does not ask
+   * GitHub for every pull request in the repository.
    */
   async refresh(
     branches: BranchTip[],
@@ -266,10 +271,10 @@ export class PullRequestService {
       return this.inFlight;
     }
     if (this.inFlight) {
-      // A forced refresh must not adopt an answer that predates what the caller just did
-      // on GitHub — replacing that answer is the whole point of `force`. So it waits for
-      // the fetch in flight and then runs its own, and every forced caller arriving
-      // meanwhile shares that one follow-up instead of spawning a `gh` process each.
+      // A forced refresh must not adopt an answer that predates what the caller just did on
+      // GitHub, because `force` exists to replace that answer. So it waits for the running
+      // fetch and then runs its own. Every forced caller that arrives meanwhile shares that
+      // one follow-up, so the callers do not spawn a `gh` process each.
       this.queuedForce ??= this.inFlight
         .catch(() => undefined)
         .then(() => {
@@ -297,10 +302,10 @@ export class PullRequestService {
     this.inFlight = this.fetch(wanted)
       .then(({ byBranch, failedBranches, partialFailure }) => {
         this.cache = { byBranch, fetchedAt: Date.now() };
-        // The GraphQL lookup now has an answer for these branches, so a direct record
-        // adds nothing — and the fetched copy carries the checks and review decision
-        // that a record taken at submit time cannot. A branch whose batch failed this
-        // time keeps whatever record it had, since `byBranch` itself does too.
+        // The GraphQL lookup now has an answer for these branches, so a direct record adds
+        // nothing. The fetched copy also carries the checks and the review decision, which
+        // a record taken at submit time cannot. A branch whose batch failed this time keeps
+        // whatever record it had, as `byBranch` keeps its previous status.
         for (const branch of byBranch.keys()) {
           if (!failedBranches.has(branch)) {
             this.remembered.delete(branch);
@@ -313,8 +318,8 @@ export class PullRequestService {
       .catch((error: unknown) => {
         this.lastAttemptSucceeded = false;
         this.lastError = this.availabilityReason() ?? errorMessage(error);
-        // Keep serving the previous snapshot: a transient network failure should
-        // not blank out badges that were correct a moment ago.
+        // Keep serving the previous snapshot. A transient network failure should not
+        // remove badges that were correct a moment ago.
         return this.cached();
       })
       .finally(() => {
@@ -333,8 +338,8 @@ export class PullRequestService {
     const byBranch = new Map<string, PullRequestStatus>();
     let done = 0;
     const batches = chunk(findable, BRANCHES_PER_BATCH);
-    // `BATCH_CONCURRENCY` batches at a time: a failed round trip still costs only its own
-    // page's branches, not the rest, without sending every batch's request at once.
+    // `BATCH_CONCURRENCY` batches run at a time. A failed round trip still costs only its
+    // own page's branches, and the batches' requests are not all sent at once.
     const outcomes = await mapWithConcurrency(
       batches,
       BATCH_CONCURRENCY,
@@ -354,9 +359,9 @@ export class PullRequestService {
       (_, index) => outcomes[index]?.status === "rejected"
     );
     if (failedBatches.length && failedBatches.length === batches.length) {
-      // Every batch failing is indistinguishable from GitHub, or the network, being
-      // down — the caller then keeps the previous snapshot rather than reporting an
-      // empty answer as the whole fetch.
+      // A failure of every batch cannot be told apart from GitHub, or the network, being
+      // down. The caller then keeps the previous snapshot, and does not report an empty
+      // answer as the whole fetch.
       const rejected = outcomes.find(
         (outcome): outcome is PromiseRejectedResult =>
           outcome.status === "rejected"
@@ -370,8 +375,8 @@ export class PullRequestService {
       ? (this.availabilityReason() ?? "A batch of branches failed to fetch.")
       : null;
     this.availability = { usable: true, reason: null };
-    // A branch whose batch failed keeps whatever the previous snapshot answered for
-    // it, rather than losing its badge because this attempt's answer is only partial.
+    // A branch whose batch failed keeps the status that the previous snapshot had for it.
+    // It does not lose its badge because this attempt's answer is only partial.
     const previous = this.cache?.byBranch;
     for (const batch of failedBatches) {
       for (const branch of batch) {
@@ -385,9 +390,9 @@ export class PullRequestService {
   }
 
   /**
-   * Whether this GitHub knows stacked pull requests. A GitHub Enterprise Server without the
-   * feature rejects the whole query over the one unknown field, which would cost every badge,
-   * so the first such rejection turns the field off for the rest of the session.
+   * Whether this GitHub supports stacked pull requests. A GitHub Enterprise Server without
+   * the feature rejects the whole query over the one unknown field, which would lose every
+   * badge. So the first such rejection turns the field off for the rest of the session.
    */
   private stacksSupported = true;
 
@@ -430,17 +435,17 @@ export class PullRequestService {
   }
 
   /**
-   * Read through `gh`, recording why the badges are missing when it fails.
+   * Read through `gh`, and record why the badges are missing when the read fails.
    *
-   * The failure is described here and rethrown: the caller keeps the previous snapshot on
-   * screen, so the panel needs a sentence explaining the gap even though nothing is thrown
-   * at the user. Every attempt also goes to `this.log`, since the badge's own sentence
-   * — "GitHub did not answer in time" — cannot tell a slow query apart from a killed one
-   * or a short one that still 504'd, and the log line below can.
+   * `runGh` describes the failure and rethrows it. The caller keeps the previous snapshot on
+   * screen, so the panel needs a sentence that explains the gap, although the user sees no
+   * error. Every attempt also goes to `this.log`. The badge's own sentence, "GitHub did not
+   * answer in time", cannot tell a slow query apart from a killed one, or from a short one
+   * that still returned a 504. The log line below can.
    */
   private async runGh(args: string[], input?: string): Promise<string> {
-    // The query itself travels over `input`, never among these arguments, so every
-    // argument here is short enough to log in full.
+    // The query itself is sent as `input`, never among these arguments, so every argument
+    // here is short enough to log in full.
     const summary = args.join(" ");
     const startedAt = Date.now();
     this.log(`gh ${summary}`);
@@ -464,7 +469,7 @@ export class PullRequestService {
   }
 }
 
-/** `branches`, `size` at a time, in order — the pages a fetch is asked to report between. */
+/** `items`, `size` at a time, in order. A fetch reports its progress between these pages. */
 function chunk<T>(items: T[], size: number): T[][] {
   const batches: T[][] = [];
   for (let start = 0; start < items.length; start += size) {
@@ -474,9 +479,9 @@ function chunk<T>(items: T[], size: number): T[][] {
 }
 
 /**
- * `items.map(run)`, settled like `Promise.allSettled`, but never running more than `limit`
- * calls to `run` at once. A worker picks up the next item as soon as one of its own
- * finishes, rather than waiting for every item in a fixed group to finish together.
+ * `items.map(run)`, settled like `Promise.allSettled`, but with no more than `limit` calls
+ * to `run` at once. A worker takes the next item as soon as its current item finishes, and
+ * does not wait for every item in a fixed group to finish together.
  */
 async function mapWithConcurrency<T, R>(
   items: T[],
@@ -504,41 +509,41 @@ async function mapWithConcurrency<T, R>(
   return outcomes;
 }
 
-/** The fields read off every pull request node, by either lookup below, except its rollup. */
+/** The fields that both lookups below read from every pull request node, except its rollup. */
 const PULL_REQUEST_SUMMARY_FIELDS = `number state isDraft title url headRefName headRefOid reviewDecision`;
 
 /**
- * The pull request's place in a stack, which rides in the same query so that stack membership
- * costs no request of its own. Left out for a GitHub that has no such field; see
+ * The pull request's place in a stack. The fields go in the same query, so stack membership
+ * needs no request of its own. Left out for a GitHub that has no such field. See
  * `PullRequestService.stacksSupported`.
  */
 const STACK_FIELDS = `stackEntry { position stack { number size } }`;
 
 /**
- * The pull request's own head commit's rollup, which the by-name lookup reads beside the
- * summary fields.
+ * The rollup of the pull request's own head commit, which the by-name lookup reads beside
+ * the summary fields.
  *
- * `commits(last: 1)` is the pull request's own head, which is what the rollup has to come
- * from: the branch's local tip is not necessarily what GitHub has run checks against, and
- * an amend or a rebase since the last push moves the local tip away from that head without
- * moving the pull request at all. The by-commit lookup below already names that head
- * directly, so its nodes use `PULL_REQUEST_SUMMARY_FIELDS` and read the rollup once off the
- * commit object instead of asking for it again per pull request.
+ * `commits(last: 1)` is the pull request's own head, and the rollup has to come from that
+ * commit. GitHub has not necessarily run checks against the branch's local tip: an amend or
+ * a rebase since the last push moves the local tip away from that head and does not move
+ * the pull request. The by-commit lookup below already names that head directly. So its
+ * nodes use `PULL_REQUEST_SUMMARY_FIELDS` and read the rollup once from the commit object,
+ * and do not ask for it again per pull request.
  */
 const PULL_REQUEST_HEAD_ROLLUP = `commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }`;
 
 /**
- * One GraphQL query answering every branch in `batch` at once, two ways: `n{index}` by
- * name, `c{index}` by tip commit. Both are exact, structured lookups, so a branch with no
- * match on either resolves to an empty list or `null` rather than an error — read
- * defensively in `applyBatch` rather than assumed present.
+ * One GraphQL query that looks up every branch in `batch` at once, in two ways: `n{index}`
+ * by name, and `c{index}` by tip commit. Both are exact, structured lookups, so a branch
+ * with no match on either resolves to an empty list or `null` and not to an error.
+ * `applyBatch` reads the answer defensively and does not assume that a match is present.
  *
- * `orderBy` is not decoration on either lookup: without it, GitHub lists both a branch
- * name's pull requests and a commit's associated pull requests oldest first, so `first: 3`
- * on a name reused by four closed pull requests and one open one returns the three oldest
- * closed ones and drops the open one — and on a commit a later-created pull request also
- * contains, newest first is what keeps that pull request's own entry inside the page
- * instead of being crowded out by older ones that merely contain the same commit.
+ * `orderBy` is required on both lookups. Without it, GitHub lists a branch name's pull
+ * requests, and a commit's associated pull requests, oldest first. So `first: 3` on a name
+ * reused by four closed pull requests and one open one returns the three oldest closed
+ * ones and drops the open one. On a commit that a later-created pull request also
+ * contains, newest first keeps that pull request's own entry inside the page. Oldest first
+ * would fill the page with older pull requests that only contain the same commit.
  */
 function lookupQuery(batch: BranchTip[], withStacks: boolean): string {
   const summary = withStacks
@@ -604,11 +609,11 @@ function applyBatch(
         return { entry, checks: entry ? nodeChecks(entry) : null };
       }
     );
-    // `associatedPullRequests` answers with every pull request that contains the commit
-    // anywhere in its history, not only the one it heads — a lower branch's tip sits inside
-    // every pull request stacked on top of it too. Keeping only the node whose own head is
-    // this exact commit is what tells the two apart, and that match's rollup is the commit
-    // object's own, already read once above rather than per pull request.
+    // `associatedPullRequests` returns every pull request that contains the commit anywhere
+    // in its history, not only the one that the commit heads. A lower branch's tip is also
+    // inside every pull request stacked on top of it. The filter keeps only the node whose
+    // own head is this exact commit. That node's rollup is the commit object's own rollup,
+    // which was read once above and not per pull request.
     const commitChecks = rollupState(commit?.statusCheckRollup);
     const byCommit = asArray(asRecord(commit?.associatedPullRequests)?.nodes)
       .filter(value => asRecord(value)?.headRefOid === branch.sha)
@@ -631,8 +636,8 @@ function applyBatch(
         checks,
         stack: readStack(entry.stackEntry),
       };
-      // A branch can carry several pull requests over time (reopened, or closed then
-      // replaced). Prefer an open one, else the highest number — the newest.
+      // A branch can have several pull requests over time (reopened, or closed and then
+      // replaced). Prefer an open one, or else the highest number, which is the newest.
       const existing = byBranch.get(branch.name);
       if (!existing || preferPullRequest(status, existing)) {
         byBranch.set(branch.name, status);
@@ -664,25 +669,25 @@ function describeFailure(error: unknown): string {
 /**
  * One enum field of a rollup entry, upper-cased for comparison.
  *
- * Non-strings collapse to the empty string rather than through `String()`, which is
- * what an absent field already yields — and every comparison below is against a
+ * A value that is not a string becomes the empty string, which is what an absent field
+ * already yields, and does not go through `String()`. Every comparison below is against a
  * GitHub enum name, so a value that is not a string names no outcome. `String()` here
- * turned an object into `"[object Object]"`, a truthy value matching no case, which
- * made a check with an unreadable conclusion read as decided instead of running.
+ * turned an object into `"[object Object]"`, a truthy value that matched no case. A check
+ * with an unreadable conclusion then counted as decided and not as running.
  */
 function upperCaseField(value: unknown): string {
   return typeof value === "string" ? value.toUpperCase() : "";
 }
 
 /**
- * `Commit.statusCheckRollup.state` into the badge's own three-way verdict.
+ * Maps `Commit.statusCheckRollup.state` to the badge's own three-way result.
  *
- * This is GitHub's own rollup of every check and status on the commit, already collapsed
- * to one enum, so reading it costs one enum comparison rather than synthesizing a verdict
- * from every individual check run and status context on the commit.
+ * The state is GitHub's own rollup of every check and status on the commit, already reduced
+ * to one enum. So reading it takes one enum comparison, and no result has to be built from
+ * every check run and status context on the commit.
  *
- * Exported for the tests. `EXPECTED` is a check that has not started, which reads the same
- * as one still running.
+ * Exported for the tests. `EXPECTED` is a check that has not started, which counts the same
+ * as one that is still running.
  */
 export function rollupState(rollup: unknown): PullRequestStatus["checks"] {
   const state = upperCaseField(asRecord(rollup)?.state);
@@ -698,7 +703,7 @@ export function rollupState(rollup: unknown): PullRequestStatus["checks"] {
   return null;
 }
 
-/** Prefer an open pull request, then a draft over nothing, then the newest number. */
+/** Prefer an open pull request, then the highest number, which is the newest. */
 function preferPullRequest(
   candidate: PullRequestStatus,
   existing: PullRequestStatus

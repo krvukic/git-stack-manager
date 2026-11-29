@@ -1,11 +1,11 @@
 /**
- * Reading a repository, in the shapes that are easy to get wrong.
+ * Reads of a repository in the states that are easy to get wrong.
  *
- * `integration.test.mjs` reads through a well-formed stack. These cover the states the
- * reader has explicit handling for but which a normal fixture never reaches: a repository
- * with no commits, one with nothing that looks like a trunk, an explicit `gsm.trunk`
- * override, the rename records that make `status --porcelain=v2` parsing fiddly, and a git
- * older than the floor.
+ * `stack-read.test.mjs` reads a well-formed stack. These tests cover the states that the
+ * reader handles explicitly but that a normal fixture never reaches: a repository with no
+ * commits, one with no branch that looks like a trunk, an explicit `gsm.trunk` override, the
+ * rename records that complicate the parsing of `status --porcelain=v2`, and a git older than
+ * the floor.
  */
 import assert from "node:assert/strict";
 import {
@@ -42,11 +42,11 @@ function bareScratch(t, initialBranch = "main") {
 }
 
 /**
- * Put a shell script ahead of git on PATH for the rest of the test.
+ * Puts a shell script ahead of git on PATH for the rest of the test.
  *
- * The two version tests need a git that answers `git version` their way and delegates
- * everything else. The script resolves git by absolute path, because resolving by name
- * would re-enter the shim once its own directory is on PATH.
+ * The two version tests need a git that answers `git version` as each test scripts it, and
+ * passes every other command to the real git. The script resolves git by absolute path,
+ * because a lookup by name would find the shim again once its own directory is on PATH.
  *
  * @param {import("node:test").TestContext} t
  * @param {string} root
@@ -77,9 +77,9 @@ function shimGitVersion(t, root, versionBody) {
 }
 
 /**
- * The status letter a path was reported with. Naming the path in the failure is the
- * point: a parser that shifts its fields drops entries, and "no change for added.txt"
- * says that outright.
+ * The status letter that a path was reported with. The failure names the path on purpose:
+ * a parser that shifts its fields drops entries, and "no change for added.txt" states that
+ * directly.
  *
  * @param {Map<string, import("#git/snapshot").FileChange>} byPath
  * @param {string} path
@@ -90,8 +90,7 @@ const changeStatus = (byPath, path) =>
 test("an empty repository reads as empty rather than failing", async t => {
   const root = bareScratch(t);
   // `git rev-parse HEAD` fails on an unborn branch, so the reader has to treat a
-  // fresh `git init` as a valid state — this is what the user sees before the
-  // first commit.
+  // fresh `git init` as a valid state. The user sees this state before the first commit.
   const snapshot = await new Repository(root).read();
   assert.equal(snapshot.headSha, "");
   assert.deepEqual(snapshot.commits, []);
@@ -106,8 +105,8 @@ test("a repository with no trunk-shaped branch still reads its commits", async t
   run(root, "git", ["add", "-A"]);
   run(root, "git", ["commit", "-qm", "only commit"]);
 
-  // No origin and no main/master, so trunk detection finds nothing. Without a
-  // trunk there is no "local only" range, so every commit is simply listed.
+  // The repository has no origin and no main or master, so trunk detection finds nothing.
+  // Without a trunk, no "local only" range exists, so the read lists every commit.
   const snapshot = await new Repository(root).read();
   assert.equal(snapshot.trunkRef, null);
   assert.equal(snapshot.trunkTip, null);
@@ -136,14 +135,14 @@ test("an explicit trunk override is honoured over auto-detection", async t => {
 });
 
 /**
- * Which branches no checkout here can reach.
+ * Which branches this checkout cannot switch to.
  *
- * Git binds a branch to one worktree, so `git switch` to a branch a second worktree holds
- * fails outright. Every Goto reads this map to name the directory rather than relaying git's
- * refusal, so it has to carry the branch that is elsewhere and leave out both the branch
- * checked out right here and the ones nothing holds.
+ * Git binds a branch to one worktree, so `git switch` fails for a branch that a second
+ * worktree holds. Every Goto reads this map to name the directory instead of relaying git's
+ * refusal. So the map must hold the branch that another worktree holds, and leave out both
+ * the branch checked out here and the branches that no worktree holds.
  */
-test("a branch a second worktree holds is the only one reported as held", async t => {
+test("a branch that a second worktree holds is the only one reported as held", async t => {
   const { root, repo, repository } = trunkRepository(t, "gsm-reader-worktree-");
   run(repo, "git", ["switch", "-qc", "here"]);
   run(repo, "git", ["switch", "-qc", "free"]);
@@ -174,9 +173,9 @@ test("renames are read with both paths, committed and uncommitted", async t => {
     { status: "R", oldPath: "old.txt", path: "new.txt" },
   ]);
 
-  // A rename in `status --porcelain=v2` is a "2" record carrying two
-  // NUL-separated paths, which is the one entry type that can desynchronise the
-  // parse and shift every following file.
+  // A rename in `status --porcelain=v2` is a "2" record that carries two NUL-separated
+  // paths. It is the one entry type that can desynchronise the parse and shift every file
+  // after it.
   run(repo, "git", ["mv", "new.txt", "renamed-again.txt"]);
   writeFileSync(join(repo, "added.txt"), "new file\n");
   run(repo, "git", ["add", "added.txt"]);
@@ -200,9 +199,9 @@ test("renames are read with both paths, committed and uncommitted", async t => {
 });
 
 test("the status parser handles each porcelain v2 record type", () => {
-  // Built by hand so the awkward records can be checked without contriving a
-  // repository for each: a rename carries two NUL-separated paths, and getting its
-  // field count wrong shifts every entry after it.
+  // The input is built by hand, so the test can check the awkward records without building
+  // a repository for each. A rename carries two NUL-separated paths, and a wrong field count
+  // for it shifts every entry after it.
   const output = [
     "# branch.oid abc123",
     "# branch.head feature",
@@ -244,7 +243,7 @@ test("the status parser handles each porcelain v2 record type", () => {
 
 test("the status parser reads an unborn branch and a detached HEAD", () => {
   // `(initial)` before the first commit and `(detached)` off a branch are the two
-  // placeholder values git substitutes for a real sha or name.
+  // placeholder values that git substitutes for a real sha or name.
   const unborn = parseStatus(
     ["# branch.oid (initial)", "# branch.head main"].join("\0")
   );
@@ -260,23 +259,23 @@ test("the status parser reads an unborn branch and a detached HEAD", () => {
 
 test("git below the floor is reported as a version error, not an empty graph", async t => {
   // Git 2.45 is the floor because `for-each-ref --include-root-refs` fails the whole
-  // ref query on anything older. Left unchecked, that reads as an empty repository:
-  // no branch pills, no sync badges, no trunk.
+  // ref query on any older git. Without the version check, that failure looks like an empty
+  // repository: no branch pills, no sync badges, no trunk.
   const { root, repo } = trunkRepository(t, "gsm-oldgit-", { file: "f.txt" });
   shimGitVersion(t, root, ['  echo "git version 2.44.0"', "  exit 0"]);
 
   await assert.rejects(
     () => new Repository(repo).read(),
-    // The found version belongs in the message: "needs 2.45" alone leaves the user
-    // guessing which git of theirs is on PATH.
+    // The message includes the version that was found. "needs 2.45" alone does not tell
+    // the user which of their gits is on PATH.
     /needs git 2\.45 or newer .*2\.44\.0/
   );
 });
 
 test("the version probe runs once per repository, not once per read", async t => {
-  // The UI polls on a timer and the file watcher refreshes on every ref change, so a
-  // per-read probe would spawn a process per refresh forever to re-answer a question
-  // whose answer cannot change while the panel is open.
+  // The UI polls on a timer and the file watcher refreshes on every ref change. A probe on
+  // every read would spawn a process per refresh, to repeat a question whose answer cannot
+  // change while the panel is open.
   const { root, repo } = trunkRepository(t, "gsm-version-", { file: "f.txt" });
   const countFile = join(root, "version-calls");
   shimGitVersion(t, root, [`  echo x >>"${countFile}"`]);

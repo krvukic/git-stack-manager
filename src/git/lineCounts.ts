@@ -1,10 +1,10 @@
 /**
- * lineCounts — how many lines each commit added and removed.
+ * Counts the lines that each commit added and removed.
  *
- * One `git show --shortstat` answers for every commit asked about, so the cost is one process
- * however many rows the tree draws. Git still diffs each commit to count its lines, which is why
- * nothing here runs as part of the batched read: `Repository.lineCounts` asks only for commits it
- * has not counted yet, and only while a reader has the counts on screen.
+ * One `git show --shortstat` covers every commit asked about, so the cost is one process
+ * however many rows the tree draws. Git still diffs each commit to count its lines, so the
+ * batched read runs none of this. `Repository.lineCounts` asks only for commits that it has
+ * not counted yet, and only while a reader has the counts on screen.
  */
 import { GitRunner } from "#git/runner";
 
@@ -18,8 +18,8 @@ const FULL_SHA = /^[0-9a-f]{40}$/;
 /**
  * The shas among `candidates` that are safe to pass to git as arguments.
  *
- * A value that reached here came from a payload. One that started with a dash would be read
- * as an option, so anything that is not a full sha is dropped.
+ * Each candidate came from a payload. Git would read a value that starts with a dash as an
+ * option, so `fullShas` drops anything that is not a full sha.
  */
 export function fullShas(candidates: string[]): string[] {
   return candidates.filter(candidate => FULL_SHA.test(candidate));
@@ -30,8 +30,8 @@ export function fullShas(candidates: string[]): string[] {
  *
  * Each commit prints its sha on a line of its own, then a summary such as
  * ` 2 files changed, 12 insertions(+), 3 deletions(-)`. Git leaves out a clause whose count is
- * zero, and prints no summary at all for a commit that changed nothing, so every sha starts at
- * zero and a clause only raises it.
+ * zero, and prints no summary at all for a commit that changed nothing. So every sha starts at
+ * zero, and a clause only raises the count.
  */
 export function parseShortstat(output: string): Map<string, LineCount> {
   const counts = new Map<string, LineCount>();
@@ -69,8 +69,8 @@ export async function readLineCounts(
     "show",
     "--shortstat",
     "--format=%H",
-    // A merge counts against its first parent, as a pull request's diff does. `git show`
-    // prints a combined diff for a merge otherwise, which has no summary.
+    // A merge is counted against its first parent, as a pull request's diff is. Otherwise
+    // `git show` prints a combined diff for a merge, and a combined diff has no summary.
     "--diff-merges=first-parent",
     ...shas,
   ]);

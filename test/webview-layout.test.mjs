@@ -1,11 +1,11 @@
 /**
- * Everything the UI reads back at startup: the config settings, and the three measurements a
- * reader can drag — the sidebar's width, the changes overlay's width, and a message box's
- * height.
+ * Everything that the UI reads back at startup: the config settings, and the three
+ * measurements that a reader can drag. Those are the sidebar's width, the changes overlay's
+ * width, and a message box's height.
  *
- * All of them come out of persisted state, so all of them can arrive as a value another
- * version wrote, a hand-edited one, or nothing at all. Every case below is a value a person
- * could plausibly leave behind, because a bad one here does not throw — it renders a tree
+ * All of them come from persisted state, so each can arrive as a value that another version
+ * wrote, a hand-edited value, or nothing at all. Every case below is a value that a person
+ * could plausibly leave behind. A bad value here does not throw. It renders a tree that
  * nobody can use, or a diff in a 40-pixel column.
  */
 import assert from "node:assert/strict";
@@ -75,10 +75,10 @@ test("a stored config is adopted field by field", () => {
 });
 
 /**
- * The reason the parser reads field by field rather than spreading. A value from a future
- * version — or a hand-edited one — must never render the tree unusable.
+ * The reason that the parser reads field by field and does not spread the stored object. A
+ * value from a future version, or a hand-edited one, must never make the tree unusable.
  */
-test("an unrecognised choice falls back rather than being adopted", () => {
+test("an unrecognised choice falls back to the default and is not adopted", () => {
   const config = parseConfig({ pillSide: "middle", fileClick: "terminal" });
   assert.equal(config.pillSide, CONFIG_DEFAULTS.pillSide);
   assert.equal(config.fileClick, CONFIG_DEFAULTS.fileClick);
@@ -164,9 +164,9 @@ test("a sidebar width outside the bounds stops at them", () => {
 });
 
 /**
- * The viewport term. Both measured bounds assume a wide window, so a narrow one has to
- * override the ceiling — otherwise restoring a 640px panel into a 900px window leaves the
- * tree with 260px, well under the 440px its own furniture needs.
+ * The viewport term. Both measured bounds assume a wide window, so a narrow window has to
+ * lower the ceiling. Otherwise a 640px panel restored into a 900px window leaves the tree
+ * with 260px, well under the 440px that the tree itself needs.
  */
 test("a narrow window lowers the ceiling so the tree keeps its minimum", () => {
   const applied = clampSidebarWidth(SIDEBAR_MAX_WIDTH, 900);
@@ -175,9 +175,9 @@ test("a narrow window lowers the ceiling so the tree keeps its minimum", () => {
 });
 
 /**
- * The floor wins over the viewport clamp. A window so narrow that even the minimum will
- * not fit has to leave the panel usable rather than collapse it to nothing — the panel
- * holds the message editor, and a zero-width one cannot be typed into.
+ * The floor takes precedence over the viewport clamp. A window too narrow for even the
+ * minimum has to leave the panel usable and not collapse it to nothing, because the panel
+ * holds the message editor, and nobody can type into a zero-width editor.
  */
 test("a window too narrow for either bound keeps the panel at its floor", () => {
   assert.equal(clampSidebarWidth(500, 400), SIDEBAR_MIN_WIDTH);
@@ -186,7 +186,7 @@ test("a window too narrow for either bound keeps the panel at its floor", () => 
 /**
  * The overlay's default is the geometry it had while its width was fixed: a 12% inset on each
  * side, so 76% of the window. Pinned, because a reader who never drags an edge must see no
- * change at all — and because every full-page snapshot photographs this number.
+ * change at all, and because every full-page snapshot records this width.
  */
 test("the changes overlay opens at the width its fixed inset gave it", () => {
   assert.equal(defaultChangesWidth(1400), 1064);
@@ -199,8 +199,8 @@ test("a changes width outside the bounds stops at them", () => {
 });
 
 /**
- * The margin is the whole reason the overlay is inset rather than full-screen: the tree behind
- * it is what says this is a step in a flow and not a new place.
+ * The margin is the reason that the overlay is inset and not full-screen. The tree behind the
+ * overlay shows the reader that the overlay is a step in a flow and not a new place.
  */
 test("the widest changes view still leaves the tree visible on both sides", () => {
   assert.equal(maxChangesWidth(1400), 1304);
@@ -208,8 +208,9 @@ test("the widest changes view still leaves the tree visible on both sides", () =
 });
 
 /**
- * The floor wins over the margin on a narrow window, the same trade the sidebar makes: a diff
- * narrower than its own lines wraps more than it shows, which is worse than covering the tree.
+ * The floor takes precedence over the margin on a narrow window, as it does for the sidebar.
+ * A diff narrower than its own lines wraps more than it shows, which is worse than covering
+ * the tree.
  */
 test("a window too narrow for the margin keeps the changes view readable", () => {
   assert.equal(maxChangesWidth(560), CHANGES_MIN_WIDTH);
@@ -247,7 +248,7 @@ test("a height stored on a taller window is cut to fit this one", () => {
     clampMessageHeight(2000, DESCRIPTION_MIN_HEIGHT, 900),
     900 - MESSAGE_BOX_MARGIN
   );
-  // And the floor still wins on a window too short to honour even the margin.
+  // The floor still takes precedence on a window too short for even the margin.
   assert.equal(
     clampMessageHeight(2000, DESCRIPTION_MIN_HEIGHT, 150),
     DESCRIPTION_MIN_HEIGHT

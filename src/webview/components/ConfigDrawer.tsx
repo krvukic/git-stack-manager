@@ -1,9 +1,9 @@
 /**
- * The Config drawer: every preference the reader can set over the tree.
+ * The Config drawer: every preference that the reader can set for the tree.
  *
- * Each choice is a preference rather than a repository fact, so `storage.ts` keeps it in
- * webview state rather than in VS Code's settings. `model/config.mjs` owns the shape, and says
- * why a choice has to outlive the page.
+ * Each choice is a preference and not a fact about the repository, so `storage.ts` keeps it in
+ * webview state and not in VS Code's settings. `model/config.mjs` owns the shape, and explains
+ * why a choice has to last longer than the page.
  */
 import { classes } from "../classes";
 import {
@@ -24,12 +24,12 @@ function GroupLabel({ children }: { children: React.ReactNode }) {
   return <div className="mb-1.5 text-body">{children}</div>;
 }
 
-/** The sentence under a control. Narrow enough to read, which is why it takes a max width. */
+/** The sentence under a control. */
 function Hint({ children }: { children: React.ReactNode }) {
   return <div className="mt-0.75 text-meta text-muted">{children}</div>;
 }
 
-/** A two-choice control. Both options stay visible, so the alternative is discoverable. */
+/** A two-choice control. Both options stay visible, so the reader can see the alternative. */
 function Segmented<T extends string>({
   id,
   options,
@@ -45,8 +45,8 @@ function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    // `overflow-hidden` on the group is what clips the buttons' corners to the group's radius,
-    // so the pair reads as one control rather than two.
+    // `overflow-hidden` on the group clips the buttons' corners to the group's radius, so the
+    // pair looks like one control and not two.
     <div
       className="seg inline-flex overflow-hidden rounded-sm border border-edge"
       id={id}
@@ -73,11 +73,11 @@ function Segmented<T extends string>({
 }
 
 /**
- * A slider and the value it is on.
+ * A slider and its current value.
  *
- * `readout` arrives formatted, and `Slider` appends no unit of its own. The character cap is
- * why: at the top of its range it reads *No limit* rather than a number, which no appended
- * unit could produce.
+ * `readout` arrives formatted, and `Slider` appends no unit of its own. The character cap's
+ * slider is the reason: at the top of its range the readout is *No limit* and not a number,
+ * which no appended unit could produce.
  */
 function Slider({
   id,
@@ -97,8 +97,8 @@ function Slider({
   return (
     <div className="flex items-center gap-2">
       {/*
-        `onChange` fires per keystroke of the slider, which is what restyles the tree as it
-        moves — the only way to judge a text size, since the sample is the graph itself.
+        `onChange` fires on each change of the slider, so the tree restyles as the slider
+        moves. The graph itself is the sample, so that is the only way to judge a text size.
       */}
       <input
         type="range"

@@ -1,10 +1,10 @@
 /**
- * The questions the webview asks about a render model it has already been handed.
+ * The questions that the webview asks about a render model that it already holds.
  *
- * Selection, the rebase menu's count, the submit target, and the message the editor opens
- * with — all of it derived from rows rather than from git, so a hand-built model is the
- * fixture. The rows here are the shapes the real model produces: one commit per branch, and
- * a fork where one commit has two children.
+ * The webview derives selection, the rebase menu's count, the submit target, and the message
+ * that the editor opens with from rows and not from git, so a hand-built model is the
+ * fixture. The rows here are the shapes that the real model produces: one commit per branch,
+ * and a fork where one commit has two children.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -121,7 +121,7 @@ function inTwoStacks(sha) {
   return present(findCommit(TWO_STACKS, sha), `the commit ${sha}`);
 }
 
-/** What dims a rebase entry before the click: the host refuses the same two cases after it. */
+/** The cases that dim a rebase entry before the click. The host refuses the same two after it. */
 test("a rebase onto a commit that would move with it is refused", () => {
   assert.equal(
     rebaseRefusal(TWO_STACKS, inTwoStacks("s1"), "s3"),
@@ -164,7 +164,7 @@ test("the stack base is the first ancestor that is not a local commit", () => {
   );
 });
 
-/** The overlay's amend picker, which may only offer commits the working copy sits on. */
+/** The overlay's amend picker, which may offer only commits that the working copy is based on. */
 test("amend targets run from HEAD down its first parents", () => {
   const head = commitRow("a2", ["a1"]);
   head.commit.isHead = true;
@@ -196,8 +196,8 @@ test("a commit with no branch cannot be submitted", () => {
 });
 
 /**
- * A commit can carry several pills, and re-submitting has to update the pull request that
- * exists rather than opening a second one from a sibling name.
+ * A commit can carry several pills, and a second submit has to update the pull request that
+ * exists. It must not open a second pull request under another branch name on the same commit.
  */
 test("submit prefers the branch that already has a pull request", () => {
   const commit = /** @type {UICommit} */ ({
@@ -257,9 +257,9 @@ test("Goto on a commit with one branch checks that branch out", () => {
 });
 
 /**
- * A commit no branch names is reachable only by its sha, and `detach` is what makes the
- * message say so. Silence there leaves the reader on a HEAD no branch follows, where the next
- * commit lands somewhere nothing reaches.
+ * A commit that no branch points at is reachable only by its sha, and `detach` makes the
+ * message report that. Without that report, the reader is on a HEAD that no branch follows,
+ * and no ref reaches the next commit that they make.
  */
 test("a branchless commit is reached by its sha, which detaches HEAD", () => {
   assert.deepEqual(gotoTarget(commitWithBranches([])), {
@@ -269,27 +269,27 @@ test("a branchless commit is reached by its sha, which detaches HEAD", () => {
   });
 });
 
-/** Two pills leave nothing to choose between, so picking either would guess. */
-test("several branches detach rather than picking one of them", () => {
+/** Nothing distinguishes two pills, so a choice of either would be a guess. */
+test("Goto on a commit with several branches detaches and does not pick one of them", () => {
   const target = gotoTarget(commitWithBranches(["first", "second"]));
   assert.equal(target.ref, "abcdef1234567890");
   assert.equal(target.detach, true);
 });
 
 /**
- * Git binds a branch to one worktree, so this checkout cannot succeed. Reporting the
- * directory is what the row's disabled button and the keyboard path both say; letting the
- * click through instead produced git's own refusal as a red message.
+ * Git allows a branch in one worktree only, so this checkout cannot succeed. The row's
+ * disabled button and the keyboard path both report the directory. Letting the click through
+ * produced git's own refusal as a red message.
  */
-test("a branch another worktree holds reports the directory holding it", () => {
+test("Goto on a branch that another worktree holds reports that worktree's directory", () => {
   assert.deepEqual(
     gotoTarget(commitWithBranches(["main"], { main: "/work/other-worktree" })),
     { ref: "main", detach: false, heldBy: "/work/other-worktree" }
   );
 });
 
-/** Worktrees bind branches, not commits, so the detaching path is never blocked. */
-test("a held branch among several still leaves the detached checkout open", () => {
+/** A worktree holds a branch, not a commit, so the detaching path is never blocked. */
+test("a held branch among several does not block the detached checkout", () => {
   const target = gotoTarget(
     commitWithBranches(["held", "free"], { held: "/work/other-worktree" })
   );
@@ -320,8 +320,8 @@ test("a body that does not repeat the subject is left alone", () => {
 });
 
 /**
- * Submit stack names every branch it will push, so the walk has to match the host's: a
- * commit without a branch in between is skipped, not treated as the stack's bottom.
+ * Submit stack names every branch that it will push, so the walk has to match the host's
+ * walk. A commit without a branch in between is skipped, not treated as the stack's bottom.
  */
 test("submit stack lists the branches below, bottom first, past a branchless commit", () => {
   const model = /** @type {RenderModel} */ ({

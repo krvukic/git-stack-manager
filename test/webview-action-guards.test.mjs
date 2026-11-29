@@ -1,9 +1,9 @@
 /**
- * The predicates a button and a key both read.
+ * The predicates that a button and a key both read.
  *
- * Absorb and Undo are reachable two ways, so their availability is a property of the model
- * rather than of either surface. The cases below are the four states a reader reaches: clean,
- * dirty, paused mid-rebase, and a checkpoint waiting to be undone.
+ * Absorb and Undo are each reachable from a button and from a key, so their availability
+ * comes from the model and not from either control. The cases below are the four states that
+ * a reader reaches: clean, dirty, paused mid-rebase, and a checkpoint waiting to be undone.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -38,7 +38,7 @@ const pausedOn = path => ({
   totalSteps: 3,
 });
 
-test("absorb needs something modified to attribute", () => {
+test("absorb needs a modified file to attribute", () => {
   assert.equal(canAbsorb(modelWith({})), false);
   assert.equal(
     canAbsorb(modelWith({ uncommitted: [change("src/trim.js")] })),
@@ -47,8 +47,8 @@ test("absorb needs something modified to attribute", () => {
 });
 
 /**
- * The unmerged file git left behind is listed as an uncommitted change, so a paused rebase
- * looks dirty. Absorbing there rewrites the commits the rebase is replaying.
+ * The unmerged file that git left is listed as an uncommitted change, so a paused rebase
+ * looks dirty. An absorb in that state rewrites the commits that the rebase is replaying.
  */
 test("a paused rebase blocks absorb however dirty the working copy is", () => {
   assert.equal(
@@ -63,7 +63,7 @@ test("a paused rebase blocks absorb however dirty the working copy is", () => {
 });
 
 /** Undo moves refs and leaves files alone, which is why the conflict does not stop it. */
-test("undo follows the checkpoint, in a conflict as much as out of one", () => {
+test("undo is available whenever a checkpoint exists, during a conflict or not", () => {
   assert.equal(canUndo(modelWith({})), false);
   assert.equal(canUndo(modelWith({ undoLabel: "Amend message" })), true);
   assert.equal(

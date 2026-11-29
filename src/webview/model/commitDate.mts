@@ -1,24 +1,24 @@
 /**
- * When a commit was made, in the few characters a row can spare.
+ * When a commit was made, in the few characters that a row has room for.
  *
- * Recent work reads as an age and everything older as a date, which is the pattern GitHub's
- * `relative-time` element and Slack both use. The reason is that the two questions are
- * different: for something from the last few hours a reader wants to know how long ago, and
- * for something from last March they want to know *when*, because "4 months ago" is a number
- * nobody can turn back into a date.
+ * A row prints recent work as an age and everything older as a date. GitHub's `relative-time`
+ * element and Slack both use that pattern, because the two cases answer different questions.
+ * For a commit from the last few hours, a reader wants to know how long ago. For a commit
+ * from last March, they want to know *when*, because nobody can turn "4 months ago" back into
+ * a date.
  *
- * The cap is what keeps this testable, and the screenshots with it. An age alone would make
- * every row depend on the wall clock — the picture suite masks the one clock it already has
- * for that reason — whereas the demo repository's commits are all years old, so every
- * recorded row shows a fixed date.
+ * The cap keeps the label testable, and the screenshots with it. An age alone would make
+ * every row depend on the wall clock, and the picture suite already masks its one clock for
+ * that reason. The demo repository's commits are all years old, so every recorded row shows a
+ * fixed date.
  *
- * `now` is a parameter rather than a call to `Date.now()` in here, so each boundary below can
- * be asserted at an exact second instead of near one.
+ * `now` is a parameter and not a call to `Date.now()` in here, so a test can assert each
+ * boundary below at an exact second and not near one.
  */
 
 /**
- * Where the age stops and the date starts. A day is the point at which the hour count stops
- * being the useful half of the answer.
+ * Where the age stops and the date starts. Past a day, the hour count is no longer the
+ * useful part of the answer.
  */
 export const RELATIVE_LIMIT_MS = 24 * 60 * 60 * 1000;
 
@@ -29,19 +29,19 @@ const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 
 /**
- * English, spelled out here rather than taken from `Intl.RelativeTimeFormat`.
+ * English, spelled out here and not taken from `Intl.RelativeTimeFormat`.
  *
- * Every other string this UI draws — "not submitted", "You are here", "commits hidden" — is a
- * literal, because the extension ships no translations. One formatter for one of them would
- * make this row the only part that answers to the reader's locale, and the unit suite would
- * assert whatever locale the machine running it happens to have. The date past the cap is
- * locale-free by construction, which is the other half of why this needs no formatter.
+ * Every other string that this UI draws is a literal, such as "not submitted", "You are
+ * here", and "commits hidden", because the extension ships no translations. A formatter for
+ * this one string would make the date the only part of the UI that follows the reader's
+ * locale, and the unit suite would assert whichever locale its machine has. The date past the
+ * cap is locale-free by construction, which is the other reason that this needs no formatter.
  */
 function ago(count: number, unit: "second" | "minute" | "hour"): string {
   return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
 }
 
-/** `YYYY-MM-DD` in the reader's own zone, where `toISOString` would answer in UTC. */
+/** `YYYY-MM-DD` in the reader's own zone, where `toISOString` would return UTC. */
 function isoDate(date: Date): string {
   const month = `${date.getMonth() + 1}`.padStart(2, "0");
   const day = `${date.getDate()}`.padStart(2, "0");
@@ -49,14 +49,14 @@ function isoDate(date: Date): string {
 }
 
 /**
- * How a row prints `date`, or an empty string when git gave something unparseable.
+ * How a row prints `date`, or an empty string when git gave a date that does not parse.
  *
- * Empty rather than a placeholder: the date is an optional column, so a row with no answer
- * leaves it blank instead of printing `Invalid Date` across the tree.
+ * The result is empty and not a placeholder. The date is an optional column, so a row with no
+ * date leaves the column blank and does not print `Invalid Date` across the tree.
  *
- * A commit dated in the future reads "just now" rather than counting forwards. An author date
- * ahead of the clock means the two machines disagree, not that the commit is from next week,
- * and "in 3 hours" sends a reader hunting for a cause that is not in the history.
+ * A commit dated in the future reads "just now" and does not count forwards. An author date
+ * ahead of the clock means that the two machines disagree, not that the commit is from next
+ * week. "in 3 hours" would send a reader looking for a cause that is not in the history.
  */
 export function commitDateLabel(date: string, now: number): string {
   const when = new Date(date);

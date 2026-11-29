@@ -1,16 +1,16 @@
 /**
- * Which click asks for a tab that does not steal focus, and what to call that key.
+ * Which click asks for a tab that does not take focus, and what to call the key that asks.
  *
- * The accelerator differs by platform for a reason the key names hide: macOS defines
- * Control-click as the secondary click, so a rule accepting both modifiers everywhere would
- * turn a right-click into an open. Command carries the accelerator there, Control carries it
- * on Linux and Windows, and that is the same split VS Code's own keybindings use.
+ * The modifier key differs by platform. macOS defines Control-click as the secondary click,
+ * so a rule that accepted both modifiers everywhere would turn a right-click into an open.
+ * Command is the modifier on macOS, and Control is the modifier on Linux and Windows. VS
+ * Code's own keybindings split the platforms the same way.
  *
- * The user agent arrives as an argument rather than being read here, so the rule is testable
- * without a browser and the webview keeps the one `navigator` read at its edge.
+ * The user agent is an argument and is not read here. So a test can check the rule without a
+ * browser, and the webview keeps its one `navigator` read at its edge.
  */
 
-/** A mouse event's modifier flags, which is all these need from the event. */
+/** A mouse event's modifier flags, which are all that these functions need from the event. */
 export type ClickModifiers = {
   metaKey: boolean;
   ctrlKey: boolean;
@@ -28,7 +28,7 @@ export function opensInBackground(
   return onMac(userAgent) ? event.metaKey : event.ctrlKey;
 }
 
-/** The modifier's name for a tooltip, in the form the reader's own keyboard prints. */
+/** The modifier's name for a tooltip, in the form that the reader's own keyboard prints. */
 export function backgroundModifierName(userAgent: string): string {
   return onMac(userAgent) ? "⌘" : "Ctrl";
 }

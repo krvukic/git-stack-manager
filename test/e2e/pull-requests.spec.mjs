@@ -1,14 +1,14 @@
 /**
  * Pull request badges: asserted, never photographed.
  *
- * A badge is four independent facts crammed into eleven pixels of monospace — number,
- * state, CI rollup, review decision — and a picture proves only that something small and
- * coloured appeared. The colour is the whole signal: a green tick where a red cross belongs
- * is the defect these guard, and it is a class name, not a shape.
+ * A badge packs four independent facts into eleven pixels of monospace: number, state, CI
+ * rollup, and review decision. A picture proves only that something small and coloured
+ * appeared. The colour is the whole signal. These tests guard against a green tick where a red
+ * cross belongs, and that defect is a class name, not a shape.
  *
- * The data behind them is the stand-in `gh` in the `fakeGitHub` fixture, whose comment
- * records why each pull request looks the way it does. Read the two together: the fixture
- * records what GitHub answered, these record what the tree drew.
+ * The stand-in `gh` in the `fakeGitHub` fixture supplies the data, and its comment records why
+ * each pull request looks the way it does. Read the two together: the fixture records what
+ * GitHub answered, and these tests record what the tree drew.
  */
 import { expect, reopen, test } from "./fixtures/demoRepo.mjs";
 import {
@@ -31,11 +31,11 @@ import {
 /**
  * Map each branch pill in the tree to the pull request badge beside it.
  *
- * `branchHtml` emits a pill and its badges as flat siblings, so a branch owns every
- * badge between its own pill and the next one — which is how a row carrying two
- * branches stays unambiguous. Read in one page call rather than as locators because
- * every assertion below is about a class or a glyph, and going back over the
- * protocol for each would turn one read into thirty.
+ * `BranchPills` emits a pill and its badges as flat siblings, so a branch owns every badge
+ * between its own pill and the next one. That rule keeps a row with two branches unambiguous.
+ * The function reads every badge in one page call and not through locators, because every
+ * assertion below checks a class or a glyph, and a protocol round trip for each would turn one
+ * read into thirty.
  *
  * @param {import("@playwright/test").Page} page
  * @param {string} [root]
@@ -66,11 +66,11 @@ async function pullRequestBadges(page, root = "#tree") {
       const review = /** @type {HTMLElement} */ (
         badge.querySelector(".review")
       );
-      // Empty strings for the `data-` reads: a badge that rendered without one is a
-      // real failure, and `""` fails the assertion that names the expected value,
-      // where `undefined` would fail the property read instead.
+      // The `data-` reads fall back to empty strings. A badge that rendered without an
+      // attribute is a real failure, and `""` fails the assertion that names the expected
+      // value, where `undefined` would fail the property read instead.
       found[pill.textContent ?? ""] = {
-        // The number leads the badge's text, and the glyphs follow it.
+        // The badge's text starts with the number, and the glyphs follow it.
         number: (badge.textContent ?? "").trim().split(/\s+/)[0] ?? "",
         // Read from `data-`, not from the class list. The state used to be inferred as
         // "whichever class is not `prbadge`", which stopped meaning anything once the
@@ -88,13 +88,13 @@ async function pullRequestBadges(page, root = "#tree") {
 }
 
 /**
- * The badge beside `branch`, failing with the branches that do have one.
+ * Returns the badge beside `branch`. Without one, throws an error that lists the branches that
+ * do have a badge.
  *
- * A missing entry has two causes that need opposite responses: the badge did not
- * render, or the demo generator no longer produces that branch. Reading the key
- * directly reports both as "cannot read property of undefined", and the generator is
- * edited far more often than the badge code is — so listing what was drawn turns a
- * renamed branch into a one-line diagnosis.
+ * A missing entry has two causes that need opposite responses: the badge did not render, or
+ * the demo generator no longer produces that branch. Reading the key directly reports both as
+ * "cannot read property of undefined". The generator is edited far more often than the badge
+ * code, so the list of drawn badges makes a renamed branch a one-line diagnosis.
  *
  * @param {Record<string, PullRequestBadge>} badges
  * @param {string} branch
@@ -115,10 +115,9 @@ function badgeFor(badges, branch) {
 test("each pull request state gets its own badge", async ({ smartlog }) => {
   const badges = await pullRequestBadges(smartlog);
 
-  // The state class is what paints the badge, and `draft` is the one that is not a
-  // GitHub state at all: GitHub calls a draft OPEN and flags it separately, so a
-  // badge reading `open` for pad-utils would be losing the flag rather than mixing
-  // up two colours.
+  // The state class colours the badge. `draft` is the one state that is not a GitHub state:
+  // GitHub calls a draft OPEN and flags it separately. So a badge that read `open` for
+  // pad-utils would have lost the flag, not mixed up two colours.
   expect(badgeFor(badges, "trim-utils")).toMatchObject({
     number: "#206",
     state: "open",
@@ -140,12 +139,11 @@ test("each pull request state gets its own badge", async ({ smartlog }) => {
     state: "merged",
   });
 
-  // The tooltip is where the state is spelled out, and the only place a draft says
-  // so in words.
+  // The tooltip spells the state out, and it is the only place that names a draft in words.
   expect(badgeFor(badges, "pad-utils").title).toContain("open (draft)");
   expect(badgeFor(badges, "fix-slugify-unicode").title).toContain("merged");
-  // The demo's fix-slugify-unicode diverged from what merged, so the branch stays, and the
-  // badge beside it is the one place that gives the reason.
+  // The demo's fix-slugify-unicode diverged from what merged, so the branch stays. Only the
+  // badge beside it gives the reason.
   expect(badgeFor(badges, "fix-slugify-unicode").title).toMatch(
     /The branch stays because it holds commits its pull request never had/
   );
@@ -154,42 +152,43 @@ test("each pull request state gets its own badge", async ({ smartlog }) => {
   );
 });
 
-test("the CI rollup lets the worst check decide the badge", async ({
+test("the badge shows the worst check of the CI rollup", async ({
   smartlog,
 }) => {
   const badges = await pullRequestBadges(smartlog);
 
-  // One red job among two green ones. A rollup that took the majority, the first
-  // entry, or the last would all read green here.
+  // One red job among two green ones. A rollup that took the majority, the first entry, or
+  // the last entry would read green here.
   expect(badgeFor(badges, "case-utils")).toMatchObject({
     checks: "failure",
     checksGlyph: "✗",
   });
   expect(badgeFor(badges, "case-utils").title).toContain("checks: failure");
 
-  // Same red badge by the other route through the collapsing logic: a legacy commit
-  // status carries `state`, not `conclusion`, and calls a broken run ERROR.
+  // The same red badge through the other branch of the rollup code: a legacy commit status
+  // has `state`, not `conclusion`, and calls a broken run ERROR.
   expect(badgeFor(badges, "parse-dates")).toMatchObject({
     number: "#191",
     checks: "failure",
   });
 
-  // A queued job beside a green one is not yet a pass, so pending outranks success.
+  // A queued job beside a green one is not yet a pass, so the badge shows pending and not
+  // success.
   expect(badgeFor(badges, "pad-utils")).toMatchObject({
     checks: "pending",
     checksGlyph: "●",
   });
   expect(badgeFor(badges, "pad-utils").title).toContain("checks: pending");
 
-  // Green, despite a skipped job: a mostly-skipped workflow must not read as
-  // perpetually pending.
+  // Green, despite a skipped job. A workflow that skips most of its jobs must not read as
+  // pending forever.
   expect(badgeFor(badges, "trim-utils")).toMatchObject({
     checks: "success",
     checksGlyph: "✓",
   });
 
-  // A cancelled check is the whole rollup here, and GitHub's own rollup counts that as a
-  // failure rather than as nothing having run.
+  // A cancelled check is the only check here. GitHub's own rollup counts it as a failure, and
+  // not as no check having run.
   expect(badgeFor(badges, "local-experiment")).toMatchObject({
     checks: "failure",
     checksGlyph: "✗",
@@ -197,20 +196,20 @@ test("the CI rollup lets the worst check decide the badge", async ({
   expect(badgeFor(badges, "local-experiment").title).toContain(
     "checks: failure"
   );
-  // And a pull request GitHub ran no checks for at all.
+  // And a pull request that GitHub ran no checks for.
   expect(badgeFor(badges, "fix-slugify-unicode").checks).toBeNull();
 });
 
 test("the review decision shows beside the checks", async ({ smartlog }) => {
   const badges = await pullRequestBadges(smartlog);
 
-  // Approved and passing both draw a tick, in two elements: `.review` and `.ci`. The
-  // pair is why the glyph alone cannot be trusted as an assertion.
+  // Approved and passing both draw a tick, in two elements: `.review` and `.ci`. So an
+  // assertion on the glyph alone cannot tell the two apart.
   expect(badgeFor(badges, "trim-utils").reviewGlyph).toBe("✓");
   expect(badgeFor(badges, "trim-utils").title).toContain("review: approved");
 
-  // A distinct glyph, in the same `.review` span as the tick above — so a badge that
-  // hard-coded one symbol per span would pass the approved case and fail here.
+  // A distinct glyph, in the same `.review` span as the tick above. A badge that hard-coded
+  // one symbol per span would pass the approved case and fail here.
   expect(badgeFor(badges, "case-utils").reviewGlyph).toBe("↻");
   expect(badgeFor(badges, "case-utils").title).toContain(
     "review: changes requested"
@@ -221,34 +220,32 @@ test("the review decision shows beside the checks", async ({ smartlog }) => {
     "review: review required"
   );
 
-  // No decision recorded, so no glyph and no tooltip clause — not an empty span.
+  // GitHub recorded no decision, so the badge has no glyph and no tooltip clause. It has no
+  // empty span either.
   expect(badgeFor(badges, "local-experiment").reviewGlyph).toBeNull();
   expect(badgeFor(badges, "local-experiment").title).not.toContain("review:");
 });
 
-test("a branch that has carried several pull requests badges the one that still counts", async ({
+test("a branch that has had several pull requests shows the open one, or else the newest", async ({
   smartlog,
 }) => {
   const badges = await pullRequestBadges(smartlog);
 
-  // case-utils has a closed #204 and an open #198, and GitHub lists the closed one
-  // first. fix-slugify-unicode has no open pull request, so the newest of its two
-  // closed-or-merged ones wins — and GitHub lists that one first. Taking whichever
-  // entry arrived first satisfies one of these and fails the other; so does taking
-  // the last.
+  // case-utils has a closed #204 and an open #198, and GitHub lists the closed one first.
+  // fix-slugify-unicode has no open pull request, so the badge shows the newest of its two
+  // closed or merged ones, and GitHub lists that one first. Taking the first entry satisfies
+  // one of these assertions and fails the other, and so does taking the last.
   expect(badgeFor(badges, "case-utils").number).toBe("#198");
   expect(badgeFor(badges, "case-utils").url).toContain("/pull/198");
   expect(badgeFor(badges, "fix-slugify-unicode").number).toBe("#142");
 });
 
-test("a branch with no pull request stays unannotated", async ({
-  smartlog,
-}) => {
+test("a branch with no pull request has no badge", async ({ smartlog }) => {
   const badges = await pullRequestBadges(smartlog);
 
-  // Never-submitted branches, whose sync badge already says so; a pull request badge
-  // here would be claiming something GitHub never reported. Read straight off the map
-  // rather than through `badgeFor`, whose whole job is to fail on a missing entry.
+  // These branches were never submitted, and their sync badge already shows that. A pull
+  // request badge here would claim something that GitHub never reported. The loop reads the
+  // map directly and not through `badgeFor`, which exists to fail on a missing entry.
   for (const branch of [
     "escape-html",
     "mask-utils",
@@ -257,8 +254,8 @@ test("a branch with no pull request stays unannotated", async ({
   ]) {
     expect(badges[branch]).toBeUndefined();
   }
-  // And the stale record: the stand-in answers with a merged pull request for a
-  // branch this repository does not have, which must not appear anywhere.
+  // And the stale record: the stand-in returns a merged pull request for a branch that this
+  // repository does not have, and that pull request must not appear anywhere.
   const rendered = await smartlog.locator("#tree").innerHTML();
   expect(rendered).not.toContain("/pull/189");
   expect(rendered).not.toContain("add-words");
@@ -267,9 +264,8 @@ test("a branch with no pull request stays unannotated", async ({
 test("clicking a badge opens that pull request, and the sidebar's badge does too", async ({
   smartlog,
 }) => {
-  // Intercepted rather than allowed through: the server's `openUrl` hands the URL to
-  // `xdg-open`, so an unrouted click would launch a real browser on the machine
-  // running the suite.
+  // The test intercepts the request. The server's `openUrl` passes the URL to `xdg-open`, so
+  // an unrouted click would launch a real browser on the machine that runs the suite.
   /** @type {string[]} */
   const opened = [];
   await smartlog.route("**/api/openUrl", async route => {
@@ -281,9 +277,9 @@ test("clicking a badge opens that pull request, and the sidebar's badge does too
   });
 
   const badges = await pullRequestBadges(smartlog);
-  // Clicked by the URL the badge beside the case-utils pill carries, so the
-  // assertion covers the association as well as the click: a badge wired to the
-  // neighbouring branch's pull request would open #206 or #205 here.
+  // The click finds the badge by the URL that the badge beside the case-utils pill has. So
+  // the assertion covers the pairing of branch and badge as well as the click: a badge wired
+  // to the neighbouring branch's pull request would open #206 or #205 here.
   await smartlog
     .locator(
       `#tree .prbadge[data-pr-url="${badgeFor(badges, "case-utils").url}"]`
@@ -293,8 +289,8 @@ test("clicking a badge opens that pull request, and the sidebar's badge does too
     .poll(() => opened)
     .toEqual(["https://github.com/example/strkit/pull/198"]);
 
-  // The sidebar renders the same badges through a second call to
-  // `wirePullRequestLinks`, so a click there has to reach the same place.
+  // The sidebar draws the same badges through its own `BranchPills`, so a click there has to
+  // open the same pull request.
   await selectCommit(smartlog, "feat(case): add snakeCase");
   const sidebarBadges = await pullRequestBadges(smartlog, "#sidebar");
   expect(badgeFor(sidebarBadges, "case-utils")).toMatchObject({
@@ -309,9 +305,9 @@ test("clicking a badge opens that pull request, and the sidebar's badge does too
 test("Submit offers to update the pull request a branch already has", async ({
   smartlog,
 }) => {
-  // The label and tooltip that only exist once a branch has a pull request. Reachable
-  // for the first time here; the create-path wording is covered in `submit.spec.mjs`.
-  // Nothing is clicked — this is the sidebar's reading of cached status, not a push.
+  // This label and tooltip exist only once a branch has a pull request, and this test is the
+  // first to reach them. `submit.spec.mjs` covers the wording for a new pull request. The test
+  // clicks nothing: it checks how the sidebar reads the cached status, and pushes nothing.
   await selectCommit(smartlog, "feat(case): add snakeCase");
   await expect(smartlog.locator("#btn-submit")).toHaveText("Submit → #198");
   await expect(smartlog.locator("#btn-submit")).toHaveAttribute(
@@ -320,7 +316,7 @@ test("Submit offers to update the pull request a branch already has", async ({
   );
 });
 
-test("deleting merged branches takes only a branch still at the merged commit, and Undo keeps it back", async ({
+test("deleting merged branches takes only a branch at the merged commit, and none that Undo restored", async ({
   smartlog,
   demoRepository,
 }) => {
@@ -343,12 +339,12 @@ test("deleting merged branches takes only a branch still at the merged commit, a
   await smartlog.locator("#btn-config-close").click();
 
   // #142 merged the commit that was pushed, and the branch was amended afterwards, so it
-  // holds work the pull request never had.
+  // holds work that the pull request never had.
   await reopen(smartlog);
   await expect(pill).toHaveCount(1);
   expect(await exists()).toBe(true);
 
-  // Dropping the amend leaves the branch at exactly what merged.
+  // Without the amend, the branch is at exactly the commit that merged.
   await demoRepository.git([
     "branch",
     "-f",
@@ -366,7 +362,7 @@ test("deleting merged branches takes only a branch still at the merged commit, a
 
   await smartlog.locator("#btn-undo").click();
   await expect(pill).toHaveCount(1);
-  // The setting is still on, and a reload starts the page afresh, yet the branch Undo
+  // The setting is still on and a reload starts the page again, but the branch that Undo
   // restored stays.
   await reopen(smartlog);
   await expect(pill).toHaveCount(1);
@@ -374,11 +370,11 @@ test("deleting merged branches takes only a branch still at the merged commit, a
 });
 
 /**
- * The stack status, which stands in for the sync badge of every branch in a stack.
+ * The stack status, which replaces the sync badge of every branch in a stack.
  *
- * case-utils → pad-utils → trim-utils is the demo's linked stack, and trim-utils carries one
- * commit that was never pushed. So the three rows show one badge between them, and it changes
- * only when the stack as a whole does.
+ * case-utils → pad-utils → trim-utils is the demo's linked stack, and trim-utils has one
+ * commit that was never pushed. So the three rows show one badge between them, and the badge
+ * changes only when the status of the whole stack changes.
  */
 const STATUS_BADGE = '[data-badge]:not([data-badge="stackpos"])';
 
@@ -390,7 +386,7 @@ function statusBadgeOn(page, subject) {
   return page.locator("#tree .row", { hasText: subject }).locator(STATUS_BADGE);
 }
 
-test("a stack's top row carries one status for the stack, and its other rows carry none", async ({
+test("a stack's top row shows one status for the stack, and its other rows show none", async ({
   smartlog,
 }) => {
   const top = statusBadgeOn(
@@ -401,7 +397,8 @@ test("a stack's top row carries one status for the stack, and its other rows car
   expect(await descriptionOf(top)).toBe(
     "Branches have local commits that are not on GitHub. Submit stack pushes them."
   );
-  // The branches under the top give up their own badge to the stack's.
+  // The branches below the top show no badge of their own, because the stack's badge replaces
+  // it.
   await expect(statusBadgeOn(smartlog, "feat(pad): add padStart")).toHaveCount(
     0
   );
@@ -413,14 +410,15 @@ test("a stack's top row carries one status for the stack, and its other rows car
     "not submitted"
   );
 
-  // The sentence in full, on any branch of the stack, where the row has room for two words.
+  // The sidebar shows the sentence in full on any branch of the stack. The row has room for
+  // two words only.
   await selectCommit(smartlog, "feat(pad): add padStart");
   await expect(smartlog.locator("#stack-status")).toHaveText(
     "Branches have local commits that are not on GitHub. Submit stack pushes them."
   );
 });
 
-test("submitting the stack brings its status to in sync", async ({
+test("submitting the stack changes its status to in sync", async ({
   smartlog,
 }) => {
   const subject = "test(pad): cover padStart (local, unpushed)";

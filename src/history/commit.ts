@@ -1,31 +1,29 @@
 /**
- * commit — turn working-copy changes into a new commit, or fold them into one
- * that already exists.
+ * `commit` turns working-copy changes into a new commit, or folds them into one that already
+ * exists.
  *
- * Both halves take an explicit path list, because the point of the tree's
- * checkboxes is choosing what goes in. Two of git's behaviours shape the
- * implementation:
+ * Both operations take an explicit path list, because the tree's checkboxes exist to choose
+ * what goes in. Two of git's behaviours shape the implementation:
  *
- *   1. `git commit -- <paths>` only matches paths git already tracks: an
- *      untracked file fails the whole commit with "pathspec did not match any
- *      file(s) known to git". Every path is therefore `git add`ed first, which
- *      also stages a deletion, so one code path covers modify, add, and delete.
- *   2. A pathspec commit ignores whatever else is staged, and leaves it staged.
- *      That is what lets this run against a dirty index without saving and
- *      restoring it — the files a user did not tick keep their exact index state.
+ *   1. `git commit -- <paths>` matches only paths that git already tracks. An untracked file
+ *      fails the whole commit with "pathspec did not match any file(s) known to git". So
+ *      `stage` runs `git add` on every path first. That also stages a deletion, so one code
+ *      path covers modify, add, and delete.
+ *   2. A pathspec commit ignores whatever else is staged, and leaves it staged. So the commit
+ *      can run against a dirty index without saving and restoring it, and the files that a
+ *      user did not tick keep their exact index state.
  *
- * The target's position splits amending in two. HEAD takes git's own
- * `commit --amend`, which is one process and keeps the reflog entry a person
- * would expect. A commit deeper in the stack cannot: `--amend` rewrites HEAD's
- * parentage and would orphan every descendant, so `amendIntoAncestor` rebuilds
- * the target and every commit above it instead. `absorb` decides by line
- * ownership where each hunk goes; this puts the change where the user pointed,
- * and refuses when that would rewrite a later commit's lines.
+ * The target's position splits amending in two. An amend of HEAD uses git's own
+ * `commit --amend`, which is one process and keeps the reflog entry that a person would
+ * expect. A commit deeper in the stack cannot use it. `--amend` rewrites HEAD's parentage and
+ * would orphan every descendant, so `amendIntoAncestor` rebuilds the target and every commit
+ * above it. `absorb` works out by line ownership where each hunk goes. An amend puts the
+ * change where the user pointed, and refuses when that would rewrite a later commit's lines.
  *
- * A file whose lines were only partly chosen cannot go through a pathspec commit,
- * which takes each path whole from the working tree. When any such file is in the
- * selection, the commit is made from a scratch index instead; `chosenChanges`
- * describes how.
+ * A file whose lines were only partly chosen cannot go through a pathspec commit, which takes
+ * each path whole from the working tree. When any such file is in the selection,
+ * `commitFromScratchIndex` makes the commit from a scratch index. `chosenChanges` describes
+ * how.
  *
  * A new commit can also start a branch. `createBranch` owns both the branch creation and
  * the rule for when a commit needs one.
@@ -49,26 +47,27 @@ export type CommitResult = {
   newSha: string;
   /** Paths that went into the commit, in the order they were given. */
   committed: string[];
-  /** Branch created to carry the commit, or null when it extended the one HEAD was on. */
+  /** Branch created to carry the commit, or null when the commit extended HEAD's branch. */
   branch: string | null;
 };
 
 export type AmendResult = {
   newSha: string;
   committed: string[];
-  /** Old sha -> new sha for every commit the amend recreated. */
+  /** Old sha -> new sha for every commit that the amend recreated. */
   rewritten: Map<string, string>;
 };
 
 /**
  * Stage `paths` and commit them as a new child of HEAD.
  *
- * `branch` starts a branch at HEAD first, so the commit lands there instead of advancing
- * whatever HEAD was on. It is required when `commitBranchRefusal` names a reason — trunk, or
- * a detached HEAD — and optional otherwise, where an absent one extends the current branch.
+ * `branch` starts a branch at HEAD first, so the commit lands there and does not advance
+ * whatever HEAD was on. `branch` is required when `commitBranchRefusal` names a reason, which
+ * is trunk or a detached HEAD. Otherwise it is optional, and a commit without it extends the
+ * current branch.
  *
- * The message is passed on stdin rather than as `-m`, so a subject containing
- * quotes or newlines needs no escaping and never reaches a shell.
+ * The message goes in on stdin and not as `-m`, so a subject that contains quotes or newlines
+ * needs no escaping and never reaches a shell.
  */
 export async function commitPaths(
   git: GitRunner,
@@ -83,7 +82,7 @@ export async function commitPaths(
   const selected = requireSelection(snapshot, paths, "commit");
   requireMessage(message, "commit");
   const partial = requireLines(selected, lines, "commit");
-  // Before the branch is created, so a refused selection changes no refs.
+  // Every check runs before the branch is created, so a refused selection changes no refs.
   const refusal = commitBranchRefusal(snapshot);
   if (!branch && refusal) {
     throw new GitError(`Name a branch for this commit: ${refusal}.`, "commit");
@@ -99,8 +98,8 @@ export async function commitPaths(
       );
     } else {
       await stage(git, selected);
-      // `--only` makes the pathspec authoritative even when other paths are staged:
-      // without it git commits the whole index whenever a merge is in progress.
+      // `--only` limits the commit to the pathspec even when other paths are staged. Without
+      // it, git commits the whole index whenever a merge is in progress.
       await git.run(["commit", "--only", "--file=-", "--", ...selected], {
         input: message,
       });
@@ -120,13 +119,13 @@ export async function commitPaths(
 }
 
 /**
- * Commit the chosen changes from a scratch index, then line the real index up with the result.
+ * Commit the chosen changes from a scratch index, then make the real index match the result.
  *
- * `commitArguments` is either a new commit or an amend of HEAD; both read the scratch index
- * through `GIT_INDEX_FILE`, and both keep git's hooks and reflog. The reset afterwards is what
- * `--only` would have done to the real index: each committed path now matches the new HEAD, so a
- * partly committed file shows its remainder as an unstaged change, and every other path keeps
- * whatever was staged.
+ * `commitArguments` is either a new commit or an amend of HEAD. Both read the scratch index
+ * through `GIT_INDEX_FILE`, and both keep git's hooks and reflog. The reset afterwards does to
+ * the real index what `--only` would have done. Each committed path now matches the new HEAD,
+ * so a partly committed file shows its remainder as an unstaged change, and every other path
+ * keeps whatever was staged.
  */
 async function commitFromScratchIndex(
   git: GitRunner,
@@ -152,16 +151,14 @@ async function commitFromScratchIndex(
 /**
  * Fold `paths` into an existing commit, keeping its message.
  *
- * `targetSha` defaults to HEAD. A target deeper in the stack is rewritten with
- * `rebuildStack`, so the branches above it follow rather than being stranded on
- * the commits it replaced.
+ * `targetSha` defaults to HEAD. `rebuildStack` rewrites a target deeper in the stack, so the
+ * branches above it follow and do not stay on the commits that it replaced.
  *
- * The target has to be an ancestor of HEAD. Working-copy content only makes sense
- * in a commit the working copy descends from: grafting it sideways into another
- * branch put the change in two places at once — the commit had it *and* the file
- * was still dirty, because the checkout that clears the working copy reads HEAD,
- * which never received it. Sapling has the same rule; its `amend` only ever
- * targets the commit you are on.
+ * The target has to be an ancestor of HEAD. Working-copy content belongs only in a commit that
+ * the working copy descends from. Grafting it sideways into another branch put the change in
+ * two places at once: the commit had it *and* the file was still dirty. The checkout that
+ * clears the working copy reads HEAD, and HEAD never received the change. Sapling has the same
+ * rule, and its `amend` only ever targets the commit that you are on.
  */
 export async function amendPathsInto(
   git: GitRunner,
@@ -220,15 +217,15 @@ export async function amendPathsInto(
 
 /** Stage each path, so an untracked file and a deletion both become committable. */
 async function stage(git: GitRunner, paths: string[]): Promise<void> {
-  // `--all` covers the deletion case: without it, a removed file is not staged and
-  // the pathspec commit would leave it in the tree.
+  // `--all` covers a deletion. Without it, git does not stage a removed file, and the
+  // pathspec commit would leave the file in the tree.
   await git.run(["add", "--all", "--", ...paths]);
 }
 
 /**
- * Reject a selection that is empty or names something git does not report as
- * changed. Committing an unchanged path would otherwise produce an empty commit,
- * and a typo'd path would silently commit nothing.
+ * Reject a selection that is empty, or that names something git does not report as changed.
+ * A commit of an unchanged path would otherwise produce an empty commit, and a mistyped path
+ * would silently commit nothing.
  */
 function requireSelection(
   snapshot: RawData,

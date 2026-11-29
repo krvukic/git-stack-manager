@@ -7,8 +7,8 @@
  *   - every layer already matched its remote,
  *   - no layer had a remote commit to move onto.
  *
- * The host supplies the reason that a layer stayed behind, so one place owns that wording rather
- * than each surface owning a copy.
+ * The host supplies the reason that a layer stayed behind, so one place owns that wording and
+ * no part of the UI holds a copy.
  */
 export type AdoptReportInput = {
   moved: string[];

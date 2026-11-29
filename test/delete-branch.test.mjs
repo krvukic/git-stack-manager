@@ -43,7 +43,7 @@ test("the deletion removes the ref and its upstream config", async t => {
 
   assert.equal(outcome.branch, "feature");
   assert.equal(branchShas(repo).has("feature"), false);
-  // `config --get` exits 1 on an absent key, so the whole local config is what can be asserted.
+  // `config --get` exits 1 on an absent key, so the test asserts on the whole local config.
   assert.equal(
     /^branch\.feature\./m.test(
       run(repo, "git", ["config", "--list", "--local"])
@@ -88,7 +88,7 @@ test("the host refuses trunk, whichever commit it points at", async t => {
   assert.deepEqual(branchShas(repo), before);
 });
 
-test("the refusal for the checked-out branch names the way out", async t => {
+test("the refusal for the checked-out branch names what to do first", async t => {
   const { repo, repository } = twoBranches(t, "gsm-delete-branch-head-");
   run(repo, "git", ["switch", "-q", "feature"]);
 

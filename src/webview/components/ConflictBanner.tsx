@@ -1,19 +1,19 @@
 /**
  * The banner shown while a rebase is stopped on a conflict.
  *
- * Everything else stays interactive on purpose: inspecting other commits is useful
- * mid-conflict, and the actions that would corrupt the rebase are disabled individually
- * rather than behind a modal.
+ * Everything else stays interactive on purpose. Inspecting other commits is useful
+ * mid-conflict, and each action that would corrupt the rebase is disabled individually, so
+ * the banner does not need to be a modal.
  */
 import type { ConflictState } from "#git/snapshot";
 import { Button, ButtonRow } from "./Button";
 import { ConflictFileRow } from "./FileRow";
 
 /**
- * `continuing` comes from the caller rather than from local state, because a continue that
- * fails has to re-arm the button. `git rebase --continue` refuses while conflict markers
- * remain, and a flag this component set itself would stay set: one bad resolve left Continue
- * reading "Continuing…" forever, with the only way out a reload.
+ * `continuing` comes from the caller and not from local state, because a continue that fails
+ * has to enable the button again. `git rebase --continue` refuses while conflict markers
+ * remain, and a flag that this component set itself would stay set. One bad resolve left
+ * Continue reading "Continuing…" forever, and only a reload cleared it.
  */
 export function ConflictBanner({
   conflict,
@@ -37,14 +37,14 @@ export function ConflictBanner({
     : "";
   return (
     /*
-      Sits above the tree while a rebase is stopped. A wash of the error colour rather than a
-      solid fill: it has to read as urgent without making the tree behind it unreadable, since
-      inspecting other commits mid-conflict is useful and stays possible.
+      The banner is above the tree while a rebase is stopped. It has a light tint of the error
+      colour and not a solid fill. It has to look urgent without making the tree behind it
+      unreadable, because inspecting other commits mid-conflict is useful and stays possible.
     */
     <div
       id="conflict"
-      // `open` carries no styling; the end-to-end suite waits on `#conflict.open` to know
-      // the banner is up, so it is part of the contract.
+      // `open` carries no styling. The end-to-end suite waits on `#conflict.open` to know
+      // that the banner is showing, so the class is part of the contract.
       className="open mx-3.5 mt-2 flex-none rounded-card border border-err bg-err/12 px-3 py-2"
     >
       <div className="mb-1 font-semibold text-err">{`Rebase stopped on a conflict${progress}`}</div>

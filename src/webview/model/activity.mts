@@ -1,8 +1,9 @@
 /**
- * What runs, and what ran: the top bar's slot and the Activity panel, from the host's events.
+ * What runs and what ran, built from the host's events for the top bar's slot and the
+ * Activity panel.
  *
- * Pure, with the clock passed in: which operation the slot names depends on how long a
- * background read has run, and a test has to choose that age.
+ * Every function is pure and takes the clock as an argument. The operation that the slot
+ * names depends on how long a background read has run, and a test has to choose that age.
  */
 import type { ActivityEvent, ActivityKind } from "#ui/activity";
 
@@ -21,7 +22,7 @@ export type Operation = {
   queued: boolean;
   /** Whether the panel keeps an entry for it once it ends. */
   listed: boolean;
-  /** Messages that arrived before its end did, which the finished entry takes over. */
+  /** Messages that arrived before the operation ended. The finished entry takes them over. */
   messages: EntryMessage[];
   startedAt: number;
 };
@@ -46,7 +47,7 @@ export type ActivityState = {
   running: Operation[];
   /** What the panel keeps, newest first. */
   finished: Entry[];
-  /** How many messages have been filed on their own, which numbers their keys. */
+  /** How many messages were filed on their own. The count numbers their keys. */
   loose: number;
 };
 
@@ -57,9 +58,9 @@ export const NO_ACTIVITY: ActivityState = {
 };
 
 /**
- * How long a background read runs before the slot names it. Under this, the thin bar is the
- * whole of what it shows: a read after a file save takes a few milliseconds, and naming each
- * one would flicker the slot on every save.
+ * How long a background read runs before the slot names it. A shorter read shows only the
+ * thin bar. A read after a file save takes a few milliseconds, and naming each one would
+ * flicker the slot on every save.
  */
 export const BACKGROUND_NAMED_AFTER = 1_000;
 
@@ -144,8 +145,8 @@ export function reduceActivity(
 /**
  * File a message under the operation it reports on, or on its own when it has none.
  *
- * The operation can still be running: in the browser host the reply that raises the message
- * and the event that ends the operation travel on two connections, in either order.
+ * The operation can still be running. In the browser host, the reply that raises the message
+ * and the event that ends the operation travel on two connections, and arrive in either order.
  */
 export function addMessage(
   state: ActivityState,
@@ -237,7 +238,8 @@ export function describeOperation(operation: Operation): string {
     operation.done !== null && operation.total !== null
       ? ` ${operation.done}/${operation.total}`
       : "";
-  // A step that repeats the title, as the pull request fetch's does, only counts.
+  // A step can repeat the title, as the pull request fetch's step does. Such a step shows
+  // only its count.
   const label =
     operation.label && operation.label !== operation.title
       ? ` · ${operation.label}`
@@ -257,15 +259,16 @@ export type SlotView = {
   /** Whether anything runs at all, which is what moves the thin bar. */
   busy: boolean;
   /**
-   * Milliseconds until a background read crosses `BACKGROUND_NAMED_AFTER`, when the slot has to
-   * be drawn again though no event arrives. Null when none is waiting to.
+   * Milliseconds until a background read reaches `BACKGROUND_NAMED_AFTER`. The slot has to be
+   * drawn again then, although no event arrives. Null when no read is waiting.
    */
   redrawIn: number | null;
 };
 
 /**
- * A write is named at once, the running one before those queued behind it. With no write
- * running, a background read is named once it has run for `BACKGROUND_NAMED_AFTER`.
+ * The slot names a write at once, and the running write before the writes queued behind it.
+ * With no write running, the slot names a background read once the read has run for
+ * `BACKGROUND_NAMED_AFTER`.
  */
 export function slotView(state: ActivityState, now: number): SlotView {
   const age = (operation: Operation) => now - operation.startedAt;

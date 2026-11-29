@@ -1,11 +1,11 @@
 /**
  * The graph as first drawn: lanes, rails, dots, and the trunk row.
  *
- * The demo repository was built to produce the states these cover — a stack in sync with
- * origin, one ahead of it, never-pushed branches, a fork mid-chain — so a change to lane
- * assignment shows up in a picture rather than as a bug someone notices later. What a
- * picture cannot judge is colour against colour and rail against text, which is why the
- * legibility tests measure instead.
+ * The demo repository was built to produce the states that these tests cover: a stack in sync
+ * with origin, a stack ahead of origin, never-pushed branches, and a fork in the middle of a
+ * chain. So a change to lane assignment shows in a picture, and not as a bug that someone
+ * notices later. A picture cannot judge colour against colour or rail against text, so the
+ * legibility tests measure those.
  */
 import { expect, test } from "./fixtures/demoRepo.mjs";
 
@@ -16,13 +16,13 @@ test("the tree draws the demo repository's stacks, bases, and branch badges", as
 });
 
 /**
- * The one badge that belongs to a row rather than to a branch pill.
+ * The one badge that belongs to a row and not to a branch pill.
  *
- * The demo repository's local `main` trails `origin/main`, the ordinary state of a
- * repository someone fetches but has not pulled. That branch has no commits of its own, so
- * it gets no row and no pill, and nothing else on the graph can carry the count: a trunk
- * several commits stale looked current, while the editor's own status bar carried the
- * number all along.
+ * The demo repository's local `main` is behind `origin/main`, which is the ordinary state of a
+ * repository that someone fetched but has not pulled. That branch has no commits of its own,
+ * so it gets no row and no pill, and nothing else on the graph can show the count. Without
+ * the badge, a trunk several commits stale looked current, while the editor's own status bar
+ * showed the number all along.
  */
 test("the trunk row reports how far the local trunk branch trails it", async ({
   demoRepository,
@@ -43,14 +43,14 @@ test("the trunk row reports how far the local trunk branch trails it", async ({
 });
 
 /**
- * The rail colour, and the one thing that moves it.
+ * The rail colour, and the one thing that changes it.
  *
- * White on the dark palette both hosts fall back to, black under a light editor theme —
- * which VS Code announces with a class on the webview's body, so nothing detects it. The
- * light half is unphotographable here: the web host has no light palette to switch to, and
- * a stroke would be a handful of pixels of a picture either way. Reading the computed
- * colour also proves the token resolves at all — the rails used to name a fallback, and
- * dropping it means an unset `--color-rail` would paint them black on black.
+ * The rails are white on the dark palette that both hosts fall back to, and black under a
+ * light editor theme. VS Code marks a light theme with a class on the webview's body, so no
+ * code has to detect it. A picture cannot cover the light case here. The web host has no light
+ * palette to switch to, and a stroke would be only a few pixels of a picture either way.
+ * Reading the computed colour also proves that the token resolves at all. The rails used to
+ * name a fallback, and without it an unset `--color-rail` would paint them black on black.
  */
 test("the rails follow the editor's light or dark theme", async ({
   smartlog,
@@ -67,12 +67,12 @@ test("the rails follow the editor's light or dark theme", async ({
 });
 
 /**
- * VS Code's two default themes, in the tokens the gutter's dots reach for.
+ * VS Code's two default themes, in the tokens that the gutter's dots use.
  *
- * Dark Modern and Light Modern, which is what nearly every user is looking at. Badge
- * foreground earns its place by being the one that broke: both themes set it to white, so a
- * dot painted in it scored 1:1 against Light Modern's editor and could not be seen at all.
- * A theme picks that colour to contrast with its badge, and with nothing else.
+ * The themes are Dark Modern and Light Modern, which nearly every user has. Badge foreground
+ * is in the list because it is the token that broke. Both themes set it to white, so a dot
+ * painted in it scored 1:1 against Light Modern's editor and could not be seen at all. A theme
+ * picks that colour to contrast with its badge, and with nothing else.
  */
 const VSCODE_THEMES = [
   {
@@ -97,10 +97,10 @@ const VSCODE_THEMES = [
   },
 ];
 
-/** WCAG's floor for a graphical object rather than for text, which a dot is. */
+/** WCAG's minimum for a graphical object, not for text. A dot is a graphical object. */
 const MINIMUM_CONTRAST = 3;
 
-/** Every dot the gutter can draw, as `rails.mts` spells the classes. */
+/** Every dot that the gutter can draw, with the classes as `rails.mts` writes them. */
 const NODE_VARIANTS = ["node", "node head", "node hollow", "node trunkdot"];
 
 /**
@@ -121,7 +121,7 @@ function relativeLuminance(colour) {
 }
 
 /**
- * 1 for two identical colours, 21 for black against white.
+ * Returns 1 for two identical colours, and 21 for black against white.
  *
  * @param {string} foreground
  * @param {string} background
@@ -133,17 +133,17 @@ function contrastRatio(foreground, background) {
 }
 
 /**
- * Every dot the gutter can draw, against the editor background, on both themes.
+ * Every dot that the gutter can draw, against the editor background, on both themes.
  *
- * The test above proves the rail's colour follows the theme; this one proves the result can
- * be seen, which is the half that kept breaking. Trunk's dot was painted in
- * `--vscode-badge-foreground` and vanished on a light theme, and the base dot's ring was a
- * description colour dimmer than the lane running behind it. Both are one mistake — taking a
- * colour a theme guarantees against some *other* surface — so what is asserted is the
- * contrast rather than the colour, and the failure message names which dot went dim.
+ * The rails test above proves that the rail's colour follows the theme. This test proves that
+ * a person can see the result, which is the part that kept breaking. Trunk's dot was painted
+ * in `--vscode-badge-foreground` and could not be seen on a light theme. The base dot's ring
+ * was a description colour, dimmer than the lane behind it. Both are one mistake: using a
+ * colour that a theme guarantees against some *other* surface. So the test asserts the
+ * contrast and not the colour, and the failure message names the dot that is too dim.
  *
- * The rail's own lines stay with the test above: black on white or white on black is 21:1 by
- * construction, so there is nothing to measure.
+ * The rail's own lines stay with the rails test. Black on white or white on black is 21:1 by
+ * construction, so this test has nothing to measure there.
  */
 test("every dot stays legible on both of VS Code's default themes", async ({
   smartlog,
@@ -151,16 +151,16 @@ test("every dot stays legible on both of VS Code's default themes", async ({
   for (const theme of VSCODE_THEMES) {
     const { background, drawn, inks } = await smartlog.evaluate(
       ({ applied, variants }) => {
-        // VS Code declares its tokens on the root and stamps the theme kind on the body,
-        // and the split matters here: `--color-bg` and the rest are declared on the root
-        // too, so a token set on the body would arrive too late to substitute into them.
+        // VS Code declares its tokens on the root and puts the theme kind on the body, and
+        // the split matters here. `--color-bg` and the rest are declared on the root too, so
+        // a token set on the body would arrive too late to substitute into them.
         document.body.classList.remove("vscode-dark", "vscode-light");
         document.body.classList.add(applied.kind);
         for (const [token, value] of Object.entries(applied.tokens)) {
           document.documentElement.style.setProperty(token, value);
         }
-        // A base dot is filled with the background it sits on, so its ring is the only
-        // part of it there is to see.
+        // A base dot is filled with the background behind it, so its ring is the only
+        // visible part.
         const inkOf = (/** @type {Element} */ dot) => {
           const style = getComputedStyle(dot);
           return style.stroke === "none" ? style.fill : style.stroke;
@@ -170,11 +170,11 @@ test("every dot stays legible on both of VS Code's default themes", async ({
           throw new Error("no rail gutter to probe");
         }
         /*
-         * Each rule is measured on a probe rather than on whichever dots this tree happens
-         * to draw, because the demo draws no head dot at all: it ends on a base commit, and
-         * base wins the variant. The probe sits inside a real `.rail`, so it resolves
-         * through the same cascade the drawn dots do — the stylesheet is the thing under
-         * test. What the tree draws is checked separately, below.
+         * Each rule is measured on a probe, not on whichever dots this tree draws, because
+         * the demo draws no head dot at all. It ends on a base commit, and base wins the
+         * variant. The probe is inside a real `.rail`, so it resolves through the same
+         * cascade as the drawn dots, and the stylesheet is what the test checks. The
+         * assertions below check separately what the tree draws.
          */
         const probe = document.createElementNS(
           "http://www.w3.org/2000/svg",
@@ -197,8 +197,9 @@ test("every dot stays legible on both of VS Code's default themes", async ({
       { applied: theme, variants: NODE_VARIANTS }
     );
 
-    // Nothing on screen may escape the measurement above, and an empty gutter is not a
-    // pass: a lane assignment that stopped drawing dots would otherwise satisfy this test.
+    // Every dot on screen must be one of the measured variants. An empty gutter is not a
+    // pass either, because a lane assignment that stopped drawing dots would otherwise
+    // satisfy this test.
     expect(drawn.length).toBeGreaterThan(0);
     for (const variant of new Set(drawn)) {
       expect(NODE_VARIANTS).toContain(variant);
@@ -215,11 +216,11 @@ test("every dot stays legible on both of VS Code's default themes", async ({
 test("no rail crosses the text of the row it belongs to", async ({
   smartlog,
 }) => {
-  // A base collecting several stacks draws one fork curve per stack, each running
-  // horizontally along the row's top edge from its own lane back to the trunk. Those runs
-  // start right of where the text began, so all three cut straight through "feat: add
-  // stripPrefix" — the indent was computed from the lane at mid-row only, which is where
-  // the text sits but not where the curves are.
+  // A base that several stacks fork from draws one fork curve per stack. Each curve runs
+  // horizontally along the row's top edge, from its own lane back to the trunk. Those runs
+  // started to the right of where the text began, so all three crossed "feat: add
+  // stripPrefix". The indent was computed from the lane at mid-row only, which is where the
+  // text is but not where the curves are.
   const crossings = await smartlog.evaluate(() => {
     const offenders = [];
     for (const row of Array.from(document.querySelectorAll("#tree .row"))) {

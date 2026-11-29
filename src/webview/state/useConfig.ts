@@ -1,17 +1,17 @@
 /**
  * The Config drawer's choices, applied to the document.
  *
- * The sizes are custom properties on `:root` so the rules that consume them stay in the
- * stylesheet, rather than every row carrying an inline style the render would have to
- * rewrite. `pillSide` and `wrapRows` are body classes for the same reason: what they
- * change is pure CSS.
+ * The sizes are custom properties on `:root`, so the rules that use them stay in the
+ * stylesheet, and no row needs an inline style that each render would have to rewrite.
+ * `pillSide` and `wrapRows` are body classes for the same reason: what they change is pure
+ * CSS.
  *
- * Setting them from script is allowed under the page's Content Security Policy, which
- * blocks style *attributes* in served markup — not the style property set from a script.
+ * The page's Content Security Policy allows a script to set them. The policy blocks style
+ * *attributes* in served markup, not the style property set from a script.
  *
- * Applied in a layout effect rather than an ordinary one, so the properties are in place
- * before the browser paints. An ordinary effect draws the tree at the default size and
- * then resizes it, which flashes on every reload for anyone who changed a size.
+ * A layout effect applies them, not an ordinary effect, so the properties are in place
+ * before the browser paints. An ordinary effect draws the tree at the default size and then
+ * resizes it, which flashes on every reload for anyone who changed a size.
  */
 import { useCallback, useLayoutEffect, useState } from "react";
 import { rowHeightFor } from "../graph/rails.mjs";
@@ -39,9 +39,9 @@ export function useConfig() {
       pillMaxWidth(config.pillMaxChars)
     );
     // The row has to grow with the text, and the rail SVG is drawn to exactly this
-    // height — larger type in a 26px row left the dots above their own subjects and the
-    // lines short of the next row. The stylesheet reads the variable; the graph reads
-    // `rowHeightFor` directly, so both move together.
+    // height. Larger type in a 26px row left the dots above their own subjects and the
+    // lines short of the next row. The stylesheet reads the variable and the graph reads
+    // `rowHeightFor` directly, so both change together.
     root.style.setProperty(
       "--row-height",
       `${rowHeightFor(config.textFont)}px`

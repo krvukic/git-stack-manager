@@ -1,6 +1,8 @@
 /**
- * Repository — the operations the UI can perform, over one working copy.
- * Pure Node, no vscode imports, so the extension and the web server share it.
+ * The operations that the UI can perform on one working copy.
+ *
+ * `Repository` is pure Node with no `vscode` imports, so the extension and the web server
+ * share it.
  */
 import {
   imageMediaType,
@@ -81,23 +83,23 @@ import { UndoHistory } from "#history/undo";
 export type PullOutcome = {
   branch: string;
   upstream: string;
-  /** Commits fast-forwarded in; zero when the branch was already current. */
+  /** How many commits the fast-forward brought in, or zero when the branch was current. */
   commits: number;
 };
 
 export type GotoTrunkOutcome = {
-  /** Local branch checked out, which is what HEAD ends up on. */
+  /** The local branch that was checked out. HEAD is on it afterwards. */
   branch: string;
   trunkRef: string;
-  /** Commits the branch moved forward to reach the ref; zero when it was already there. */
+  /** How many commits the branch moved forward to reach the ref, or zero when it was there. */
   advanced: number;
 };
 
 /**
- * Name the files a refusal is about, up to two, then count the rest.
+ * Name the files that a refusal is about, up to two, then count the rest.
  *
- * A refusal that names nothing sends the reader to `git status` to find out which file
- * it meant; naming all forty fills the message box. Two plus a count fits either way.
+ * A refusal that names no file sends the reader to `git status` to find it, and a refusal
+ * that names all forty fills the message box. Two names and a count fit in both cases.
  */
 function describeFiles(files: FileChange[]): string {
   const named = files.slice(0, 2).map(file => file.path);
@@ -108,12 +110,13 @@ function describeFiles(files: FileChange[]): string {
 /**
  * Two sides of one image as `data:` URIs, from whichever bytes the caller found.
  *
- * Refuses rather than returning an empty preview, because the reader needs each reason: a
- * format nothing here draws, or bytes too large to send inline. The overlay prints
- * the refusal where the picture would have gone. A missing side is not a refusal — an addition
- * has no before, a deletion no after — and travels as null.
+ * Refuses instead of returning an empty preview, because the reader needs the reason: either
+ * no code here draws the format, or the bytes are too large to send inline. The overlay prints
+ * the refusal in place of the picture. A missing side is not a refusal, and travels as null.
+ * An addition has no before, and a deletion has no after.
  *
- * Shared by the commit and working-copy readers, which differ only in where the bytes come from.
+ * The commit reader and the working-copy reader share this function. They differ only in
+ * where the bytes come from.
  */
 function buildImagePreview(
   path: string,
@@ -158,9 +161,9 @@ export type StackLinkOutcome = Pick<
 /**
  * Every local branch in the snapshot, with the commit it is on.
  *
- * A branch with no upstream is included deliberately. Sapling and `gh stack` push
- * under a server-side name that differs from the local one, so "never pushed"
- * locally does not mean "has no pull request" — and the sha is what finds it.
+ * Includes a branch with no upstream on purpose. Sapling and `gh stack` push under a
+ * server-side name that differs from the local one. So a branch that was never pushed under
+ * its local name can still have a pull request, and the sha finds it.
  */
 export function branchTips(snapshot: RawData): BranchTip[] {
   return snapshot.commits.flatMap(commit =>
@@ -169,8 +172,9 @@ export function branchTips(snapshot: RawData): BranchTip[] {
 }
 
 /**
- * The pull request fetch's step. The same words as the title of the operation that only
- * fetches, so the slot prints them once there and as the step inside any other operation.
+ * The step of the pull request fetch. It uses the same words as the title of the operation
+ * that only fetches. So the slot prints the words once for that operation, and as the step
+ * inside any other operation.
  */
 const PULL_REQUEST_STEP = "Pull requests";
 
@@ -184,9 +188,9 @@ export class Repository {
    */
   private readonly lineCountsBySha = new Map<string, LineCount>();
   /**
-   * `readDivergences`' answer for each pair of local and remote commit, under the trunk commit
-   * it was read against. Never invalidated, for the reason `lineCountsBySha` gives: the three
-   * shas name everything the answer depends on.
+   * The result of `readDivergences` for each pair of local and remote commit, keyed with the
+   * trunk commit that it was read against. Never invalidated, for the reason that
+   * `lineCountsBySha` gives: the three shas name everything that the result depends on.
    */
   private readonly divergenceByCommits = new Map<string, RemoteDivergence>();
 
@@ -197,10 +201,10 @@ export class Repository {
     this.git = new GitRunner(cwd);
     this.pullRequests = new PullRequestService(
       cwd,
-      // Each attempt's command, duration, and outcome, among the commands of whichever
-      // operation asked for the fetch. The Activity panel lists them there.
+      // Records each attempt's command, duration, and outcome among the commands of the
+      // operation that asked for the fetch. The Activity panel lists them there.
       line => this.git.record(line),
-      // The branches answered so far, as a step of that operation.
+      // Reports how many branches have answered so far, as a step of that operation.
       (done, total) => this.git.step(PULL_REQUEST_STEP, { done, total })
     );
     this.undoHistory = new UndoHistory(this.git);
@@ -226,11 +230,11 @@ export class Repository {
   }
 
   /**
-   * What each branch that is both ahead of and behind its remote would replace there.
+   * What each branch that is both ahead of and behind its remote would replace on that remote.
    *
-   * A count cannot tell a rebase from GitHub's restack or from a teammate's push, and
-   * `inspectReplacement` can. It costs a few git processes per branch, so each answer is kept:
-   * a restack is inspected once, not once per file save.
+   * The counts cannot tell a rebase from GitHub's restack or from a teammate's push, but
+   * `inspectReplacement` can. An inspection costs a few git processes per branch, so each
+   * result is cached: a restack is inspected once, not once per file save.
    */
   private async readDivergences(
     snapshot: RawData
@@ -255,8 +259,8 @@ export class Repository {
       }
       divergences.set(branch, divergence);
     };
-    // A branch whose inspection fails keeps no entry, and its status then reads as a local
-    // change, which is what the counts alone said.
+    // A branch whose inspection fails gets no entry. Its status then reads as a local change,
+    // which is what the counts alone report.
     await Promise.allSettled(
       snapshot.commits.flatMap(commit =>
         commit.branchSyncs.flatMap(sync => {
@@ -274,7 +278,7 @@ export class Repository {
   /**
    * Lines added and removed by each of `shas`, counting only the commits not counted before.
    *
-   * A tree redrawn with the same commits therefore runs no git command at all, and one new
+   * So a tree that is drawn again with the same commits runs no git command, and one new
    * commit costs a diff of that commit alone.
    */
   async lineCounts(shas: string[]): Promise<Record<string, LineCount>> {
@@ -324,10 +328,10 @@ export class Repository {
   /**
    * A file's bytes at a ref, or null when that ref has no such file.
    *
-   * Bytes rather than the decoded string `showFile` returns, because an image survives
-   * neither UTF-8 decoding nor the replacement characters it leaves behind. Absence is a
-   * normal answer: the caller asks both sides of a diff without first working out which
-   * side an addition or a deletion is missing.
+   * Returns bytes and not the decoded string that `showFile` returns, because UTF-8 decoding
+   * corrupts an image: it puts a replacement character wherever the bytes are not valid text.
+   * A missing file is a normal result. The caller can ask for both sides of a diff without
+   * first working out which side an addition or a deletion lacks.
    */
   showFileBytes(ref: string, path: string): Promise<Buffer | null> {
     return this.git.tryRunBinary(["show", `${ref}:${path}`]);
@@ -336,9 +340,9 @@ export class Repository {
   /**
    * Both versions of an image in a commit, as `data:` URIs the viewer can draw.
    *
-   * A rename's `before` is read under the old path, or the read would look for a file that
-   * did not exist under this name yet and the preview would show the addition of something
-   * that merely moved. `buildImagePreview` owns the two refusals.
+   * Reads the `before` of a rename under the old path. The file did not exist under the new
+   * path yet, so a read there would find nothing and the preview would show a moved image as
+   * an addition. `buildImagePreview` owns the two refusals.
    */
   async imagePreview(
     sha: string,
@@ -353,12 +357,12 @@ export class Repository {
   }
 
   /**
-   * Both versions of an image whose change is not committed: HEAD's on the left, the bytes on
-   * disk on the right.
+   * Both versions of an image whose change is not committed: the version in HEAD on the left,
+   * and the bytes on disk on the right.
    *
-   * The right-hand side is read from the working tree, which is the whole difference from
-   * `imagePreview` — an uncommitted change has no blob for `git show` to name. Either side can
-   * be absent, as above: an untracked image has no version in HEAD, a deleted one has no file.
+   * Differs from `imagePreview` only in reading the right-hand side from the working tree,
+   * because an uncommitted change has no blob that `git show` can name. Either side can be
+   * absent: an untracked image has no version in HEAD, and a deleted image has no file.
    */
   async workingCopyImagePreview(
     path: string,
@@ -374,19 +378,20 @@ export class Repository {
   /**
    * Every change in a commit, as parsed hunks.
    *
-   * One read serves the whole-commit changes overlay and the per-file diff, which is why
-   * it is not scoped to a path: the overlay needs all files, and a second call per file
-   * would be a process each.
+   * One read serves both the changes overlay for a whole commit and the diff of one file, so
+   * the read takes no path. The overlay needs all files, and a call per file would spawn a
+   * process each.
    */
   diffForCommit(sha: string): Promise<CommitDiff> {
     return readCommitDiff(this.git, sha);
   }
 
   /**
-   * Every uncommitted change, as parsed hunks, or one row's worth when `path` names one.
+   * Every uncommitted change, as parsed hunks, or the changes of one file when `path` names it.
    *
-   * Scoped where `diffForCommit` is not, because the two cost differently: a commit is one
-   * `git show` however many files it holds, while each untracked file here is a read of its own.
+   * Takes a path where `diffForCommit` takes none, because the costs differ. A commit costs one
+   * `git show` however many files it holds, but each untracked file here costs a read of its
+   * own.
    */
   async diffForWorkingCopy(
     path?: string
@@ -397,10 +402,10 @@ export class Repository {
 
   /**
    * The current fingerprint of each path whose lines can be chosen, so the webview can drop a
-   * line selection once its file changes on disk. A path left out of the answer no longer has a
-   * diff whose lines can be chosen.
+   * line selection once its file changes on disk. A path that is missing from the result no
+   * longer has a diff whose lines can be chosen.
    *
-   * Scoped to the paths asked about, which are the few with lines left out, so the poll that
+   * Reads only the paths asked about, which are the few with lines left out. So the poll that
    * asks costs a diff of those files and not of the whole working copy.
    */
   async workingCopyFingerprints(
@@ -424,22 +429,24 @@ export class Repository {
   }
 
   /**
-   * Land on the commit the trunk row draws, which takes two commands rather than a checkout.
+   * Check out the commit that the trunk row draws, which takes two commands and not one
+   * checkout.
    *
-   * The row draws a remote ref, and `git switch origin/main` detaches HEAD, so only the
-   * local branch behind it can be checked out. That branch alone is not the destination: a
-   * repository fetched but never pulled leaves `main` a few commits below `origin/main`, so
-   * Goto on the `origin/main` row landed three rows down and put "You are here" on a commit
-   * the row never named. The fast-forward is what makes the row and the destination one
-   * commit.
+   * The row draws a remote ref, and `git switch origin/main` detaches HEAD, so only the local
+   * branch that tracks the ref can be checked out. A checkout of that branch alone can miss
+   * the row's commit. A repository that was fetched but never pulled has `main` a few commits
+   * below `origin/main`, so Goto on the `origin/main` row landed three rows down and put "You
+   * are here" on a commit that the row never named. The fast-forward moves the branch to the
+   * commit that the row draws.
    *
-   * Only a branch that is purely behind moves. One with commits of its own already has a
-   * row of its own to Goto, and `--ff-only` would refuse there anyway; one whose upstream is
-   * gone has nothing left to measure against. Neither case needs a message — the checkout is
-   * the whole of what the row offered.
+   * Only a branch that is behind and not ahead moves. A branch with commits of its own already
+   * has a row of its own to Goto, and `--ff-only` would refuse there anyway. A branch whose
+   * upstream is gone has no ref to fast-forward to. Neither case needs a message, because the
+   * row offered only the checkout.
    *
-   * This method re-reads the snapshot rather than taking it from the click, because the ref to
-   * fast-forward onto determines where HEAD ends up, and the webview's copy can be a poll old.
+   * This method reads the snapshot again and does not take it from the click. The ref to
+   * fast-forward onto determines where HEAD ends up, and the webview's copy can be one poll
+   * old.
    */
   async gotoTrunk(): Promise<GotoTrunkOutcome> {
     const snapshot = await this.read();
@@ -462,21 +469,21 @@ export class Repository {
   /**
    * Fast-forward the checked-out branch to its upstream.
    *
-   * `--ff-only`, never a merge or a rebase: this button exists to collect work that
-   * already happened elsewhere, and a merge commit or a silent rebase of local commits
-   * is a history decision the user did not ask for. When the branch has diverged, git
-   * refuses and changes nothing — the message says to rebase, which the tree already
-   * does properly, carrying every branch in the stack.
+   * Runs `--ff-only`, never a merge or a rebase. The button collects work that already
+   * happened elsewhere, and a merge commit or a silent rebase of local commits is a history
+   * change that the user did not ask for. Pull refuses a branch that has diverged, and changes
+   * nothing. The message says to rebase, which the tree already does for every branch in the
+   * stack.
    *
-   * The refusals are checked here rather than left to git so they read as sentences
-   * about the repository instead of porcelain hints, and because the dirty-tree case
-   * is the one git reports late — after deciding it would need to overwrite a file.
+   * This method checks the refusals itself, so that they read as sentences about the
+   * repository and not as porcelain hints. Git also reports the dirty-tree case late, after
+   * it has worked out that it would need to overwrite a file.
    *
-   * Only *tracked* changes refuse. A single untracked file used to block the button
-   * outright — one scratch note in the working copy and a branch 42 commits behind
-   * stayed behind, with a message about overwriting changes that git would never have
-   * touched. An untracked file is only ever in the way when an incoming commit adds
-   * that same path, which `merge --ff-only` reports itself, naming the file.
+   * Pull refuses only for *tracked* changes. A single untracked file used to block the button.
+   * One scratch note in the working copy kept a branch 42 commits behind, with a message about
+   * overwriting changes that git would never have touched. An untracked file blocks a
+   * fast-forward only when an incoming commit adds that same path, and `merge --ff-only`
+   * reports that case itself and names the file.
    */
   async pull(): Promise<PullOutcome> {
     const snapshot = await this.read();
@@ -489,8 +496,8 @@ export class Repository {
     const sync = snapshot.commits
       .flatMap(commit => commit.branchSyncs)
       .find(candidate => candidate.name === snapshot.headBranch);
-    // A branch whose tip is trunk itself has no local commits, so it never appears in
-    // the walk above; its upstream still has to be checked, hence the ref read here.
+    // A branch whose tip is trunk has no local commits, so `snapshot.commits` never lists it.
+    // Its upstream still has to be checked, so this reads the ref.
     const upstream =
       sync?.upstream ??
       (await this.git.tryRun([
@@ -512,12 +519,12 @@ export class Repository {
       );
     }
 
-    // `split` on a non-empty string always yields a first field, so the fallback is
-    // unreachable; it stands in for the check the compiler cannot derive.
+    // `split` on a non-empty string always returns a first field, so the fallback is
+    // unreachable. It replaces a check that the compiler cannot derive.
     const remote = upstream.split("/")[0] ?? upstream;
     await this.git.run(["fetch", remote]);
-    // Read the counts after fetching: before it, "behind" is whatever the last fetch
-    // left behind and an up-to-date branch would look like it had work waiting.
+    // Reads the counts after the fetch. Before the fetch, "behind" is what the last fetch
+    // left, and an up-to-date branch would look as if it had commits to pull.
     const counts = await this.git.tryRun([
       "rev-list",
       "--left-right",
@@ -541,8 +548,8 @@ export class Repository {
   }
 
   /**
-   * Rewrite a commit's message without touching the working tree. Reuses the
-   * snapshot the caller already read instead of walking history again.
+   * Rewrite a commit's message without touching the working tree. Reuses the snapshot that
+   * the caller already read instead of walking history again.
    */
   reword(
     snapshot: RawData,
@@ -582,9 +589,9 @@ export class Repository {
   /**
    * Fold the selected paths into an existing commit, keeping its message.
    *
-   * `targetSha` defaults to HEAD. Anything deeper in the stack is rewritten with
-   * its descendants re-parented, which is why this reads a fresh snapshot: the
-   * rewrite needs the current shas of every commit above the target.
+   * `targetSha` defaults to HEAD. A commit deeper in the stack is rewritten, and its
+   * descendants get new parents. So this method reads a fresh snapshot: the rewrite needs the
+   * current sha of every commit above the target.
    */
   async amendInto(
     paths: string[],
@@ -601,9 +608,10 @@ export class Repository {
   /**
    * Throw the selected paths' changes away, keeping every other change.
    *
-   * A fresh snapshot, because it is what the refusals are checked against and the panel's copy
-   * can be five seconds old on the browser host. A rename is the case that needs it: the pair
-   * of paths comes from the snapshot, and reading a stale one would restore the wrong half.
+   * Reads a fresh snapshot, because the refusals are checked against it and the panel's copy
+   * can be five seconds old on the browser host. A rename needs the fresh one most: the pair of
+   * paths comes from the snapshot, and a stale snapshot would restore the wrong path of the
+   * pair.
    */
   async discard(paths: string[]): Promise<DiscardResult> {
     return discardPaths(this.git, await this.read(), paths);
@@ -635,8 +643,8 @@ export class Repository {
     destination: RebaseDestination
   ): Promise<RebaseOutcome> {
     let snapshot = await this.read();
-    // Only a trunk landing needs upstream refreshed; the other destinations are
-    // commits already in this snapshot.
+    // Only a rebase onto trunk needs a fetch first. The other destinations are commits that
+    // this snapshot already holds.
     if (destination.kind === "trunk") {
       snapshot = await this.fetchTrunk(snapshot);
     }
@@ -654,9 +662,9 @@ export class Repository {
   async adoptRemoteStack(branch: string): Promise<AdoptOutcome> {
     const snapshot = await this.read();
     const branches = stackChain(snapshot, branch);
-    // Only the checked-out layer's files move, so only that layer can catch an edit mid-move. An
-    // untracked file never blocks the move, because nothing here writes a path that git does not
-    // track.
+    // Only the files of the checked-out layer change on disk, so only that layer can collide
+    // with an uncommitted edit. An untracked file never blocks the move, because nothing here
+    // writes a path that git does not track.
     const dirty = snapshot.uncommitted.filter(file => file.status !== "?");
     if (
       dirty.length &&
@@ -679,9 +687,9 @@ export class Repository {
   /**
    * Push one branch and make its pull request match the commit message.
    *
-   * Reads a fresh snapshot rather than taking one from the caller: the base branch
-   * is derived from the current stack shape, and submitting straight after an
-   * amend or a rebase would otherwise compute it from pre-rewrite shas.
+   * Reads a fresh snapshot and takes none from the caller. The base branch comes from the
+   * current shape of the stack, and a submit straight after an amend or a rebase would
+   * otherwise compute the base from the shas before the rewrite.
    */
   async submit(
     branch: string,
@@ -724,8 +732,9 @@ export class Repository {
    * Make GitHub link the pull requests of the stack that holds `branch`, in the tree's order,
    * then bring each one's title and body up to date. Pushes no code.
    *
-   * Pull request status is read afresh first. The plan depends on which stack each pull request
-   * is in now, and an answer a minute old can name a stack that someone has since dissolved.
+   * Reads pull request status afresh first. The plan depends on which stack each pull request
+   * is in now, and a status that is a minute old can name a stack that someone has since
+   * dissolved.
    */
   async linkStack(branch: string): Promise<StackLinkOutcome> {
     const snapshot = await this.read();
@@ -748,7 +757,7 @@ export class Repository {
         });
       })
     );
-    // Read again, so the model this action answers with draws the stack as GitHub now has it.
+    // Reads again, so the model that this action returns draws the stack as GitHub now has it.
     await this.pullRequests.refresh(branchTips(snapshot), true);
     const failed = written.find(
       (result): result is PromiseRejectedResult => result.status === "rejected"
@@ -769,9 +778,9 @@ export class Repository {
   /**
    * Link the stack that a Submit stack just pushed, when it holds something to link.
    *
-   * Reports a failure rather than throwing one: every branch has already reached GitHub, so an
-   * error here would tell the reader that the submit failed. Null when the stack has fewer than
-   * two open pull requests, where no link applies.
+   * Reports a failure and does not throw it. Every branch has already reached GitHub, so an
+   * error here would tell the reader that the submit failed. Returns null when the stack has
+   * fewer than two open pull requests, because such a stack has nothing to link.
    */
   async linkSubmittedStack(
     branch: string,
@@ -781,8 +790,8 @@ export class Repository {
       this.git.step("link");
       const snapshot = await this.read();
       await this.pullRequests.refresh(branchTips(snapshot), true);
-      // A pull request opened a moment ago can be missing from that read, and the submit's own
-      // answer names it either way.
+      // That read can miss a pull request that was opened a moment ago, but the submit's own
+      // outcome names it.
       for (const outcome of outcomes) {
         if (this.pullRequests.cached().get(outcome.branch)?.state !== "OPEN") {
           this.rememberSubmitted(outcome);
@@ -821,7 +830,7 @@ export class Repository {
   /**
    * Dissolve the stack on GitHub that `branch`'s pull request is in, and return its number.
    *
-   * The number comes from a fresh read, for the reason `linkStack` gives.
+   * The number comes from a fresh read, for the reason that `linkStack` gives.
    */
   async unstack(branch: string): Promise<number> {
     const snapshot = await this.read();
@@ -846,7 +855,7 @@ export class Repository {
    * opens one.
    *
    * Refuses a branch that does not exist here. `git config` would write the section anyway,
-   * and a choice for a branch nobody has is one that no `git branch -D` ever removes.
+   * and no `git branch -D` would ever remove a choice stored for a branch that does not exist.
    */
   async setBranchDraft(branch: string, draft: boolean): Promise<void> {
     if (
@@ -863,12 +872,15 @@ export class Repository {
   }
 
   /**
-   * Badges come from a search query, and GitHub indexes a pull request opened seconds ago
-   * asynchronously — so the refresh the UI fires next can miss what a submit just opened,
-   * and the button goes on offering to open it. Submit's own reads bypass the index, so
-   * hand that answer straight to the cache. Checks and review decision stay empty rather
-   * than being carried over from the previous read: the push moved the head commit, so
-   * what was known about the old one no longer describes this pull request.
+   * Put the pull request that a submit reported straight into the cache.
+   *
+   * Badges come from a search query, and GitHub indexes a new pull request asynchronously. So
+   * the refresh that the UI runs next can miss a pull request that a submit opened seconds
+   * ago, and the button would keep offering to open it. Submit's own reads bypass the index.
+   *
+   * Checks and review decision stay empty, and are not carried over from the previous read.
+   * The push moved the head commit, so the checks and the review of the old commit no longer
+   * describe this pull request.
    */
   private rememberSubmitted(outcome: SubmitOutcome): void {
     const { branch } = outcome;
@@ -879,23 +891,25 @@ export class Repository {
         isDraft: outcome.isDraft,
         title: outcome.title,
         url: outcome.url ?? "",
-        // Unread rather than guessed. Only a merged pull request's head is ever compared,
-        // and this record is open by construction.
+        // Left empty, not guessed. Only the head of a merged pull request is ever compared,
+        // and this record is always open.
         headSha: "",
         reviewDecision: null,
         checks: null,
-        // A submit neither links nor unlinks, so the place the last read reported still holds.
+        // A submit neither links nor unlinks, so the stack that the last read reported holds.
         stack: this.pullRequests.cached().get(branch)?.stack ?? null,
       });
     }
   }
 
   /**
-   * Delete the branches whose pull request merged at their current tip, and answer what stayed.
+   * Delete the branches whose pull request merged at their current tip, and report the
+   * branches that stayed.
    *
-   * Reads a fresh snapshot rather than trusting the webview's: the tip each deletion is
-   * checked against has to be the one on disk now, not the one a poll ago. That same read is
-   * what makes the kept branches worth reporting — they are the repository's state now.
+   * Reads a fresh snapshot and does not use the webview's copy. Each deletion is checked
+   * against a branch tip, and that tip has to be the one on disk now, not the one from a poll
+   * ago. The same read makes the kept branches worth reporting, because they show the
+   * repository's state now.
    */
   async deleteMergedBranches(branches: string[]): Promise<MergedDeletion> {
     return deleteMergedBranches(
@@ -909,8 +923,8 @@ export class Repository {
   /**
    * Delete one local branch, merged or not.
    *
-   * This reads a fresh snapshot for the same reason that the merged sweep does: the refusals depend
-   * on where HEAD and the worktrees sit now, not on where they sat one poll ago.
+   * Reads a fresh snapshot for the reason that `deleteMergedBranches` gives. The refusals
+   * depend on where HEAD and the worktrees are now, not on where they were one poll ago.
    */
   async deleteBranch(branch: string): Promise<BranchDeletion> {
     return deleteBranch(this.git, await this.read(), branch);
@@ -924,9 +938,8 @@ export class Repository {
   /**
    * Fold the working-copy changes into the commits that own those lines.
    *
-   * Planning and applying are separate so the UI can preview the placement — the
-   * point of absorb is that you can see where each hunk landed before committing
-   * to it.
+   * Planning and applying are separate steps, so the UI can preview the placement. The point
+   * of absorb is that you can see where each hunk goes before you commit to it.
    */
   async absorb(targetSha?: string): Promise<AbsorbResult> {
     const snapshot = await this.read();

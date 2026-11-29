@@ -1,10 +1,10 @@
 /**
- * The Activity panel: what is running and queued, then what finished, newest first, each with
- * its messages and the exact commands it ran.
+ * The Activity panel. It lists what is running and queued, then what finished, newest first.
+ * Each finished entry carries its messages and the exact commands it ran.
  *
- * Closed until the reader opens it. An error already stays on screen in the message box, so
- * the panel is where to look afterwards, and it never opens by itself. A hidden panel hands its
- * quarter of the viewport back to the tree.
+ * The panel is closed until the reader opens it, and it never opens by itself. An error already
+ * stays on screen in the message box, so the panel is where to look afterwards. A hidden panel
+ * gives its quarter of the viewport to the tree.
  */
 import { useState } from "react";
 import { classes } from "../classes";
@@ -79,11 +79,11 @@ function FinishedEntry({ entry }: { entry: Entry }) {
         </div>
       )}
       {entry.commands.map((command, index) => (
-        // A command wraps rather than scrolling sideways, and `break-all` is what
-        // lets it: these are single tokens hundreds of characters long — a
-        // `for-each-ref` format string — with no spaces to break at. Not
-        // `wrap-anywhere`, which only breaks a word that would overflow on its own
-        // and leaves the rest of the line intact.
+        // A command wraps instead of scrolling sideways, and `break-all` allows the wrap. A
+        // command can hold a single token hundreds of characters long, such as a
+        // `for-each-ref` format string, with no space to break at. `wrap-anywhere` would not
+        // do: it breaks only a word that would overflow on its own, and leaves the rest of
+        // the line intact.
         <div
           className={classes(
             "activity-command font-[monospace] break-all whitespace-pre-wrap",
@@ -106,8 +106,8 @@ export function ActivityPanel({ hidden }: { hidden: boolean }) {
   return (
     <div
       id="activity"
-      // A quarter of the viewport, and `hidden` takes it out of the layout entirely rather
-      // than shrinking it to zero: removing it is what hands the height to the tree, which is
+      // The panel takes a quarter of the viewport. `hidden` removes it from the layout instead
+      // of shrinking it to zero height, and the removal gives the height to the tree, which is
       // the sibling that grows. At zero height the border would still paint and the tree
       // would stay a quarter short.
       className={classes(

@@ -1,18 +1,19 @@
 /**
- * What the host hands the webview at load, read from the document rather than
- * substituted into the script.
+ * What the host gives the webview at load. The webview reads it from the document, and no
+ * host substitutes it into the script.
  *
- * The script is a separately built bundle, which no host can rewrite before serving it, so
- * the hosts stamp a `data-` attribute on `<body>` instead and this reads it. One-way flow,
- * no round trip on startup — and unlike a token, a missing attribute degrades to the
- * documented default instead of leaving the literal placeholder in a comparison.
+ * The script is a separately built bundle, and no host can rewrite it before serving it. So
+ * each host sets a `data-` attribute on `<body>`, and `readHostSettings` reads it. The value
+ * flows one way and costs no round trip on startup. A missing attribute also falls back to the
+ * documented default, where a missing token would leave the literal placeholder in a
+ * comparison.
  */
 export type HostSettings = {
   /**
    * The extension's version, which the top bar prints. The webview cannot read
-   * `package.json` itself: it is a browser bundle, and reaching outside `src/webview/` for
-   * a value is what the Vite config goes out of its way to keep loud. Empty when no host
-   * filled it in, and the bar then prints nothing rather than a bare `v`.
+   * `package.json` itself. It is a browser bundle, and the Vite config deliberately does not
+   * hide an import of a value from outside `src/webview/`. Empty when no host filled it in,
+   * and the bar then prints nothing and not a bare `v`.
    */
   version: string;
 };

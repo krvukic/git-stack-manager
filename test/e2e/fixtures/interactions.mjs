@@ -1,22 +1,23 @@
 /**
- * The waits and gestures more than one spec file needs.
+ * The waits and gestures that more than one spec file needs.
  *
- * Each of these was written two or three times before it moved here: three spellings of
- * "click a commit and wait for its files", two copies of the message wait, and a resize drag
- * the wrapping tests reach for as well as the resize tests. One copy also means one place
- * for the explanation — `dragHandle` steps the pointer for a reason that a rewrite would
+ * Each of these was written two or three times before it moved here. The suite had three
+ * versions of "click a commit and wait for its files", two copies of the message wait, and a
+ * resize drag that both the wrapping tests and the resize tests use. One copy also gives each
+ * explanation one place. `dragHandle` steps the pointer for a reason that a rewrite would
  * otherwise drop.
  */
 import { expect } from "@playwright/test";
 import { present } from "../../present.mjs";
 
 /**
- * Wait for the message an action raises when it lands, in the message box.
+ * Wait for the message that an action raises in the message box when it finishes.
  *
- * The suite asserts messages rather than photographing them: a timer clears a success, so
- * whether it lands in a frame depends on how long the git work took. The snapshot fixture
- * hides the box for that reason, which leaves this as the check that the UI reported the right
- * outcome. An error shows one at a time, so a test that raises a second one dismisses the first.
+ * The suite asserts messages and does not photograph them. A timer clears a success, so
+ * whether the success is in a picture depends on how long the git work took. The snapshot
+ * fixture hides the box for that reason, so this wait is the check that the UI reported the
+ * right outcome. The box shows one error at a time, so a test that raises a second error
+ * dismisses the first.
  *
  * @param {import("@playwright/test").Page} page
  * @param {string} text
@@ -28,12 +29,13 @@ export async function expectMessage(page, text) {
 }
 
 /**
- * Wait for an action's own response, identified by the entry it adds to the Activity panel.
+ * Wait for an action's own response, identified by the entry that the action adds to the
+ * Activity panel.
  *
- * Refresh raises no message, so there is nothing else to wait on: asserting on the new row
- * alone would pass against whatever the page already showed. The entry appears only when the
- * action's own operation ends. The panel is closed unless a test opens it, so this counts the
- * entry rather than asking whether it is visible.
+ * Refresh raises no message, so the entry is the only signal to wait on. An assertion on the
+ * new row alone would pass against whatever the page already showed. The entry appears only
+ * when the action's own operation ends. The panel is closed unless a test opens it, so this
+ * checks that the entry exists, not that it is visible.
  *
  * @param {import("@playwright/test").Page} page
  * @param {string} title
@@ -53,10 +55,10 @@ export const REBASE_ONTO_TRUNK =
   "Rebase this commit and its descendants onto trunk tip";
 
 /**
- * A control's description, wherever the tooltip layer has left it.
+ * A control's description, from whichever attribute holds it.
  *
- * `Tooltip` moves `title` to `data-tip` the first time the pointer crosses a control, and a menu
- * opens under the pointer, so which attribute an entry has depends on where the menu landed.
+ * `Tooltip` moves `title` to `data-tip` the first time the pointer crosses a control. A menu
+ * opens under the pointer, so the attribute that an entry has depends on where the menu opened.
  *
  * @param {import("@playwright/test").Locator} locator
  */
@@ -69,10 +71,10 @@ export async function descriptionOf(locator) {
 /**
  * Click the commit with this subject and wait for its panel to finish loading.
  *
- * The file list is what the wait is on rather than the panel itself: the panel renders
- * from the model already in hand and the files arrive in a second response, so waiting for
- * `#sidebar` alone would race every assertion about a file row. It is also what makes the
- * resize handle appear.
+ * The wait is on the file list, not on the panel itself. The panel renders from the model that
+ * the page already has, and the files arrive in a second response, so a wait for `#sidebar`
+ * alone would race every assertion about a file row. It is also what makes the resize handle
+ * appear.
  *
  * @param {import("@playwright/test").Page} page
  * @param {string} subject
@@ -85,9 +87,9 @@ export async function selectCommit(page, subject) {
 /**
  * An element's box, asserted present.
  *
- * `boundingBox()` answers null for an element that is not rendered, and every caller here
- * has already waited for the element — so a null means the selector stopped matching,
- * which is worth naming rather than reading `.width` off nothing.
+ * `boundingBox()` returns null for an element that is not rendered, and every caller here has
+ * already waited for the element. So a null means that the selector stopped matching. `present`
+ * names the selector in that failure, which reading `.width` off null would not.
  *
  * @param {import("@playwright/test").Page} page
  * @param {string} selector
@@ -109,9 +111,9 @@ export const changesWidth = async page =>
 /**
  * An element's own height in whole pixels, which is what a stored measurement holds.
  *
- * `offsetHeight` rather than a bounding box: the box answers fractions on a scaled display, and
- * a test comparing a dragged height against the restored one would fail on the rounding rather
- * than on the behaviour.
+ * This reads `offsetHeight`, not a bounding box. The box returns fractions on a scaled display,
+ * so a test that compares a dragged height against the restored one would fail on the rounding
+ * and not on the behaviour.
  *
  * @param {import("@playwright/test").Page} page
  * @param {string} selector
@@ -122,7 +124,7 @@ export const heightOf = async (page, selector) =>
     .evaluate(element => /** @type {HTMLElement} */ (element).offsetHeight);
 
 /**
- * Drag the divider between the tree and the commit panel, and answer the width that resulted.
+ * Drag the divider between the tree and the commit panel, and return the resulting width.
  *
  * Leftward travel widens the panel one pixel per pixel, unlike the centred overlay below.
  *
@@ -136,12 +138,12 @@ export async function dragHandle(page, deltaX, steps = 5) {
 }
 
 /**
- * Drag one edge of the changes view by `deltaX` and answer the width that resulted.
+ * Drag one edge of the changes view by `deltaX`, and return the resulting width.
  *
- * The view is centred, so each edge carries the far one with it and the width changes by twice
- * the travel. Which edge matters as well as how far: the same leftward drag widens from the
- * left edge and narrows from the right, and an edge wired to the wrong sign still produces a
- * plausible-looking overlay.
+ * The view is centred, so the far edge moves the same distance the other way, and the width
+ * changes by twice the travel. The edge matters as well as the distance. The same leftward
+ * drag widens the view from the left edge and narrows it from the right edge. An edge wired
+ * to the wrong sign still produces an overlay that looks plausible.
  *
  * @param {import("@playwright/test").Page} page
  * @param {"left" | "right"} side
@@ -154,11 +156,12 @@ export async function dragChangesEdge(page, side, deltaX, steps = 5) {
 }
 
 /**
- * Drag a textarea's own resize grip down by `deltaY`, and answer the height that resulted.
+ * Drag a textarea's own resize grip down by `deltaY`, and return the resulting height.
  *
- * The grip is the browser's, in the bottom-right ~18px of the box, so this presses inside that
- * corner rather than on anything the app draws. Nothing the app listens to fires — the height
- * arrives as an inline style the UA writes, which is what `useStoredHeight` observes.
+ * The browser draws the grip, in the bottom-right ~18px of the box, so this presses inside
+ * that corner and not on anything that the app draws. The drag fires no event that the app
+ * listens to. The browser writes the height as an inline style, and `useStoredHeight` observes
+ * the change.
  *
  * @param {import("@playwright/test").Page} page
  * @param {string} selector
@@ -181,10 +184,9 @@ export async function dragGrip(page, selector, deltaY, steps = 5) {
 /**
  * Press in the middle of `selector` and travel `deltaX` in several moves.
  *
- * Several intermediate moves, not one: a pointer that jumps straight from press to release
- * gives the handler a single `pointermove` to work from, and a browser can coalesce that away
- * entirely. Steps also match what a hand does, so a handler that only happens to work for one
- * big jump fails here.
+ * The drag takes several moves, not one. A pointer that jumps straight from press to release
+ * gives the handler a single `pointermove`, and a browser can coalesce that one away. Steps
+ * also match what a hand does, so a handler that works only for one big jump fails here.
  *
  * @param {import("@playwright/test").Page} page
  * @param {string} selector

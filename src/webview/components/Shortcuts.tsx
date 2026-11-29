@@ -8,8 +8,8 @@ export function Shortcuts() {
   return (
     <div id="keys-body">
       {SHORTCUTS.map(group => (
-        // Wider cells than the legend's: a row of key caps needs more air between the caps
-        // and the sentence than a single badge does.
+        // The cells are wider than the legend's. A row of key caps needs more space between
+        // the caps and the sentence than a single badge does.
         <TableSection
           heading={group.heading}
           cellGap="[&_td]:pr-3"
@@ -19,8 +19,8 @@ export function Shortcuts() {
             <tr key={shortcut.what}>
               <td className="whitespace-nowrap">
                 {/*
-                  Joined by a space, because two key caps with nothing between them touch:
-                  `↑ k` reads as alternatives, `↑k` as a chord.
+                  The key caps are joined by a space, because two caps with nothing between
+                  them touch. `↑ k` reads as alternatives, and `↑k` reads as a chord.
                 */}
                 {shortcut.keys.map((key, index) => (
                   <span key={key}>
@@ -37,9 +37,9 @@ export function Shortcuts() {
         </TableSection>
       ))}
       {/*
-        Typing into the message editor must never trigger these, which is the one rule that is
-        easier to state than to see in the table. A max width because this is a paragraph: a
-        line running the drawer's full width is hard to track back to its start.
+        Typing into the message editor must never trigger a shortcut. That is the one rule that
+        is easier to state than to see in the table. The note has a maximum width because it is
+        a paragraph, and a line as wide as the drawer is hard to follow back to its start.
       */}
       <div className="max-w-160 text-meta text-muted">
         Keys are ignored while a text field has focus, so the message editor and

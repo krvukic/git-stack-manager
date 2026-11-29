@@ -1,9 +1,9 @@
 /**
  * One row's rail gutter, as SVG.
  *
- * The SVG is exactly one row tall and absolutely positioned, so segments meet seamlessly
- * at row boundaries. `railGeometry` decides every coordinate; this only turns them into
- * elements, which is why the geometry is unit tested and this is not.
+ * The SVG is exactly one row tall and absolutely positioned, so segments meet without a gap
+ * at row boundaries. `railGeometry` computes every coordinate, and this component only turns
+ * the coordinates into elements. So the geometry is unit tested and this component is not.
  */
 import type { Rails } from "../graph/rails.mjs";
 
@@ -55,11 +55,11 @@ export function RailGutter({ rails }: { rails: Rails }) {
 }
 
 /**
- * Carry each through-line past the drawn SVG, for when wrapping makes the row taller.
+ * Extends each through-line past the drawn SVG, for a row that wrapping makes taller.
  *
- * Stretching the SVG instead would letterbox its viewBox and float the dot away from the
- * first line's text, since `preserveAspectRatio` centres content in a taller box. These
- * collapse to zero height on a single-line row, so they cost nothing when wrapping is off.
+ * Stretching the SVG instead would letterbox its viewBox and move the dot away from the first
+ * line's text, because `preserveAspectRatio` centres content in a taller box. The fillers
+ * have zero height on a single-line row, so they draw nothing when wrapping is off.
  */
 export function RailFillers({ centres }: { centres: number[] }) {
   return (

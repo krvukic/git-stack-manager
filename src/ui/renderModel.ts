@@ -1,6 +1,7 @@
 /**
- * renderModel — turns a repository snapshot into the rows the smartlog draws.
- * Pure functions only (no git, no vscode) => easy to unit test.
+ * Turns a repository snapshot into the rows that the smartlog draws.
+ *
+ * Pure functions only, with no git and no `vscode`, so they are easy to unit test.
  */
 import { shortSha } from "#core/values";
 import {
@@ -29,17 +30,18 @@ import { MergedBranch, mergedBranches } from "#history/pruneMerged";
 export type UIBranch = {
   name: string;
   sync: BranchSync | null;
-  /** The branch's pull request, which also says where it is in a stack on GitHub. */
+  /** The branch's pull request, which also carries its place in a stack on GitHub. */
   pullRequest: PullRequestStatus | null;
   /**
-   * The upstream is trunk itself rather than a pushed copy of this branch, so the sync
-   * counts measure it against trunk. Excludes the branch trunk resolves to, whose counts
-   * mean what they say. See the computation in `toUI` for how this arises.
+   * True when the upstream is trunk itself and not a pushed copy of this branch, so the sync
+   * counts compare the branch with trunk. False for the local trunk branch, whose counts are
+   * correct as they are. The computation in `toUI` explains how this arises.
    */
   tracksTrunk: boolean;
   /**
-   * Another worktree holds this branch, so no checkout can reach it from here. Null when
-   * it is free. `gotoTarget` turns this into a disabled button naming the directory.
+   * The other worktree that holds this branch, so no checkout can reach the branch from here.
+   * Null when no worktree holds it. `gotoTarget` turns the value into a disabled button that
+   * names the directory.
    */
   worktree: string | null;
   /**
@@ -49,9 +51,9 @@ export type UIBranch = {
    */
   stackLink: StackLinkPreview | null;
   /**
-   * How the stack this branch is in compares with GitHub, or null for a branch with nothing
-   * stacked on it or under it, which keeps its own sync badge. Every branch of a stack carries
-   * the same status, and `top` marks the one whose row shows it.
+   * How the stack that holds this branch compares with GitHub. Null for a branch with no
+   * branch stacked on it or under it, which keeps its own sync badge. Every branch of a stack
+   * carries the same status, and `top` marks the branch whose row shows it.
    *
    * `pending` until the first pull request fetch answers. A status worked out without the pull
    * requests would read *not linked* for a stack that GitHub links, so the branch shows no
@@ -61,18 +63,19 @@ export type UIBranch = {
   /**
    * Why this branch is still here although its pull request merged, or null when its pull
    * request has not merged or the branch can be removed. `keptReason` in `pruneMerged.ts` owns
-   * the wording; the merged badge's tooltip shows it.
+   * the wording, and the merged badge's tooltip shows it.
    */
   mergedKeptReason: string | null;
   /**
-   * The reader's stored choice for the pull request Submit opens for this branch: a draft, or
-   * ready for review. Null while no choice is stored, where the Config setting answers.
+   * The reader's stored choice for the pull request that Submit opens for this branch: a
+   * draft, or ready for review. Null while no choice is stored, and the Config setting applies
+   * then.
    */
   draft: boolean | null;
   /**
-   * Why **Delete branch** refuses this branch, or null when it can go. Computed here for the same
-   * reason as `mergedBranches`: the host owns which branches may go and how each refusal reads, and
-   * the menu only offers or withholds the entry.
+   * Why **Delete branch** refuses this branch, or null when the branch can be deleted.
+   * Computed here for the same reason as `mergedBranches`: the host owns which branches may be
+   * deleted and how each refusal reads, and the menu only offers or withholds the entry.
    */
   deletionRefusal: string | null;
 };
@@ -95,7 +98,7 @@ export type UICommit = {
   subject: string;
   body: string;
   branches: string[];
-  /** Same branches, with sync and pull request detail attached. */
+  /** The same branches, with sync and pull request detail attached. */
   branchDetails: UIBranch[];
   parents: string[];
   isHead: boolean;
@@ -113,19 +116,21 @@ export type Row =
       shortSha: string;
       subject: string;
       trunkRef: string;
-      /** Local branch to check out to reach trunk, or null when there is none. */
+      /** The local branch to check out to reach trunk, or null when no such branch exists. */
       trunkBranch: string | null;
       /** Where that branch is already checked out, when another worktree holds it. */
       trunkBranchWorktree: string | null;
       /**
-       * Commits `trunkBranch` is missing, when it trails the ref this row draws and has
-       * none of its own. Zero when it is current, or when it has local commits — those
-       * put it on the graph as a commit row, which carries the counts itself.
+       * How many commits `trunkBranch` is missing, when it is behind the ref that this row
+       * draws and has no commits of its own. Zero when the branch is current, or when it has
+       * local commits. A branch with local commits gets a commit row on the graph, and that
+       * row carries the counts.
        */
       trunkBranchBehind: number;
       /**
-       * `trunkBranch` points at this row's commit, so the row draws its pill beside the ref.
-       * False when trunk is that branch itself, where a second pill would repeat the first.
+       * True when `trunkBranch` points at this row's commit, so the row draws the branch's
+       * pill beside the ref. False when trunk is that branch itself, because a second pill
+       * would repeat the first.
        */
       trunkBranchAtTip: boolean;
       isHead: boolean;
@@ -137,15 +142,16 @@ export type Row =
       shortSha: string;
       subject: string;
       isHead: boolean;
-      /** A stack forked here. False on a row drawn only because the trunk branch points here. */
+      /** True when a stack forked here. False on a row drawn only for the trunk branch. */
       isForkPoint: boolean;
-      /** The local trunk branch, when it points here: a `main` a fetch left behind. */
+      /** The local trunk branch, when it points here: a `main` that a fetch left behind. */
       trunkBranch: string | null;
       /** Where that branch is already checked out, when another worktree holds it. */
       trunkBranchWorktree: string | null;
       /**
-       * The branch HEAD is on, when HEAD is here on a branch other than `trunkBranch`: one cut
-       * from an old trunk commit and not yet committed to. Null when detached.
+       * The branch that HEAD is on, when HEAD is here on a branch other than `trunkBranch`.
+       * Such a branch was cut from an old trunk commit and has no commit of its own yet. Null
+       * when HEAD is detached.
        */
       headBranch: string | null;
     }
@@ -153,19 +159,20 @@ export type Row =
 
 export type RenderModel = {
   /**
-   * Where the read behind this model came in the order the reads started. A read that began
-   * before a write can answer after the write's own model, and the webview keeps the higher
-   * number, so a slow read never repaints the state from before the write. Zero for a model
-   * built outside the controller.
+   * The place of this model's read in the order in which the reads started. A read that began
+   * before a write can arrive after the write's own model. The webview keeps the model with
+   * the higher number, so a slow read never draws the state from before the write. Zero for a
+   * model built outside the controller.
    */
   sequence: number;
   repoName: string;
-  /** Label of the action Undo would reverse, or null when the stack is empty. */
+  /** The label of the action that Undo would reverse, or null when the undo stack is empty. */
   undoLabel?: string | null;
   /**
-   * Every branch in the tree whose pull request merged: the ones the webview may delete, and
-   * the rest each carrying why it stays. Computed here so the host's rule is the only one: the
-   * webview decides whether to ask, never which branches qualify or how a refusal is phrased.
+   * Every branch in the tree whose pull request merged: the branches that the webview may
+   * delete, and the rest, each with the reason it stays. Computed here so that the host's rule
+   * is the only rule. The webview chooses whether to ask, and never which branches qualify or
+   * how a refusal reads.
    */
   mergedBranches: MergedBranch[];
   /** Why pull request badges are absent, when they are. Null when that status works. */
@@ -179,8 +186,8 @@ export type RenderModel = {
    * Why a new commit needs a branch of its own, or null when HEAD's branch can take it.
    *
    * Computed here for the same reason as `deletionRefusal`: the host owns the rule and its
-   * wording, and the commit form reads it to know whether to insist. Two copies would phrase
-   * the same refusal differently, and the form's copy would be the one nobody tests against a
+   * wording, and the commit form reads it to know whether to require a branch. Two copies
+   * would word the same refusal differently, and nobody would test the form's copy against a
    * real repository.
    */
   commitNeedsBranch: string | null;
@@ -192,11 +199,12 @@ export type RenderModel = {
 };
 
 /**
- * How far the local trunk branch trails the trunk ref, for the trunk row to report.
+ * How many commits the local trunk branch is behind the trunk ref, for the trunk row to
+ * report.
  *
- * Reported only while the branch is purely behind. A branch that is also ahead has
- * commits of its own, so it appears as a commit row with a pill and a `diverged` badge
- * that already carries both counts — saying it twice would read as two separate facts.
+ * Reported only while the branch is behind and not ahead. A branch that is also ahead has
+ * commits of its own, so it appears as a commit row with a pill and a `diverged` badge that
+ * already carries both counts. A second report on the trunk row would read as a separate fact.
  */
 function behindOnTrunkBranch(rawData: RawData): number {
   const sync = rawData.trunkBranchSync;
@@ -241,10 +249,11 @@ function previewStackLink(
 /**
  * The status of every stack of two branches or more, keyed by each branch in it.
  *
- * A stack is found from its top: a branch whose own `stackChain` ends with it. The commits
- * arrive newest first, so a top is met before the branches under it, and a branch that two
- * tops share keeps the status of the first. A branch that is already inside a stack is not
- * taken as a top of its own, which is what a fork point would otherwise be.
+ * A stack is found from its top, which is a branch whose own `stackChain` ends with that
+ * branch. The commits arrive newest first, so the loop reaches a top before the branches under
+ * it, and a branch that two tops share keeps the status of the first top. A branch that is
+ * already inside a stack is not treated as a top of its own. A fork point would otherwise
+ * count as one.
  */
 function statusPerBranch(
   rawData: RawData,
@@ -345,8 +354,8 @@ export function buildModel(
     rawData.commits.map(commit => [commit.sha, commit])
   );
 
-  // A fetch that has not been tried yet. One that failed is not pending: a plain git
-  // repository never gets an answer, and its stacks still have a status.
+  // Pending means that no fetch has been tried yet. A fetch that failed is not pending: a
+  // plain git repository never gets an answer, and its stacks still have a status.
   const stackStatuses = statusPerBranch(
     rawData,
     pullRequests,
@@ -368,11 +377,11 @@ export function buildModel(
           sync,
           pullRequest: pullRequests.get(name) ?? null,
           /*
-           * `git switch -c` off a remote ref adopts it as upstream under git's default
-           * `branch.autoSetupMerge=true`, so a branch cut from origin/main tracks trunk.
-           * Its counts then report trunk's movement — "32 behind", on a branch that was
-           * never pushed. Trunk's own local branch tracks trunk on purpose and is left
-           * alone; `branch.autoSetupMerge=simple` prevents the rest from arising at all.
+           * `git switch -c` from a remote ref sets that ref as the upstream under git's
+           * default `branch.autoSetupMerge=true`, so a branch cut from origin/main tracks
+           * trunk. Its counts then report how far trunk moved: "32 behind", on a branch that
+           * was never pushed. The local trunk branch tracks trunk on purpose, so it is
+           * excluded. `branch.autoSetupMerge=simple` prevents the other cases.
            */
           tracksTrunk:
             !!sync?.upstream &&
@@ -396,17 +405,17 @@ export function buildModel(
   };
 
   /**
-   * Emit the subtree rooted at `sha`, newest row first, so it renders ABOVE the
-   * commit it descends from. Extra siblings are emitted before the first child,
-   * which puts each side branch above the chain it forked from. Horizontal
-   * placement is not decided here — the UI assigns lanes from parent SHAs, since
-   * a per-row depth cannot express two independent stacks sharing a column.
+   * Emit the subtree rooted at `sha`, newest row first, so the subtree is drawn ABOVE the
+   * commit that it descends from. Extra siblings are emitted before the first child, which
+   * puts each side branch above the chain that it forked from. This function does not choose
+   * horizontal placement. The UI assigns lanes from parent SHAs, because a depth per row
+   * cannot express two independent stacks that share a column.
    */
   const emit = (sha: string, output: Row[]): void => {
     const children = (childrenOf.get(sha) ?? []).filter(child =>
       localShas.has(child)
     );
-    // Siblings above the chain, then the first child last so it lands nearest.
+    // Siblings go above the chain. The first child goes last, so it is nearest to its parent.
     for (const child of children.slice(1).reverse()) {
       emit(child, output);
     }
@@ -414,7 +423,7 @@ export function buildModel(
     if (first !== undefined) {
       emit(first, output);
     }
-    // Fork bases and the trunk tip are not local commits; they get their own rows.
+    // Fork bases and the trunk tip are not local commits, so they get rows of their own.
     if (commitBySha.has(sha)) {
       output.push({ type: "commit", commit: toUI(sha) });
     }
@@ -428,8 +437,9 @@ export function buildModel(
   };
 
   /*
-   * The local trunk branch on trunk below the tip gets an anchor row, as a fork base does.
-   * On the tip it rides on the trunk row, and ahead of trunk it is a commit row already.
+   * A local trunk branch that is on trunk below the tip gets an anchor row, as a fork base
+   * does. On the tip, the trunk row draws the branch. Ahead of trunk, the branch already has a
+   * commit row.
    */
   const trunkBranchCommit = rawData.trunkBranchCommit?.onTrunk
     ? rawData.trunkBranchCommit
@@ -463,8 +473,8 @@ export function buildModel(
   };
 
   // Order bases: on-trunk bases sorted newest-first (smallest distance to tip),
-  // then any off-trunk bases. The trunk branch and HEAD join them when no row draws them;
-  // the reader already leaves HEAD out when it sits on the trunk branch's commit.
+  // then any off-trunk bases. The trunk branch and HEAD join the on-trunk bases when no row
+  // draws them. The reader already leaves HEAD out when HEAD is on the trunk branch's commit.
   const extraAnchors = [trunkBranchBelowTip, rawData.headCommit].filter(
     (anchor): anchor is BaseInfo =>
       !!anchor?.onTrunk &&
@@ -492,7 +502,7 @@ export function buildModel(
         rawData.trunkBranch !== rawData.trunkRef,
       isHead: rawData.headSha === rawData.trunkTip.sha,
     });
-    // A stack forked directly off the tip sits above it, so it splices in before the tip row.
+    // A stack that forked off the tip itself is drawn above it, so its rows go in before it.
     if (onTrunkBases.some(base => base.sha === rawData.trunkTip?.sha)) {
       rows.splice(rows.length - 1, 0, ...subtreeOf(rawData.trunkTip.sha));
     }

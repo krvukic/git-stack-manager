@@ -1,13 +1,13 @@
 /**
  * Pull.
  *
- * The happy path is one assertion. The value is in the refusals: pull is the one action
- * here that brings in someone else's work, and every way it can go wrong either loses
- * local commits or overwrites uncommitted files. Each test therefore asserts that the
- * refusal left the repository exactly as it was, not merely that it threw.
+ * One assertion covers the success case. The refusals matter more. Pull is the one action
+ * here that brings in someone else's work, and each of its failures would either lose local
+ * commits or overwrite uncommitted files. So each test asserts that the refusal left the
+ * repository exactly as it was, and not only that pull threw.
  *
- * Which local branch the trunk row offers, and how far behind it runs, live in
- * `trunk.test.mjs`.
+ * `trunk.test.mjs` covers which local branch the trunk row offers, and how far behind that
+ * branch is.
  */
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -23,8 +23,7 @@ import {
 } from "./repoFixture.mjs";
 
 /**
- * A repository plus a teammate's clone, so a push from the clone is what leaves the
- * first one behind.
+ * A repository plus a teammate's clone. A push from the clone leaves the repository behind.
  *
  * @param {import("node:test").TestContext} t
  * @param {string} prefix
@@ -57,7 +56,7 @@ test("pulling an already-current branch reports zero rather than failing", async
 
   const outcome = await repository.pull();
 
-  // Zero is a real answer, not an error: the button ran a fetch, and the UI says so.
+  // Zero is a result, not an error. The button ran a fetch, and the UI reports it.
   assert.equal(outcome.commits, 0);
   assert.equal(shaOf(repo, "main"), before);
 });
@@ -68,8 +67,8 @@ test("a diverged branch is refused, keeping the local commit", async t => {
   commitFile(repo, "mine.txt", "mine\n", "my work");
   const before = shaOf(repo, "main");
 
-  // Fast-forward only, always. A merge commit or a silent rebase of the local commit is
-  // a history decision the user did not ask a Pull button to make.
+  // Pull only ever fast-forwards. A merge commit or a silent rebase of the local commit
+  // changes history, and the user did not ask the Pull button for that.
   await assert.rejects(() => repository.pull(), /cannot fast-forward/i);
 
   assert.equal(shaOf(repo, "main"), before, "the local commit is still there");
@@ -88,7 +87,7 @@ test("a dirty working copy is refused before anything is fetched into it", async
   assert.equal(statusOf(repo), "M base.txt", "the edit is untouched");
 });
 
-test("the refusal names the files it is about", async t => {
+test("the refusal names the uncommitted files", async t => {
   const { repo, repository } = buildFixture(t, "gsm-pull-names-");
   const files = ["a.txt", "b.txt", "c.txt", "d.txt"];
   for (const name of files) {
@@ -100,23 +99,24 @@ test("the refusal names the files it is about", async t => {
     writeFileSync(join(repo, name), "edited\n");
   }
 
-  // The guard runs before the fetch, so what the branch is doing does not enter into it.
-  // Sending the reader to `git status` to learn which file the message meant is a round trip
-  // the refusal can spare them; forty names would fill the message box instead.
+  // The guard runs before the fetch, so the state of the branch does not affect the refusal.
+  // The refusal names the files, so the reader does not need `git status` to learn which
+  // file the message meant. It names only two, because forty names would fill the message
+  // box.
   await assert.rejects(() => repository.pull(), /a\.txt, b\.txt and 2 more/);
 });
 
-test("an untracked file does not stand between a branch and its remote", async t => {
+test("pull fast-forwards while a file is untracked", async t => {
   const { repo, other, repository } = buildFixture(
     t,
     "gsm-pull-untracked-file-"
   );
   pushFromClone(other, "theirs.txt", "their work");
-  // The bug this pins: one scratch file in the working copy — a log, an editor's
-  // leftover — and Pull refused outright, so a branch behind stayed behind with no way
-  // through the button. Nothing a fast-forward writes can touch a path git is not
-  // tracking, and the one case that would, an incoming commit adding that same path,
-  // `merge --ff-only` refuses itself, naming the file.
+  // The bug that this test guards against: with one scratch file in the working copy, such
+  // as a log or an editor's leftover file, Pull refused. A branch that was behind stayed
+  // behind, and the button could not move it. A fast-forward writes no path that git does
+  // not track. The one exception is an incoming commit that adds the same path, and
+  // `merge --ff-only` refuses that case itself and names the file.
   writeFileSync(join(repo, "scratch.log"), "noise\n");
 
   const outcome = await repository.pull();
@@ -137,7 +137,7 @@ test("a detached HEAD is refused with what to do about it", async t => {
   await assert.rejects(() => repository.pull(), /detached/i);
 });
 
-test("a branch tracking nothing is refused rather than guessing a remote", async t => {
+test("a branch that tracks nothing is refused, and pull guesses no remote", async t => {
   const { repo, repository } = buildFixture(t, "gsm-pull-untracked-");
   run(repo, "git", ["switch", "-qc", "solo"]);
   commitFile(repo, "solo.txt", "solo\n", "solo work");

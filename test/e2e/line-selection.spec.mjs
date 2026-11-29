@@ -1,9 +1,10 @@
 /**
- * Choosing some lines of an uncommitted file, and what the choice becomes.
+ * Choosing some lines of an uncommitted file, and what a commit or an amend does with the
+ * choice.
  *
- * Each rewrite asserts the git state as well as the screen, as `operations.spec.mjs` does: the
- * overlay can show the right boxes ticked while the host writes the wrong lines, and only the
- * blobs tell the two apart.
+ * Each test of a rewrite asserts the git state as well as the screen, as `operations.spec.mjs`
+ * does. The overlay can show the right boxes ticked while the host writes the wrong lines, and
+ * only the blobs show the difference.
  */
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -77,11 +78,12 @@ test("leaving one line out commits the rest and keeps it in the working copy", a
     locator: smartlog.locator("#changes"),
   });
 
-  // The form sits under the list the overlay covers, so Commit… hands over to it.
+  // The overlay covers the place where the commit form opens, so Commit… closes the overlay
+  // and opens the form.
   await smartlog.locator("#btn-changes-commit").click();
   await expect(smartlog.locator("#changes.open")).toBeHidden();
   await expect(smartlog.locator("#commit-form")).toBeVisible();
-  // The choice outlives the overlay: the row says how much of the file goes in.
+  // The choice holds after the overlay closes. The row shows how many lines of the file go in.
   await expect(rowOf(smartlog, "src/trim.js").locator(".linecount")).toHaveText(
     "3 of 4 lines"
   );
@@ -105,13 +107,13 @@ test("leaving one line out commits the rest and keeps it in the working copy", a
   expect(
     await demoRepository.git(["diff", "--unified=0", "--no-color", "HEAD"])
   ).toContain("\n+export const leftOut = 2;");
-  // The committed lines are gone from the working copy, so their choice is too.
+  // The working copy no longer has the committed lines, so the row shows no choice.
   await expect(
     rowOf(smartlog, "src/trim.js").locator(".linecount")
   ).toHaveCount(0);
 });
 
-test("shift-click sets a range, and a hunk's box takes every line back", async ({
+test("shift-click sets a range, and a hunk's box chooses every line again", async ({
   demoRepository,
   smartlog,
 }) => {
@@ -126,7 +128,7 @@ test("shift-click sets a range, and a hunk's box takes every line back", async (
   await expect(smartlog.locator("#changes-count")).toHaveText(
     "1 of 1 file, 1 of 4 lines chosen"
   );
-  // The removal is the one line the range skipped, so it is the one still chosen.
+  // The removal is the one line that the range skipped, so it is the only line still chosen.
   await expect(lineBoxOf(smartlog, "replace(")).toBeChecked();
   expect(await isIndeterminate(smartlog.locator("#changes .pickhunk"))).toBe(
     true
@@ -139,7 +141,7 @@ test("shift-click sets a range, and a hunk's box takes every line back", async (
     rowOf(smartlog, "src/trim.js").locator(".linecount")
   ).toHaveCount(0);
 
-  // Leaving every line out is unticking the file, which the sidebar's box shows.
+  // Leaving every line out unticks the file, and the sidebar's box shows it.
   await smartlog.locator("#changes .pickhunk").click();
   await expect(smartlog.locator("#changes-count")).toHaveText(
     "0 of 1 file, 0 of 4 lines chosen"
@@ -154,7 +156,7 @@ test("amending chosen lines into a commit below HEAD from the overlay's picker",
   demoRepository,
   smartlog,
 }) => {
-  // parse-dates sits above parse-utils, so parse-utils is one of the commits HEAD stands on.
+  // parse-dates is stacked on parse-utils, so parse-utils is one of the commits below HEAD.
   await demoRepository.git(["checkout", "parse-dates"]);
   const stripPath = join(demoRepository.path, "src", "strip.js");
   const committed = await demoRepository.git(["show", "HEAD:src/strip.js"]);
@@ -165,7 +167,7 @@ test("amending chosen lines into a commit below HEAD from the overlay's picker",
   await expect(smartlog.locator("#changes .pickline")).toHaveCount(2);
   await lineBoxOf(smartlog, "// stays").click();
 
-  // HEAD and each commit under it, and nothing from a sibling stack.
+  // The picker lists HEAD and each commit below it, and no commit from a sibling stack.
   const picker = smartlog.locator("#changes-amend-target");
   await expect(picker.locator("option").first()).toContainText("HEAD");
   const target = picker.locator("option", { hasText: "add parseList" });
@@ -185,7 +187,7 @@ test("amending chosen lines into a commit below HEAD from the overlay's picker",
   expect(await demoRepository.git(["show", "parse-utils:src/strip.js"])).toBe(
     `${committed}\n// folded down`
   );
-  // The descendant carries the folded line, and the line left out is still only on disk.
+  // The descendant has the folded line too, and the line left out is still only on disk.
   expect(await demoRepository.git(["show", "parse-dates:src/strip.js"])).toBe(
     `${committed}\n// folded down`
   );
@@ -197,7 +199,7 @@ test("amending chosen lines into a commit below HEAD from the overlay's picker",
   ).toContain("\n+// stays");
 });
 
-test("a file changed on disk after its lines were chosen goes back to whole", async ({
+test("a file that changed on disk after its lines were chosen has every line chosen again", async ({
   demoRepository,
   smartlog,
 }) => {
@@ -212,7 +214,8 @@ test("a file changed on disk after its lines were chosen goes back to whole", as
     "3 of 4 lines"
   );
 
-  // An edit shifts the numbers the choice names, so keeping it would leave out another line.
+  // An edit shifts the line numbers that the choice names, so keeping the choice would leave
+  // out a different line.
   await writeFile(trimPath, `// a new first line\n${TRIM_AFTER}`);
   await smartlog.locator("#btn-refresh").click();
   await expectLogEntry(smartlog, "Refresh");

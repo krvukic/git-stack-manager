@@ -1,10 +1,10 @@
 /**
  * The modifier that opens a file behind the panel instead of in front of it.
  *
- * The platform split is the whole content of these: macOS gives Control-click to the
+ * These tests cover the platform split and nothing else. macOS gives Control-click to the
  * secondary menu, so a rule that accepted either modifier everywhere would fire on a
- * right-click there. The user agent is a parameter for exactly this reason — both platforms
- * are reachable from one process.
+ * right-click there. The user agent is a parameter for that reason: one process can test both
+ * platforms.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -34,7 +34,7 @@ test("Control opens a background tab off a Mac, where Command is not a key", () 
   assert.equal(opensInBackground(COMMAND, LINUX), false);
 });
 
-test("the tooltip names the key the reader's own keyboard prints", () => {
+test("the tooltip names the key that is printed on the reader's own keyboard", () => {
   assert.equal(backgroundModifierName(MAC), "⌘");
   assert.equal(backgroundModifierName(LINUX), "Ctrl");
 });

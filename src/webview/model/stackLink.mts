@@ -1,8 +1,9 @@
 /**
  * What the message reports after a stack's pull requests are linked on GitHub.
  *
- * The host says what the link amounted to. These functions only word it, apart from the
- * component that raises the message, so each sentence is assertable without a tree.
+ * The host reports what the link did. These functions only word that outcome. They are
+ * separate from the component that raises the message, so a test can assert each sentence
+ * without a tree.
  */
 export type StackLinkOutcome = {
   kind: "create" | "extend" | "rebuild" | "current";
@@ -36,10 +37,10 @@ export function linkReport(outcome: StackLinkOutcome): string {
 }
 
 /**
- * The clause Submit stack appends about the link that follows it.
+ * The clause that Submit stack appends about the link that follows the submit.
  *
- * Empty when there was nothing to link, and when GitHub already linked the stack: a submit
- * that changed nothing about the link has nothing to add about it.
+ * Empty when there was nothing to link, and when GitHub already linked the stack. A submit
+ * that did not change the link reports nothing about it.
  */
 export function submittedLinkNote(
   link: StackLinkOutcome | { error: string } | null

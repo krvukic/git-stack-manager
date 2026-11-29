@@ -1,11 +1,11 @@
 /**
  * A checkbox that can also show "some": a file with a few of its lines left out, or a hunk with a
- * few of them. HTML has no attribute for that state, only the `indeterminate` property, so it is
- * set on the element after each render.
+ * few of them. HTML has no attribute for that state, only the `indeterminate` property, so the
+ * effect below sets the property on the element after each render.
  *
- * `onToggle` carries the shift key, which is how a line's box extends a range. A checkbox's change
- * event does not report it, so the click is handled instead. React still owns `checked`, and
- * `readOnly` tells it the click is handled elsewhere.
+ * `onToggle` receives the shift key, which a line's box uses to extend a range. A checkbox's
+ * change event does not report the key, so the component handles the click instead. React still
+ * owns `checked`, and `readOnly` tells React that the click is handled elsewhere.
  */
 import { useLayoutEffect, useRef } from "react";
 import { classes } from "../classes";
@@ -22,7 +22,7 @@ export function Checkbox({
   label: string;
   className?: string;
   disabled?: boolean;
-  /** Runs with whether the box becomes checked; "some" becomes checked. */
+  /** Receives whether the box becomes checked. A box that shows "some" becomes checked. */
   onToggle: (checked: boolean, shiftKey: boolean) => void;
 }) {
   const box = useRef<HTMLInputElement>(null);

@@ -1,10 +1,10 @@
 /**
  * What the discard confirmation promises, per status letter.
  *
- * The letters that delete the file are the content of these tests, because getting one wrong
- * promises the reader a restore and then removes the file. `A` is the letter to watch: it reads
- * as "added" and sits with untracked rather than with modified, since a staged addition has no
- * committed version to go back to either.
+ * These tests cover the letters that delete the file, because a wrong letter promises the
+ * reader a restore and then removes the file. `A` is the letter to watch. It reads as "added",
+ * and it belongs with untracked and not with modified, because a staged addition has no
+ * committed version to restore either.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -18,8 +18,9 @@ test("an untracked file and a staged addition are deleted", () => {
   assert.equal(discardDeletesFile("A"), true);
 });
 
-test("every letter with a committed version behind it restores instead", () => {
-  // A rename restores too: HEAD holds the file under its old name, which is where it goes back.
+test("every letter that has a committed version restores the file instead", () => {
+  // A rename restores too. HEAD holds the file under its old name, and the file returns to
+  // that name.
   for (const status of ["M", "D", "R", "C", "T"]) {
     assert.equal(discardDeletesFile(status), false, status);
   }

@@ -1,11 +1,11 @@
 /**
- * deleteBranch — remove one local branch, leaving its commits where they are.
+ * `deleteBranch` removes one local branch and leaves its commits where they are.
  *
  * A deletion takes the branch's commits out of the tree and leaves the commits themselves in the
  * object store, reachable from the reflog. **Undo** recreates the branch, because undo restores the
  * refs that a mutation moved. That recovery is why the menu entry asks for no confirmation, and why
- * it draws no `-d`/`-D` distinction: git's `-d` guards against an unmerged branch; that case is
- * recoverable here, so the message reports it rather than refusing the click.
+ * it makes no `-d`/`-D` distinction. Git's `-d` guards against an unmerged branch, but that case is
+ * recoverable here, so `deleteBranch` reports it in the message and does not refuse.
  *
  * `update-ref` names the sha that the snapshot read, so a branch that gained a commit between the
  * snapshot and the click keeps that commit rather than losing it to a stale view of the tree.
@@ -102,7 +102,7 @@ export async function deleteBranch(
   }
   const reflogOnly = await onlyInReflog(git, branch, sha);
   await git.run(["update-ref", "-d", `refs/heads/${branch}`, sha]);
-  // Absent for a branch that never had an upstream, which is not a failure.
+  // The section is absent for a branch that never had an upstream, and that is not a failure.
   await git.tryRun(["config", "--remove-section", `branch.${branch}`]);
   return { branch, sha, onlyInReflog: reflogOnly };
 }

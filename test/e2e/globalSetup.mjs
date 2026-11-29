@@ -1,10 +1,9 @@
 /**
  * Build the demo repository once, up front, and remove it when the run ends.
  *
- * Each test copies the template rather than regenerating it: the generator spends
- * ~330ms in git subprocesses, a copy of the 1.2MB result takes single-digit
- * milliseconds. Returning the teardown function is how Playwright asks for the
- * template to be cleaned up, so a run leaves nothing behind in the temp
+ * Each test copies the template and does not regenerate it. The generator spends ~330ms in git
+ * subprocesses, but a copy of the 1.2MB result takes single-digit milliseconds. Playwright runs
+ * the function that `globalSetup` returns as the teardown, so a run leaves nothing in the temp
  * directory.
  */
 import { rmSync } from "node:fs";

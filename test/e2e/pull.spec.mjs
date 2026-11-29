@@ -1,10 +1,10 @@
 /**
  * The Pull button.
  *
- * Each test moves `main` back and reopens, which the demo repository makes cheap: its origin
- * is a local bare clone, so the fetch is real and costs nothing. Three of the four are
- * refusals, because Pull only ever fast-forwards — what matters there is that it names a
- * cause the reader can act on rather than failing quietly.
+ * Each test moves `main` back and reopens. The demo repository makes that cheap: its origin is
+ * a local bare clone, so the fetch is real and costs nothing. Pull only fast-forwards, so two
+ * of the tests cover a refusal. A refusal has to name a cause that the reader can act on, and
+ * must not fail quietly.
  */
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -26,8 +26,8 @@ test("Pull fast-forwards the branch and reports how many commits arrived", async
     await demoRepository.git(["rev-parse", "origin/main"])
   );
 
-  // A second pull has nothing to do, and reports that rather than erroring: the button
-  // ran a fetch either way, so silence would leave that ambiguous.
+  // A second pull has nothing to do, and reports that instead of an error. The button ran a
+  // fetch either way, so no message would leave the outcome unclear.
   await smartlog.locator("#btn-pull").click();
   await expectMessage(smartlog, "already up to date");
 });
@@ -36,9 +36,9 @@ test("Pull ignores an untracked file, which no fast-forward can overwrite", asyn
   demoRepository,
   smartlog,
 }) => {
-  // The reported bug, end to end: a single scratch file in the working copy — a log, an
-  // editor's leftover — and the button refused, so a branch four commits behind stayed
-  // behind with nothing on screen offering a way through.
+  // This is the reported bug, end to end. One scratch file in the working copy, such as a log
+  // or an editor's leftover file, made the button refuse. A branch four commits behind then
+  // stayed behind, and nothing on screen offered a way forward.
   await demoRepository.git(["checkout", "main"]);
   await demoRepository.git(["reset", "--hard", "origin/main~2"]);
   await writeFile(join(demoRepository.path, "scratch.log"), "noise\n");
@@ -55,7 +55,7 @@ test("Pull ignores an untracked file, which no fast-forward can overwrite", asyn
   );
 });
 
-test("Pull refuses a tracked edit and names the file in the way", async ({
+test("Pull refuses a tracked edit and names the edited file", async ({
   demoRepository,
   smartlog,
 }) => {
@@ -68,8 +68,8 @@ test("Pull refuses a tracked edit and names the file in the way", async ({
   await reopen(smartlog);
 
   await smartlog.locator("#btn-pull").click();
-  // Naming the path is the difference between a refusal a reader can act on and a trip to
-  // `git status` to find out which file the message meant.
+  // A refusal that names the path lets the reader act on it. Without the path, the reader
+  // has to run `git status` to find which file the message meant.
   await expectMessage(smartlog, "src/slugify.js");
 });
 
@@ -84,8 +84,9 @@ test("Pull refuses a diverged branch and changes nothing", async ({
   await reopen(smartlog);
 
   await smartlog.locator("#btn-pull").click();
-  // Fast-forward only: a merge commit or a silent rebase is a history decision a Pull
-  // button should not make, so it names the counts and points at Rebase instead.
+  // Pull only fast-forwards. A merge commit or a silent rebase changes history, and that
+  // choice belongs to the reader and not to a Pull button. So the refusal names the counts
+  // and points to Rebase.
   await expectMessage(smartlog, "cannot fast-forward");
 
   expect(await demoRepository.git(["rev-parse", "main"])).toBe(before);

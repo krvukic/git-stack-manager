@@ -1,16 +1,17 @@
 /**
- * A width someone chose: kept across loads, and re-fitted to the window it is drawn in.
+ * A width that someone chose: kept across loads, and re-fitted to the window it is drawn in.
  *
- * Two surfaces take a width — the commit panel and the changes overlay — and both need the
- * same three-part shape, which is the reason this is a hook rather than state in each one.
+ * The commit panel and the changes overlay each take a width, and both need the same
+ * three-part shape, so the shape is a hook and not state in each component.
  *
- * The request and the applied width are separate values. A window too narrow to hold the
- * chosen width clamps what is applied and keeps what was asked for, so widening the window
- * restores the reader's choice rather than leaving the panel at whatever the smallest window
- * allowed. Storing the clamped width instead would make every narrow moment permanent.
+ * The requested width and the applied width are separate values. In a window too narrow to
+ * hold the chosen width, the hook clamps the applied width and keeps the requested one. So
+ * widening the window restores the reader's choice, and the panel does not stay at whatever
+ * the smallest window allowed. Storing the clamped width would make every narrow moment
+ * permanent.
  *
- * The clamp runs per render rather than in an effect, so a window resize never paints a width
- * this window cannot hold.
+ * The clamp runs on every render and not in an effect, so a window resize never paints a
+ * width that this window cannot hold.
  */
 import { useCallback, useEffect, useState } from "react";
 
@@ -19,14 +20,14 @@ export function useStoredWidth({
   clamp,
   store,
 }: {
-  /** The stored width, or a default. Read once, so a later write cannot fight the drag. */
+  /** The stored width, or a default. Read once, so a later write cannot disturb the drag. */
   initial: () => number;
   clamp: (width: number, viewportWidth: number) => number;
   store: (width: number) => void;
 }): {
-  /** What to draw, which a narrow window can hold below the request. */
+  /** The width to draw. A narrow window can hold it below the requested width. */
   width: number;
-  /** The window, for a handle that reports the bounds it is working within. */
+  /** The window's width, for a handle that reports the bounds that it works within. */
   viewportWidth: number;
   onResize: (width: number, persist: boolean) => void;
 } {
@@ -41,9 +42,9 @@ export function useStoredWidth({
   const onResize = useCallback(
     (width: number, persist: boolean) => {
       setRequestedWidth(width);
-      // Only on release, not per move: a drag would otherwise write to storage on every
-      // frame. `window.innerWidth` rather than the state above, because a persist can land
-      // in the same tick as a resize and the state is a render behind.
+      // Store only on release, not on each move, or a drag would write to storage on every
+      // frame. Read `window.innerWidth` and not the state above, because a persist can
+      // arrive in the same tick as a resize, when the state is a render behind.
       if (persist) {
         store(clamp(width, window.innerWidth));
       }

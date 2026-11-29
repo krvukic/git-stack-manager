@@ -1,9 +1,10 @@
 /**
  * A headed table of rows: the legend's badge explanations and the shortcuts' key caps.
  *
- * A table rather than a flex grid because the columns must line up down the whole group — the
+ * A table and not a flex grid, because the columns must line up down the whole group: the
  * reader scans the sentences, not the samples beside them. The gap after each cell is the one
- * thing the two callers disagree on, and each says why where it passes it.
+ * thing that differs between the two callers, and `Shortcuts` explains its wider gap where it
+ * passes it.
  */
 import { classes } from "../classes";
 import { FieldLabel } from "./Field";

@@ -1,26 +1,25 @@
 /**
- * Show a described element's text on hover, in an element of our own.
+ * Shows a described element's text on hover, in an element of our own.
  *
- * The browser's `title` popup was doing this before, badly: it waits about a second,
- * cannot be styled, is drawn outside the page, and — the reason this exists — is
- * invisible to any test, so none of the descriptions could be asserted.
+ * The browser's `title` popup did this before, badly. It waits about a second, cannot be
+ * styled, and is drawn outside the page. It is also invisible to any test, so none of the
+ * descriptions could be asserted, and that is the reason this component exists.
  *
- * Still delegated from the document rather than driven by props. Every described control
- * would otherwise need to route its hover through here, and the components that need it
- * most are the deepest — a file row's icon buttons, a badge inside a pill group. One
- * listener at the root cannot fall out of step with them. The source of the text is
- * `data-tip` when present and `title` otherwise, so a component may use either; `title`
- * is moved onto `data-tip` on first hover, which is what suppresses the native popup
- * underneath.
+ * The tooltip listens on the document and is not driven by props. Every described control
+ * would otherwise need to route its hover through here, and the components that need the
+ * tooltip most are the deepest ones, such as a file row's icon buttons or a badge inside a
+ * pill group. One listener at the root covers all of them. The text comes from `data-tip`
+ * when present and from `title` otherwise, so a component may use either. The first hover
+ * moves `title` onto `data-tip`, which suppresses the native popup.
  *
- * The move happens on `mouseover` itself, ahead of the delay. A browser reads `title` for its
- * own popup while it handles a mouse move, so a `title` still present once the handlers return
- * can raise that popup over a resting pointer, however soon afterwards it is removed.
+ * The move happens on `mouseover` itself, before the delay. A browser reads `title` for its
+ * own popup while it handles a mouse move. A `title` that is still present when the handlers
+ * return can raise that popup over a resting pointer, however soon afterwards it is removed.
  */
 import { useEffect, useRef, useState } from "react";
 import { classes } from "../classes";
 
-/** A delay, so sweeping across a row of buttons does not flash a tooltip for each. */
+/** A delay, so moving the pointer across a row of buttons does not flash a tooltip for each. */
 const TIP_DELAY = 350;
 
 type Placement = { top: number; left: number };
@@ -42,7 +41,7 @@ function describedAncestor(node: EventTarget | null): HTMLElement | null {
     if (!element.dataset) {
       continue;
     }
-    // A `title` that React set again after a change outranks the copy made from the old one.
+    // A `title` that React set again after a change replaces the copy made from the old one.
     if (element.title) {
       element.dataset.tip = element.title;
       element.removeAttribute("title");
@@ -96,8 +95,8 @@ export function Tooltip() {
       }
     };
 
-    // Keyboard users get the same text: focus is their hover, and it shows at once
-    // because a keyboard has no equivalent of sweeping past.
+    // Keyboard users get the same text, because focus is their hover. The tooltip shows at
+    // once, because a keyboard has no equivalent of moving the pointer past a control.
     const onFocusIn = (event: FocusEvent) => {
       const element = describedAncestor(event.target);
       if (element) {
@@ -105,8 +104,8 @@ export function Tooltip() {
       }
     };
 
-    // A tooltip left hanging over a dialog that opened, or after the thing it described
-    // was clicked away, is worse than none.
+    // A tooltip that stays over a dialog that opened, or after the control it described is
+    // gone, is worse than none.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         hide();
@@ -117,8 +116,8 @@ export function Tooltip() {
     document.addEventListener("mouseout", onMouseOut);
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", hide);
-    // Any button, in the capture phase: a right-click raises no `click`, and the menu it opens
-    // must not appear under a tooltip, or under one whose delay was still running.
+    // Any mouse button, in the capture phase. A right-click raises no `click`, and the menu it
+    // opens must not appear under a tooltip, or under one whose delay was still running.
     document.addEventListener("pointerdown", hide, true);
     document.addEventListener("contextmenu", hide, true);
     document.addEventListener("click", hide);
@@ -137,9 +136,9 @@ export function Tooltip() {
   }, []);
 
   /**
-   * Measured after it is shown and filled, since both affect its size. Placed below the
-   * element, flipped above when that would leave the viewport, and pulled left when it
-   * would overflow the right edge — a tooltip half off screen explains nothing.
+   * Measures the tooltip after it is shown and filled, because both affect its size. Places it
+   * below the element, or above the element when it would leave the viewport, and moves it
+   * left when it would overflow the right edge. A tooltip half off screen explains nothing.
    */
   useEffect(() => {
     if (text === null || !tip.current || !target.current) {
@@ -166,9 +165,8 @@ export function Tooltip() {
       id="tip"
       role="tooltip"
       ref={tip}
-      // Above every panel and overlay, since it describes controls inside them.
-      // `pointer-events-none` keeps it from ever intercepting the click the hover was leading
-      // up to.
+      // Above every panel and overlay, because it describes controls inside them.
+      // `pointer-events-none` stops it from ever intercepting the click that follows the hover.
       className={classes(
         "pointer-events-none fixed z-40 max-w-85 rounded-sm border border-edge bg-card px-2 py-1.25",
         "text-meta/tip text-fg shadow-[0_4px_14px_rgba(0,0,0,0.45)]",

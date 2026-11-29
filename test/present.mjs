@@ -1,13 +1,13 @@
 /**
- * `present` — assert a lookup found something, and narrow it for everything after.
+ * `present` asserts that a lookup found a value, and narrows the value for the code after it.
  *
  * `strictNullChecks` reports roughly two hundred property reads across the suite that
- * follow a `find`, a `get`, or an index — each one a value the fixture guarantees and the
- * compiler cannot see. Silencing them with `?.` would weaken the assertions, and a
- * non-null assertion would keep the failure a `Cannot read properties of undefined`
- * naming no value.
+ * follow a `find`, a `get`, or an index. The fixture guarantees each of those values, but the
+ * compiler cannot see that. `?.` would silence the reports and weaken the assertions. A
+ * non-null assertion would leave the failure as `Cannot read properties of undefined`, which
+ * names no value.
  *
- * This is the third option, and the reason turning the flag on was worth it: the check
+ * `present` is the third option, and it is why turning the flag on was worth it. The check
  * runs where the lookup happens, so a fixture that stops producing `feature-a` fails
  * with "no commit on feature-a" instead of a dereference twelve lines later.
  *
@@ -24,10 +24,10 @@ export function present(value, what) {
 }
 
 /**
- * The commit carrying a branch pill, which is how the fixture tests name one.
+ * The commit that carries a branch's pill. The fixture tests name a commit by its branch.
  *
- * One branch per commit is the model this extension draws, so the branch name is the
- * stable handle — a sha changes on every rewrite, and these tests rewrite history.
+ * This extension draws one branch per commit, so the branch name is the stable handle. A sha
+ * changes on every rewrite, and these tests rewrite history.
  *
  * @param {import("#git/snapshot").RawData} snapshot
  * @param {string} branch

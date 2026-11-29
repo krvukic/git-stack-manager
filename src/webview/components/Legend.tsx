@@ -1,8 +1,8 @@
 /**
- * The legend: every pill and badge the tree can draw, and what each one means.
+ * The legend: every pill and badge that the tree can draw, and what each one means.
  *
- * The components that draw the tree build each sample, from a real branch detail, so a badge
- * whose colour, glyph, or wording changes cannot go on being explained the old way here. The
+ * The components that draw the tree build each sample from a real branch detail. So when a
+ * badge's colour, glyph, or wording changes, the legend's sample changes with it. The
  * character cap clips nothing here either: `graph.css` scopes it to `.row`, and a legend that
  * abbreviated its own examples would explain less than it shows.
  */
@@ -13,12 +13,12 @@ import { Badge, BranchPills, Pill } from "./Pills";
 import { TableSection } from "./TableSection";
 
 /**
- * One row's sample, drawn by whichever component owns it in the tree.
+ * One row's sample, drawn by the component that draws it in the tree.
  *
- * Trunk's behind badge is built here rather than in `legend.mts`, which the unit suite
- * loads as source: node strips its types instead of compiling it, and a value import of a
- * sibling `.mts` module does not resolve under that. The legend carries the arguments; the
- * badge itself comes from the same function the trunk row calls.
+ * Trunk's behind badge is built here and not in `legend.mts`, which the unit suite loads as
+ * source. Node strips the types from `legend.mts` instead of compiling it, and a value import
+ * of a sibling `.mts` module does not resolve that way. The legend carries the arguments, and
+ * the badge itself comes from the same function that the trunk row calls.
  */
 function LegendSample({
   row,
@@ -39,9 +39,8 @@ function LegendSample({
 }
 
 /**
- * The samples carry real pull request badges, which are clickable in the tree. Here they
- * have no URL, so `onOpenUrl` is a no-op — left unwired on purpose rather than opening
- * nothing.
+ * The samples carry real pull request badges, which are clickable in the tree. Here the
+ * badges have no URL, so `onOpenUrl` is a no-op. It is left unconnected on purpose.
  */
 export function Legend() {
   const noop = () => {};

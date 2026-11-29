@@ -1,11 +1,12 @@
 /**
- * The lines, curves, and dots one row draws once its lane is known.
+ * The lines, curves, and dots that one row draws once its lane is known.
  *
- * Almost everything here traces back to one bug: a rail that crossed the row at text height
- * and struck through the subject beside it. The fix moved the bend into the gutter and made
- * the text indent for the widest lane a rail reaches rather than the row's own, so those two
- * tests are the ones that would catch a regression. The rest pin the scaling, since the
- * Config drawer changes the row height under all of it.
+ * Almost every test here comes from one bug: a rail that crossed the row at text height and
+ * struck through the subject beside it. The fix moved the bend into the gutter. It also made
+ * the text indent for the widest lane that a rail reaches, and not for the row's own lane.
+ * The two tests of that fix are the ones that would catch a regression. The rest cover the
+ * scaling, because the Config drawer changes the row height that every measurement here
+ * depends on.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -22,7 +23,7 @@ import { present } from "./present.mjs";
 const ROW_HEIGHT = 26;
 
 /**
- * The dot a row draws. Only an ellipsis draws none, and the one test that covers that
+ * The dot that a row draws. Only an ellipsis draws none, and the one test that covers that
  * reads `.node` directly.
  *
  * @param {Parameters<typeof railGeometry>} args
@@ -49,9 +50,9 @@ test("a chained commit draws one straight vertical through its own lane", () => 
 });
 
 /**
- * The bug the curve's control points were rewritten for. A fork that turned inside the
- * child lane crossed the row between y=6.5 and y=8.7 — through the subject beside it —
- * so the curve now leaves along the top edge and descends only once it has arrived.
+ * The bug that the curve's control points were rewritten for. A fork that turned inside the
+ * child lane crossed the row between y=6.5 and y=8.7, through the subject beside it. So the
+ * curve now leaves along the top edge and descends only after it reaches the parent's lane.
  */
 test("a fork curve clears the text vertically", () => {
   const rows = [commit("aa", "bs"), base("bs")];
@@ -69,10 +70,10 @@ test("a fork curve clears the text vertically", () => {
 
 /**
  * The other half of that fix. The curve's horizontal run crosses every lane between the
- * two ends, so a base collecting three stacks has rails out at lane 3 while its own lane
- * is 0 — and indenting for its own lane alone printed all three through the subject.
+ * two ends, so a base that three stacks fork from has rails out to lane 3 while its own lane
+ * is 0. An indent for its own lane alone printed all three rails through the subject.
  */
-test("the indent clears the widest lane a rail touches, not just the row's own", () => {
+test("the indent clears the widest lane that a rail touches, not just the row's own", () => {
   const rows = [
     commit("a1", "bs"),
     commit("b1", "bs"),
@@ -150,8 +151,7 @@ test("only the HEAD row carries a halo", () => {
 
 /**
  * Everything scales with the row, which the Config drawer changes. A dot drawn for a 26px
- * row inside a 40px one rides above its own subject, and the lines stop short of the
- * next row.
+ * row inside a 40px one is above its own subject, and the lines stop short of the next row.
  */
 test("a dot scales with the row height and stays centred in it", () => {
   const layout = layoutGraph([commit("aa", null)]);

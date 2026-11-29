@@ -1,12 +1,12 @@
 /**
- * The git floor, checked once per runner.
+ * The oldest git version that works (the floor), checked once per runner.
  *
- * Two commands set the floor at 2.45. `for-each-ref --include-root-refs` is how
- * the batched read sees HEAD, and `rebase --update-refs` is how one rebase carries
- * a whole stack. Older git rejects the first outright and strands every
- * intermediate branch without the second, and both failures read as a broken
- * extension rather than an old git — a graph with no branch pills, or a stack left
- * pointing at abandoned commits. This check turns them into one sentence.
+ * Two commands set the floor at 2.45. The batched read gets HEAD from
+ * `for-each-ref --include-root-refs`, and one rebase carries a whole stack with
+ * `rebase --update-refs`. An older git rejects the first command outright. Without the
+ * second, a rebase leaves every intermediate branch behind. Both failures look like a broken
+ * extension and not like an old git: a graph with no branch pills, or a stack left pointing
+ * at abandoned commits. This check reports them as one sentence.
  */
 import { GitError, GitRunner } from "#git/runner";
 
@@ -15,10 +15,10 @@ const MINIMUM_MINOR = 45;
 export const MINIMUM_GIT = `${MINIMUM_MAJOR}.${MINIMUM_MINOR}`;
 
 /**
- * The in-flight or settled check per runner, so a session spawns `git version` at
- * most once. Caching the promise rather than a boolean covers the concurrent case:
- * the UI polls while the user acts, so two reads are routinely in flight together
- * and a boolean set on resolution would let both spawn the probe.
+ * The pending or settled check for each runner, so a session spawns `git version` at most
+ * once. The cache holds the promise and not a boolean, which covers concurrent reads. The UI
+ * polls while the user acts, so two reads often run at the same time, and a boolean set on
+ * resolution would let both spawn the probe.
  */
 const checks = new WeakMap<GitRunner, Promise<void>>();
 
@@ -29,8 +29,8 @@ export function requireSupportedGit(git: GitRunner): Promise<void> {
   }
   const check = checkVersion(git);
   checks.set(git, check);
-  // A failed check must not be cached: the failure may be a spawn error rather than
-  // an old git, and a refresh should retry rather than repeat a stale verdict.
+  // A failed check must not stay cached. The failure may be a spawn error and not an old
+  // git, so a refresh should retry and not repeat a stale result.
   check.catch(() => checks.delete(git));
   return check;
 }
@@ -38,7 +38,7 @@ export function requireSupportedGit(git: GitRunner): Promise<void> {
 async function checkVersion(git: GitRunner): Promise<void> {
   const output = await git.run(["version"], { silent: true });
   const [, major, minor] = /(\d+)\.(\d+)/.exec(output) ?? [];
-  // Unparseable — assume a modern git rather than block on an unfamiliar build.
+  // The output is unparseable. Assume a modern git, and do not block on an unfamiliar build.
   if (
     !major ||
     !minor ||

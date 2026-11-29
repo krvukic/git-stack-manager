@@ -1,12 +1,11 @@
 /**
- * Actions on the left, in the order a session uses them: catch up, then rewrite, then
- * re-read. The view controls sit apart on the right, because they change what you see
- * rather than what the repository contains.
+ * The top bar. Actions are on the left, in the order that a session uses them: catch up, then
+ * rewrite, then re-read. The view controls are apart on the right, because they change what
+ * you see and not what the repository contains.
  *
- * `Refresh` carries the activity slot, which shows the freshness note while nothing runs,
- * rather than that note floating beside the repository name where it read as a property of
- * the repository. The two are one thing — a button and the outcome of the last time it ran —
- * so they are one group.
+ * The activity slot is beside `Refresh`, and shows the freshness note while nothing runs. The
+ * note is not beside the repository name, because there it read as a property of the
+ * repository. A button and the outcome of its last run are one thing, so the two are one group.
  */
 import type { RenderModel } from "#ui/renderModel";
 import { canUndo } from "../model/actionGuards.mjs";
@@ -15,9 +14,9 @@ import { ActivitySlot } from "./ActivitySlot";
 import { Button } from "./Button";
 
 /**
- * A hairline between groups of actions — catch up, rewrite, re-read — so the row reads as
- * three short lists instead of one long undifferentiated strip. Cheaper than spacing alone,
- * which at this density just looks like an accident.
+ * A hairline between the groups of actions (catch up, rewrite, re-read), so the row reads as
+ * three short lists and not as one long strip. A hairline works better than spacing alone,
+ * which looks accidental at this density.
  */
 function Separator() {
   return <span className="mx-0.5 h-4.5 w-px flex-none bg-edge" />;
@@ -25,7 +24,7 @@ function Separator() {
 
 export type TopBarProps = {
   model: RenderModel;
-  /** The extension's version. Empty when no host stamped one; see `settings.ts`. */
+  /** The extension's version. Empty when no host stamped one. See `settings.ts`. */
   version: string;
   activityOpen: boolean;
   openDrawer: string | null;
@@ -35,7 +34,7 @@ export type TopBarProps = {
   onUndo: () => void;
   onRefresh: () => void;
   onToggleActivity: () => void;
-  /** Open the Activity panel, which the slot's click asks for. */
+  /** Opens the Activity panel. A click on the slot calls it. */
   onOpenActivity: () => void;
   onToggleDrawer: (name: string) => void;
 };
@@ -59,13 +58,14 @@ export function TopBar({
     <div
       id="topbar"
       // The bar scrolls sideways rather than wrapping. A wrapped bar doubles its height in a
-      // narrow window, which reads as a rendering fault; scrolling keeps every label on one line.
+      // narrow window, which looks like a rendering fault. Scrolling keeps every label on one
+      // line.
       className="flex flex-none items-center gap-2 overflow-x-auto overflow-y-hidden border-b border-b-edge px-3.5 py-2"
     >
-      {/* Which build you are looking at, first thing on the row — the question a bug report
-          starts with. Rendered only when a host stamped a version, so a bare `v` never
-          appears. The recorded screenshots print a fixed placeholder instead, so a release
-          does not re-record them; `PINNED_VERSION` in the snapshot fixture says why. */}
+      {/* The build you are looking at, first on the row, because a bug report starts with that
+          question. Rendered only when a host stamped a version, so a bare `v` never appears.
+          The recorded screenshots print a fixed placeholder instead, so a release does not
+          re-record them. `PINNED_VERSION` in the snapshot fixture explains why. */}
       {version ? (
         <span
           className="flex-none font-[monospace] text-meta whitespace-nowrap text-muted"
@@ -75,8 +75,8 @@ export function TopBar({
           v{version}
         </span>
       ) : null}
-      {/* The repository name and trunk ref give up their space first — they are context, not
-          controls, and the buttons are what a narrow window must keep reachable. */}
+      {/* The repository name and trunk ref are the first to lose their space. They are
+          context and not controls, and a narrow window must keep the buttons reachable. */}
       <span
         className="flex-none font-semibold whitespace-nowrap"
         id="repo-name"
@@ -92,7 +92,7 @@ export function TopBar({
       <Separator />
       <Button
         id="btn-pull"
-        // Pulling mid-rebase would move the branch git is replaying onto.
+        // Pulling mid-rebase would move the branch that git is replaying onto.
         disabled={conflicted || pulling}
         title="Fetch and fast-forward the branch you are on. Never merges or rebases, so a diverged branch is refused rather than quietly rewritten."
         onClick={onPull}
@@ -101,8 +101,8 @@ export function TopBar({
       </Button>
       <Button
         id="btn-undo"
-        // `canUndo` is shared with the `u` shortcut, and explains why a conflict leaves this
-        // one alone while Pull above is dead.
+        // The `u` shortcut shares `canUndo`, which explains why a conflict leaves this button
+        // enabled while Pull above is disabled.
         disabled={!canUndo(model)}
         title={
           model.undoLabel
@@ -114,15 +114,15 @@ export function TopBar({
         {model.undoLabel ? `Undo ${truncate(model.undoLabel, 22)}` : "Undo"}
       </Button>
       <Separator />
-      {/* Refresh and the slot are one unit: a button plus the outcome of the last
-          time it ran. The gap is tighter than the bar's own, so the pair groups visually before
-          the eye reaches the next button. */}
+      {/* Refresh and the slot are one unit: a button and the outcome of its last run. The gap
+          is smaller than the bar's own gap, so the pair reads as a group, apart from the next
+          button. */}
       <span className="inline-flex items-center gap-1.5">
         <Button
           id="btn-refresh"
-          // Dead only while pull request status loads, which the slot beside it counts: the
-          // local read has landed by then, and every file save and ref move already runs it
-          // without the button.
+          // Disabled only while pull request status loads, which the slot beside it counts.
+          // The local read has finished by then, and every file save and ref move already runs
+          // that read without the button.
           disabled={pullRequestsLoading}
           title="Re-read local git state — branches, commits, working copy — and then pull request status through the gh CLI. The panel re-reads local state by itself and keeps pull request status for a minute; this button reads both now."
           onClick={onRefresh}
@@ -131,7 +131,7 @@ export function TopBar({
         </Button>
         <ActivitySlot model={model} onOpen={onOpenActivity} />
       </span>
-      {/* Pushes the view controls to the right; everything before it stays left. */}
+      {/* Pushes the view controls to the right. Everything before it stays left. */}
       <span className="flex-1" />
       <Button
         id="btn-activity"

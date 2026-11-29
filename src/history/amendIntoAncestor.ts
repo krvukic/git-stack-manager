@@ -1,20 +1,21 @@
 /**
- * amendIntoAncestor — fold chosen working-copy changes into a commit below HEAD.
+ * `amendIntoAncestor` folds chosen working-copy changes into a commit below HEAD.
  *
- * The chosen changes are staged into a scratch index built from HEAD, exactly as a commit takes
- * them, which gives what HEAD should hold afterwards. Each commit from the target up then gets its
- * own copy of every changed file, so the target carries the change and each later commit keeps
- * only what it changed itself:
+ * `stageChosenChanges` stages the chosen changes into a scratch index built from HEAD, exactly
+ * as a commit takes them. That index gives what HEAD should hold afterwards. Each commit from
+ * the target up then gets its own copy of every changed file, so the target carries the change
+ * and each later commit keeps only what it changed itself:
  *
- * - A file no later commit touched is one blob in all of them, so each takes the new entry.
- * - A text file a later commit edited goes line by line through `amendPlacement`, which refuses a
- *   change to a later commit's lines.
- * - Any other file a later commit touched has no lines to place, and is refused.
+ * - A file that no later commit touched is one blob in all of them, so each commit takes the
+ *   new entry.
+ * - A text file that a later commit edited goes line by line through `amendPlacement`, which
+ *   refuses a change to a later commit's lines.
+ * - Any other file that a later commit touched has no lines to place, and is refused.
  *
- * Only blobs, trees, and commits are written before `rebuildStack` moves every ref in one
- * transaction, so a refusal leaves the repository as it was. The working tree is never written:
- * HEAD ends up holding the chosen changes, so resetting the index for those paths leaves only what
- * was left out showing as a change.
+ * The module writes only blobs, trees, and commits before `rebuildStack` moves every ref in one
+ * transaction, so a refusal leaves the repository as it was. The module never writes the
+ * working tree. HEAD ends up holding the chosen changes, so a reset of the index for those
+ * paths leaves only what was left out showing as a change.
  */
 import { diffLines } from "#git/lineDiff";
 import { GitError, GitRunner } from "#git/runner";
@@ -36,11 +37,11 @@ type Stack = {
   target: RawCommit;
   /** Target first, HEAD last. */
   headPath: RawCommit[];
-  /** Commits above the target off the path to HEAD, each after its parent. */
+  /** Commits above the target that are not on the path to HEAD, each after its parent. */
   branches: Array<{ commit: RawCommit; parent: string }>;
 };
 
-/** A text file a later commit edited, with the first commit above the target that did. */
+/** A text file that a later commit edited, with the first commit above the target that did. */
 type EditedFile = { path: string; toucher: RawCommit; wanted: TreeEntry };
 
 export async function amendIntoAncestor(
@@ -172,11 +173,12 @@ export async function amendIntoAncestor(
 }
 
 /**
- * New content for each commit whose copy of an edited text file has one, keyed by sha.
+ * The new content of an edited text file, for each commit that gets new content, keyed by sha.
  *
- * The path to HEAD is placed as one owner map, so a new line beside a later commit's line keeps
- * the order HEAD shows. A commit on another branch has no such tip to read the order from, so its
- * parent's change is carried onto it on its own, strictly.
+ * `placeInTarget` places the path to HEAD as one owner map, so a new line beside a later
+ * commit's line keeps the order that HEAD shows. A commit on another branch has no such tip to
+ * read the order from. So `carryOnto` carries its parent's change onto it on its own, under
+ * the stricter rule that `carryOnto` documents.
  */
 function rebuildEdited(
   stack: Stack,
@@ -249,7 +251,7 @@ function rebuildEdited(
   return next;
 }
 
-/** Each commit's rebuilt content, or the error `refuse` makes of the commit in the way. */
+/** Each commit's rebuilt content. Throws the error that `refuse` builds for a blocking commit. */
 function applyPlacement(
   map: OwnerMap,
   placement: Placement,
@@ -265,7 +267,7 @@ function applyPlacement(
 }
 
 /**
- * Why a file some later commit touched cannot be placed line by line, or null when it can.
+ * Why a file that some later commit touched cannot be placed line by line, or null when it can.
  * `all` holds the file in every commit from the target up.
  */
 function unplaceableReason(file: {
@@ -294,8 +296,9 @@ function unplaceableReason(file: {
 }
 
 /**
- * Name the later commit that keeps `path` out of the target. Amending into that commit is the
- * way out when it leads to HEAD; a commit on another branch is not one HEAD can amend into.
+ * Name the later commit that keeps `path` out of the target. When that commit leads to HEAD,
+ * the message suggests an amend into it. HEAD cannot amend into a commit on another branch, so
+ * the message then gives other options.
  */
 function refusal(
   stack: Stack,
@@ -316,10 +319,10 @@ function refusal(
 }
 
 /**
- * The commits an amend into `targetSha` rewrites, split by whether they lead to HEAD.
+ * The commits that an amend into `targetSha` rewrites, split by whether they lead to HEAD.
  *
- * The caller has checked that the target is a local ancestor of HEAD, and every commit above a
- * local commit is local too, so both walks stay inside the snapshot.
+ * Requires the target to be a local ancestor of HEAD. Every commit above a local commit is
+ * local too, so both walks stay inside the snapshot.
  */
 function stackAbove(snapshot: RawData, targetSha: string): Stack {
   const bySha = new Map(snapshot.commits.map(commit => [commit.sha, commit]));
@@ -376,7 +379,7 @@ function listTree(
 
 /**
  * Parse `ls-tree` or `ls-files --stage` records for `paths`. Both put the mode first and the path
- * after a tab; the blob is the third field in `ls-tree` and the second in `ls-files`.
+ * after a tab. The blob is the third field in `ls-tree` and the second in `ls-files`.
  */
 async function listEntries(
   git: GitRunner,
@@ -403,7 +406,7 @@ async function listEntries(
   return entries;
 }
 
-/** Replace some paths in `sha`'s tree in one `update-index`, a null entry removing its path. */
+/** Replace some paths in `sha`'s tree in one `update-index`. A null entry removes its path. */
 async function writeTree(
   git: GitRunner,
   environment: NodeJS.ProcessEnv,
@@ -425,7 +428,7 @@ async function writeTree(
 
 /**
  * Whether `path` is one of `paths`, or inside a directory row among them. Git reads the arguments
- * as patterns, so a name holding a wildcard can list files nobody chose.
+ * as patterns, so a name holding a wildcard can list files that nobody chose.
  */
 function covers(paths: string[], path: string): boolean {
   return paths.some(
@@ -438,7 +441,7 @@ function sameEntry(left: Entry, right: Entry): boolean {
   return left?.mode === right?.mode && left?.blob === right?.blob;
 }
 
-/** A regular file, executable or not; symbolic links and submodules have no lines. */
+/** A regular file, executable or not. Symbolic links and submodules have no lines. */
 function isRegularFile(mode: string): boolean {
   return mode === "100644" || mode === "100755";
 }

@@ -1,11 +1,10 @@
 /**
- * The shell the config and help drawers share.
+ * The shell that the Config and Help drawers share.
  *
- * Both drop from the top bar over the tree rather than taking a column: each is
- * consulted briefly and dismissed, and stealing width would reflow the graph the reader is
- * trying to compare against. Only one is open at a time — they share the same strip of
- * screen, so opening the second on top of the first would bury it, which is what
- * `DrawerName` is for.
+ * Both open under the top bar, above the tree, and neither takes a column. The reader consults
+ * a drawer briefly and dismisses it, and taking width would reflow the graph that the reader
+ * is comparing against. Only one drawer is open at a time. Both use the same strip of screen,
+ * so a second open drawer would cover the first, and `DrawerName` exists to prevent that.
  */
 import { classes } from "../classes";
 import { Button } from "./Button";
@@ -29,9 +28,10 @@ export function Drawer({
 }) {
   return (
     /*
-      Two thirds of the height rather than a half: the legend covers six groups, and a shorter
-      drawer hid the review glyphs below its own fold — the rows a reader opened it for. It
-      scrolls internally, so the tree always keeps the remaining third.
+      The drawer takes two thirds of the height and not a half. The legend covers six groups,
+      and a shorter drawer hid the review glyphs below its own fold. Those were the rows that
+      a reader opened it for. The drawer scrolls internally, so the tree always keeps the
+      remaining third.
     */
     <div
       id={name}
@@ -40,8 +40,8 @@ export function Drawer({
         isOpen ? "open block" : "hidden"
       )}
     >
-      {/* Floated rather than positioned, so the heading beside it keeps the full width and a
-          long one wraps under the button instead of behind it. */}
+      {/* The button is floated and not positioned, so the heading beside it keeps the full
+          width, and a long heading wraps under the button instead of behind it. */}
       <Button
         size="small"
         className="float-right"

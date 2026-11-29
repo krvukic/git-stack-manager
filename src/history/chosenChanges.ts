@@ -1,15 +1,17 @@
 /**
- * chosenChanges — put the chosen working-copy changes into a scratch index, some files whole and
- * some line by line.
+ * `chosenChanges` puts the chosen working-copy changes into a scratch index, some files whole
+ * and some line by line.
  *
  * `git commit --only -- <paths>` takes each path's content from the working tree, so it cannot
- * commit part of a file. A scratch index can: it starts as HEAD's tree, `git add` stages the
- * chosen paths into it, and each partly chosen file is then replaced with a blob rebuilt from its
- * chosen lines. Committing that index is a normal `git commit`, hooks and reflog included, and
- * the working tree is never written, so the lines left out stay exactly where they are.
+ * commit part of a file. A commit from a scratch index can. The index starts as HEAD's tree,
+ * `git add` stages the chosen paths into it, and `stageChosenChanges` then replaces each partly
+ * chosen file with a blob rebuilt from its chosen lines. A commit of that index is a normal
+ * `git commit`, hooks and reflog included. No step writes the working tree, so the lines left
+ * out stay exactly where they are.
  *
- * `git add` runs first even for a partly chosen file, because it is what applies the clean
- * filters and records the mode. The blob it stages is the working side the diff numbered.
+ * `git add` runs first even for a partly chosen file, because `git add` applies the clean
+ * filters and records the mode. The blob that it stages is the working side that the diff
+ * numbered.
  */
 import { readWorkingCopyDiff } from "#git/diff";
 import { GitError, GitRunner } from "#git/runner";
@@ -26,7 +28,7 @@ import {
  * Fill the scratch index behind `environment` with HEAD plus the chosen changes.
  *
  * `lines` holds the partly chosen files, each of which must also be in `paths`. Refuses a file
- * whose diff no longer matches the one its lines were chosen from, and stages nothing for it.
+ * whose diff no longer matches the one that its lines were chosen from, and stages nothing for it.
  */
 export async function stageChosenChanges(
   git: GitRunner,
@@ -81,12 +83,12 @@ export async function stageChosenChanges(
 }
 
 /**
- * Each partly chosen file's diff as it reads now, checked against the one its lines were chosen
- * from.
+ * Each partly chosen file's diff as it reads now, checked against the one that its lines were
+ * chosen from.
  *
- * One read for every such file rather than one each. The diff is against the real index's HEAD
- * and the working tree, which is what the webview read too, so equal fingerprints mean the
- * reader saw the change this commits.
+ * Runs one read for all such files, not one read each. The diff is against the real index's
+ * HEAD and the working tree, which the webview read too, so equal fingerprints mean that the
+ * reader saw the change that this commits.
  */
 async function currentDiffs(
   git: GitRunner,
@@ -115,7 +117,7 @@ async function currentDiffs(
   return byPath;
 }
 
-/** The mode and blob `git add` staged for each partly chosen file. */
+/** The mode and blob that `git add` staged for each partly chosen file. */
 async function stagedEntries(
   git: GitRunner,
   environment: NodeJS.ProcessEnv,

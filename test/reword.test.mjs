@@ -1,9 +1,9 @@
 /**
  * Rewording a commit that has commits above it.
  *
- * Changing a message changes the commit's sha, which strands every descendant on the
- * replaced commit unless they are rewritten too. That re-parenting is what separates this
- * from `git commit --amend`, and it is what these tests check — along with the tree staying
+ * A new message gives the commit a new sha, so every descendant stays on the replaced commit
+ * unless reword rewrites it too. That re-parenting separates reword from
+ * `git commit --amend`, and these tests check it. They also check that the tree stays
  * byte-identical, since a reword that touches content is a different operation.
  */
 import assert from "node:assert/strict";
@@ -37,8 +37,8 @@ test("rewording a mid-stack commit re-parents the branches above it", async () =
   assert.match(rewordedA.body, /now with a body/);
   assert.notEqual(rewordedA.sha, partA.sha);
 
-  // The point of the operation: B and C were rewritten onto the new A, so the stack is
-  // still a chain. Leaving them behind is what a bare `--amend` does.
+  // The point of the operation: reword rewrote B and C onto the new A, so the stack is
+  // still a chain. A bare `--amend` leaves them behind.
   const rewordedB = commitOn(after, "feature-b");
   const rewordedC = commitOn(after, "feature-c");
   assert.equal(rewordedB.parents[0], rewordedA.sha);
@@ -51,7 +51,7 @@ test("rewording a mid-stack commit re-parents the branches above it", async () =
   // The hotfix forked below A, so nothing about it should move.
   assert.equal(commitOn(after, "hotfix").subject, "fix: urgent thing");
 
-  // Identical trees all the way to the tip, which is why the working copy stays clean.
+  // The trees are identical up to the tip, so the working copy stays clean.
   assert.equal(statusOf(repo), "");
   assert.equal(
     shaOf(repo, `${rewordedC.sha}^{tree}`),

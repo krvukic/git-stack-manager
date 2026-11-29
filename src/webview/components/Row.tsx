@@ -2,12 +2,12 @@
  * One row of the tree: its rail gutter, then content indented past the rails.
  *
  * The four row kinds share the gutter and differ only in what they put beside it, so each
- * is its own small component over a common `RowShell`.
+ * is a small component of its own over a common `RowShell`.
  *
- * Pills live in their own group so the Config setting can move the whole set to the far
- * side without reordering anything else. The group is emitted first either way and `order`
- * in the stylesheet does the moving — swapping the elements here would leave two orderings
- * to keep in step.
+ * The pills are in a group of their own, so the Config setting can move the whole set to the
+ * far side without reordering anything else. The group is emitted first either way, and
+ * `order` in the stylesheet moves it. Swapping the elements here would create a second
+ * ordering that has to match the first.
  */
 import type { LineCount } from "#git/lineCounts";
 import type { Row as ModelRow, UICommit } from "#ui/renderModel";
@@ -24,8 +24,8 @@ import { RailFillers, RailGutter } from "./Rails";
 /**
  * An abbreviated commit hash.
  *
- * Its size tracks the body text rather than sitting at a fixed 11px: a reader who scales the
- * text up is scaling what they read, and the sha is part of that.
+ * Its size follows the body text and is not a fixed 11px. A reader who scales the text up is
+ * scaling what they read, and the sha is part of that.
  */
 function Sha({ value }: { value: string }) {
   return (
@@ -36,12 +36,12 @@ function Sha({ value }: { value: string }) {
 }
 
 /**
- * When the commit was made, beside its hash, while the Config setting asks for it.
+ * When the commit was made, beside its hash, while the Config setting is on.
  *
- * The text arrives finished rather than being formatted here, because `CommitRow` is memoised
- * and the age depends on the clock as well as on the commit: a `now` prop would change on
- * every render and cost every row its rails. `Tree` holds the one clock read and passes a
- * string, which is stable for the years-old commits that are most of a tree.
+ * The text arrives formatted and is not formatted here, because `CommitRow` is memoised and
+ * the age depends on the clock as well as on the commit. A `now` prop would change on every
+ * render, and every row would draw its rails again. `Tree` holds the one clock read and passes
+ * a string, which stays the same for the years-old commits that make up most of a tree.
  */
 function CommitDate({ label }: { label: string }) {
   return (
@@ -52,8 +52,9 @@ function CommitDate({ label }: { label: string }) {
 }
 
 /**
- * How many lines the commit added and removed, beside its hash, while the Config setting asks
- * for it. In the hash's own type, and in the colours a diff gives the two kinds of line.
+ * How many lines the commit added and removed, beside its hash, while the Config setting is
+ * on. The counts use the hash's own typeface, and the colours that a diff gives the two kinds
+ * of line.
  */
 function LineCounts({ count }: { count: LineCount }) {
   return (
@@ -78,8 +79,8 @@ type RowShellProps = {
   onClick?: () => void;
   onContextMenu?: (event: React.MouseEvent) => void;
   /**
-   * The row's action, rendered beside the content rather than inside it. `graph.css` says
-   * what the clipped content does to a control placed in it.
+   * The row's action, rendered beside the content and not inside it. `graph.css` explains
+   * what the clipped content does to a control placed inside it.
    */
   trailing?: React.ReactNode;
   children: React.ReactNode;
@@ -119,7 +120,7 @@ function RowShell({
   );
 }
 
-/** Revealed on hover, so it does not compete with the subject until it is wanted. */
+/** Shown on hover, so it does not distract from the subject until the reader wants it. */
 function GotoButton({
   onGoto,
   description,
@@ -187,11 +188,11 @@ export const CommitRow = memo(function CommitRow({
   onGoto,
   onOpenUrl,
 }: CommitRowProps) {
-  // `foreign` dims the subject; only applied when the setting asks for it, so a shared
-  // branch does not look broken by default.
+  // `foreign` dims the subject. It applies only while the setting is on, so a shared branch
+  // does not look broken by default.
   const foreign = dimForeign && !commit.isMine;
-  // Where the button would land, so it can say so and refuse when another worktree holds
-  // the branch — the same contract the trunk row below already follows.
+  // Where Goto would go. The button describes that target, and is disabled when another
+  // worktree holds the branch. The trunk row below follows the same contract.
   const goto = gotoTarget(commit);
   return (
     <RowShell
@@ -242,22 +243,22 @@ export const CommitRow = memo(function CommitRow({
 /**
  * The trunk tip.
  *
- * Its Goto lands on this row's commit by way of `trunkBranch` — the local branch that
- * reaches trunk — because `git switch origin/main` detaches HEAD rather than putting you on
- * main. A branch that trails the ref is fast-forwarded on the way, so the destination is the
- * row that was clicked rather than wherever the branch was last left; `Repository.gotoTrunk`
- * owns that part. In a bare-ish checkout no local branch reaches trunk, so the row offers
- * no Goto at all.
+ * Its Goto reaches this row's commit through `trunkBranch`, the local branch that reaches
+ * trunk, because `git switch origin/main` detaches HEAD and does not put you on main. Goto
+ * fast-forwards a branch that is behind the ref, so the destination is the row that was
+ * clicked and not the commit where the branch was last left. `Repository.gotoTrunk` owns that
+ * part. In a checkout where no local branch reaches trunk, the row offers no Goto at all.
  *
  * When another worktree has that branch checked out, git refuses the switch. The button
- * stays visible but disabled, naming the directory that holds it: a missing button reads
- * as a bug in the row, whereas the path shows where to look.
+ * stays visible but disabled, and names the directory that holds the branch. A missing button
+ * looks like a bug in the row, but the path shows where to look.
  *
- * The badge is how far that local branch trails this row. The branch has a pill of its own,
- * on this row while level and on a `BaseRow` further down once a fetch leaves it behind, but
- * only this row's Goto can bring it level, so the count sits beside that Goto. Goto goes away once
- * HEAD is already on the branch, where the switch would change nothing; the badge's own
- * wording then points at Pull instead, which is the only way left to move the branch.
+ * The badge shows how far that local branch is behind this row. The branch has a pill of its
+ * own. The pill is on this row while the branch is level, and on a `BaseRow` further down once
+ * a fetch leaves the branch behind. But only this row's Goto can bring the branch level, so the
+ * count is beside that Goto. Goto is absent once HEAD is already on the branch, where the
+ * switch would change nothing. The badge's own wording then points to Pull, which is the only
+ * way left to move the branch.
  */
 export const TrunkTipRow = memo(function TrunkTipRow({
   row,
@@ -268,7 +269,7 @@ export const TrunkTipRow = memo(function TrunkTipRow({
   onGotoTrunk,
 }: {
   row: Extract<ModelRow, { type: "trunk-tip" }>;
-  /** Branch HEAD is on, or null when detached. */
+  /** The branch that HEAD is on, or null while HEAD is detached. */
   headBranch: string | null;
   layout: GraphLayout;
   rowIndex: number;
@@ -327,11 +328,12 @@ export const TrunkTipRow = memo(function TrunkTipRow({
 
 /**
  * A commit on trunk below the tip: where a stack forked, where the local trunk branch was
- * left when trunk moved on, where HEAD sits, or any mix of the three.
+ * left when trunk advanced, where HEAD is, or any mix of the three.
  *
- * Only two branches earn a pill here: the trunk branch, and the branch HEAD is on. Any other
- * branch with commits has a row of its own. The trunk branch's Goto is a plain checkout
- * rather than the trunk row's fast-forward, because this row names the commit it is on.
+ * Only two branches get a pill here: the trunk branch, and the branch that HEAD is on. Any
+ * other branch with commits has a row of its own. The trunk branch's Goto is a plain checkout
+ * and not the trunk row's fast-forward, because this row names the commit that the branch is
+ * on.
  */
 export const BaseRow = memo(function BaseRow({
   row,
@@ -342,7 +344,7 @@ export const BaseRow = memo(function BaseRow({
   onGotoBranch,
 }: {
   row: Extract<ModelRow, { type: "base" }>;
-  /** Branch HEAD is on, or null when detached. */
+  /** The branch that HEAD is on, or null while HEAD is detached. */
   headBranch: string | null;
   layout: GraphLayout;
   rowIndex: number;
@@ -392,7 +394,7 @@ export const BaseRow = memo(function BaseRow({
   );
 });
 
-/** Commits on trunk that are not drawn, or the seam where a stack leaves trunk. */
+/** Commits on trunk that are not drawn, or the point where a stack leaves trunk. */
 export const EllipsisRow = memo(function EllipsisRow({
   row,
   layout,

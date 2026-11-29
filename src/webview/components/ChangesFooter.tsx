@@ -1,10 +1,12 @@
 /**
- * What the chosen lines can become, from inside the overlay they were chosen in.
+ * The footer of the changes overlay. Its two buttons turn the chosen lines into a new commit,
+ * or amend them into an existing one.
  *
- * The overlay covers the tree, which is where a commit is selected, so the amend destination is
- * picked here instead: HEAD and each commit below it, starting at the commit selected in the tree
- * when it is one of them. Both buttons take every ticked change, the same set the sidebar's
- * buttons take, including files this overlay was not opened on.
+ * The overlay covers the tree, where the reader selects a commit, so the reader picks the amend
+ * destination here instead. The picker lists HEAD and each commit below it, and starts on the
+ * commit selected in the tree when that commit is in the list. Both buttons take every ticked
+ * change, the same set that the sidebar's buttons take, including files that this overlay was
+ * not opened on.
  */
 import type { UICommit } from "#ui/renderModel";
 import { useState } from "react";
@@ -46,8 +48,8 @@ export function ChangesFooter({
   onAmend: (target: UICommit) => void;
 }) {
   const [pickedSha, setPickedSha] = useState(selectedSha);
-  // A rewrite replaces every sha above the one it touched, so a stale pick falls back rather
-  // than naming a commit that no longer exists.
+  // A rewrite replaces every sha above the commit it touched. A stale pick falls back to the
+  // tree's selection, then to HEAD, so the picker never names a commit that no longer exists.
   const target =
     targets.find(commit => commit.sha === pickedSha) ??
     targets.find(commit => commit.sha === selectedSha) ??

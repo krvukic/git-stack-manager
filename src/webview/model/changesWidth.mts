@@ -1,39 +1,40 @@
 /**
  * How wide the changes overlay may be.
  *
- * The default is the geometry the overlay had when its width was fixed — 76% of the window,
- * which is what a 12% inset on each side comes to — so a reader who never touches an edge
- * sees no change.
+ * The default is the width that the overlay had when its width was fixed: 76% of the window,
+ * which a 12% inset on each side leaves. So a reader who never drags an edge sees no change.
  *
- * The floor is what a diff still reads at. The grid's furniture takes 98px before any code
- * is drawn: two 42px line-number gutters and the 14px `+`/`−` column. With the overlay's own
- * padding that leaves 520px carrying about 50 monospace columns at the default type size,
- * and a diff narrower than its own lines wraps more than it shows.
+ * The floor is the narrowest width at which a diff is still readable. The grid's fixed
+ * columns take 98px before any code is drawn: two 42px line-number gutters and the 14px
+ * `+`/`−` column. With the overlay's own padding, a 520px overlay holds about 50 monospace
+ * columns at the default type size. A diff narrower than its own lines wraps more than it
+ * shows.
  *
- * The ceiling keeps 48px of tree visible on each side rather than letting the overlay fill
- * the window. That margin is the whole reason the overlay is inset: the tree behind it is
- * what says this is a step in a flow and not a new place.
+ * The ceiling keeps 48px of tree visible on each side, so the overlay never fills the window.
+ * That margin is the whole reason for the inset. The tree behind the overlay shows the reader
+ * that the overlay is a step in a flow and not a new place.
  *
- * Widths are stored in pixels rather than as a share of the window, the same as the commit
- * panel's. A share restores as a different reading column on every monitor, and it is the
- * column the reader chose, not the proportion.
+ * Widths are stored in pixels and not as a share of the window, the same as the commit
+ * panel's width. A share restores as a different reading column on every monitor, and the
+ * reader chose the column, not the proportion.
  */
 
 export const CHANGES_WIDTH_KEY = "gsm.changesWidth";
 export const CHANGES_MIN_WIDTH = 520;
 /** Window left visible on each side, so the overlay stays an overlay. */
 export const CHANGES_SIDE_MARGIN = 48;
-/** The share of the window the overlay takes until an edge is dragged. */
+/** The share of the window that the overlay takes until the reader drags an edge. */
 const CHANGES_DEFAULT_SHARE = 0.76;
 /**
- * Pixels one arrow press adds to the width. Twice the splitter's step because the overlay
- * grows from its centre, so each edge still travels the splitter's 16.
+ * Pixels that one arrow press adds to the width. The step is twice the splitter's, because
+ * the overlay grows from its centre, so each edge still moves the splitter's 16.
  */
 export const CHANGES_KEYBOARD_STEP = 32;
 
 /**
- * The widest this window allows, which the floor wins over on a window narrow enough that
- * the two cross: a diff too narrow to read is worse than one that reaches the window's edge.
+ * The widest overlay that this window allows. On a window so narrow that the ceiling falls
+ * under the floor, the floor wins, because a diff too narrow to read is worse than one that
+ * reaches the window's edge.
  */
 export function maxChangesWidth(viewportWidth: number): number {
   return Math.max(CHANGES_MIN_WIDTH, viewportWidth - 2 * CHANGES_SIDE_MARGIN);

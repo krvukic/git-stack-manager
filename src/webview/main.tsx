@@ -1,10 +1,10 @@
 /**
  * Webview entry point.
  *
- * No `StrictMode`. It double-invokes effects in development to reveal impure ones, and
- * every effect here that runs twice costs a git subprocess — the model read, the pull
- * request fetch. The build is the same either way (this is not a development server), so it
- * would only slow the first paint.
+ * Renders without `StrictMode`. `StrictMode` runs each effect twice in development to reveal
+ * impure ones, and an effect that runs twice here costs a git subprocess: the model read, or
+ * the pull request fetch. The build is the same either way, because this is not a development
+ * server, so `StrictMode` would only slow the first paint.
  */
 import { createRoot } from "react-dom/client";
 import { App } from "./App";

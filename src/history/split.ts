@@ -1,16 +1,16 @@
 /**
- * split — separate one commit into two.
+ * `split` separates one commit into two.
  *
- * The commit's own diff is broken into hunks; the user picks which belong in the
- * first (lower) commit and the rest go to the second. Both are built with
- * `commit-tree`, so — as with reword, absorb, and fold — nothing is checked out
- * and nothing can conflict.
+ * `previewSplit` breaks the commit's own diff into hunks. The user picks the hunks that belong
+ * in the first (lower) commit, and the rest go to the second. `commit-tree` builds both
+ * commits, so nothing is checked out and nothing can conflict, as with reword, absorb, and
+ * fold.
  *
- * The first commit's tree is the parent's tree with the chosen hunks applied. The
- * second commit's tree is the original commit's tree, unchanged: whatever the
- * first commit did not take is by definition what is left. That asymmetry is what
- * keeps split conflict-free — only one tree has to be constructed, and the end
- * state of the pair is identical to the commit that was split.
+ * The first commit's tree is the parent's tree with the chosen hunks applied. The second
+ * commit's tree is the original commit's tree, unchanged, because the hunks that the first
+ * commit did not take are exactly what is left. That asymmetry keeps split free of conflicts.
+ * Only one tree has to be built, and the pair ends in the same state as the commit that was
+ * split.
  */
 import { diffLines } from "#git/lineDiff";
 import { GitError, GitRunner } from "#git/runner";
@@ -28,7 +28,7 @@ import { rebuildStack } from "#history/rewrite";
 
 /** One selectable change within the commit being split. */
 export type SplitHunk = {
-  /** Stable identifier the UI sends back: "<path>:<index>". */
+  /** Stable identifier that the UI sends back: "<path>:<index>". */
   id: string;
   path: string;
   /** Line number in the parent's version of the file, for display. */
@@ -59,11 +59,11 @@ type FileHunks = {
 };
 
 /**
- * List the commit's changes as selectable hunks, without modifying anything.
+ * List the commit's changes as selectable hunks, and modify nothing.
  *
- * Only text files whose content changed are splittable. A file added, deleted, or
- * renamed by the commit is an all-or-nothing change with no meaningful hunks, so
- * it stays with the second commit.
+ * Only a text file whose content changed can be split. A file that the commit added, deleted,
+ * or renamed is one whole change with no hunks to choose between, so it stays with the second
+ * commit.
  */
 export async function previewSplit(
   git: GitRunner,
@@ -103,8 +103,8 @@ export async function previewSplit(
 /**
  * Split `sha` into two commits, with `selectedIds` going to the first.
  *
- * `firstMessage` and `secondMessage` default to the original subject with a
- * marker, since two commits sharing one message is rarely what anyone wants.
+ * `firstMessage` and `secondMessage` default to the original subject with a marker, because
+ * people rarely want two commits with the same message.
  */
 export async function splitCommit(
   git: GitRunner,
@@ -146,8 +146,7 @@ export async function splitCommit(
     );
   }
 
-  // Build the first commit's tree: the parent's content with only the chosen
-  // hunks applied.
+  // Build the first commit's tree: the parent's content with only the chosen hunks applied.
   const firstTree = await withScratchIndex(
     git,
     "gsm-split-index",
@@ -160,15 +159,15 @@ export async function splitCommit(
     input: withNewline(firstMessage || `${commit.subject} (part 1)`),
     env: author,
   });
-  // The second commit reuses the original tree, so the pair ends exactly where
-  // the single commit did.
+  // The second commit reuses the original tree, so the pair ends in exactly the state that
+  // the single commit ended in.
   const second = await git.run(["commit-tree", `${sha}^{tree}`, "-p", first], {
     input: withNewline(secondMessage || `${commit.subject} (part 2)`),
     env: author,
   });
 
-  // Anything above re-parents onto the second commit, and the split commit's
-  // branches follow it there.
+  // `rebuildStack` re-parents every commit above onto the second commit, and moves the split
+  // commit's branches there.
   await rebuildStack(git, snapshot, {
     presetRewrites: new Map([[sha, second]]),
   });
@@ -181,7 +180,7 @@ async function readChangedFiles(
   parentSha: string,
   sha: string
 ): Promise<FileHunks[]> {
-  // -z keeps paths with odd characters intact; the status letter comes first.
+  // -z keeps paths with odd characters intact. The status letter comes first.
   const raw = await git.run(["diff", "--name-status", "-z", parentSha, sha]);
   const parts = raw.split("\0").filter(Boolean);
   const files: FileHunks[] = [];
@@ -189,8 +188,8 @@ async function readChangedFiles(
   for (let index = 0; index < parts.length; index += 2) {
     const status = parts[index] ?? "";
     const path = parts[index + 1];
-    // Renames carry two paths; skip them along with adds and deletes, which have
-    // no hunks to choose between.
+    // A rename has two paths. Skip renames along with adds and deletes, which have no hunks
+    // to choose between.
     if (/^[RC]/.test(status)) {
       index++;
       continue;
@@ -240,7 +239,7 @@ async function writeSelectedTree(
       continue;
     }
 
-    // Apply back-to-front so earlier line numbers stay valid.
+    // Apply from the last hunk to the first, so earlier line numbers stay valid.
     let lines = [...file.parentLines];
     for (const hunk of [...chosen].sort((a, b) => b.oldStart - a.oldStart)) {
       lines = [

@@ -1,10 +1,10 @@
 /**
- * The branch name the commit form suggests from a summary.
+ * The branch name that the commit form suggests from a summary.
  *
- * The reader sees and can edit every suggestion, and the host validates whatever name it is
- * finally given, so none of these cases is about safety. They are about a suggestion worth
- * accepting. A name repeating the commit type, or running to sixty characters, gets retyped,
- * and a suggestion always retyped is no suggestion.
+ * The reader sees and can edit every suggestion, and the host validates whatever name it
+ * finally receives, so none of these cases is about safety. They are about a suggestion that
+ * is worth accepting. A reader retypes a name that repeats the commit type or runs to sixty
+ * characters, and a suggestion that is always retyped is no suggestion.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -18,8 +18,8 @@ test("a plain summary becomes a dashed slug", () => {
 });
 
 test("the suggestion drops a conventional-commit prefix", () => {
-  // The type and the scope say what the words below already say, and the branch has one
-  // line of pill to spend.
+  // The type and the scope repeat what the rest of the summary says, and a branch pill has
+  // only one line.
   assert.equal(suggestBranchName("feat(case): add camelCase"), "add-camelcase");
   assert.equal(suggestBranchName("fix: stop the crash"), "stop-the-crash");
   assert.equal(
@@ -28,9 +28,10 @@ test("the suggestion drops a conventional-commit prefix", () => {
   );
 });
 
-test("only a single word against the colon counts as a commit type", () => {
-  // Narrow on purpose. Everything before a colon is not fair game — an issue identifier is
-  // the most useful thing a branch name can carry, and a phrase is the summary itself.
+test("only a single word directly before the colon counts as a commit type", () => {
+  // Narrow on purpose. The suggestion must not drop everything before a colon. An issue
+  // identifier is the most useful thing a branch name can carry, and a phrase is the summary
+  // itself.
   assert.equal(
     suggestBranchName("ENG-1234: fix the thing"),
     "eng-1234-fix-the-thing"
@@ -38,7 +39,7 @@ test("only a single word against the colon counts as a commit type", () => {
   assert.equal(suggestBranchName("two words: and more"), "two-words-and-more");
 });
 
-test("punctuation and case go, and an apostrophe closes up", () => {
+test("the suggestion drops punctuation and case, and joins the letters around an apostrophe", () => {
   assert.equal(
     suggestBranchName("fix: correct the progress prop's doc"),
     "correct-the-progress-props-doc"
@@ -57,7 +58,7 @@ test("the suggestion stops at a word boundary rather than mid-word", () => {
 });
 
 test("the suggestion keeps one over-long word whole", () => {
-  // A name of nothing is worse than a name over the limit, and the reader can shorten it.
+  // An empty name is worse than a name over the limit, and the reader can shorten it.
   assert.equal(
     suggestBranchName("Supercalifragilisticexpialidocious behaviour"),
     "supercalifragilisticexpialidocious"
@@ -65,8 +66,8 @@ test("the suggestion keeps one over-long word whole", () => {
 });
 
 test("a summary with no letters or digits suggests nothing", () => {
-  // The form shows its placeholder only once there is something to suggest, so empty is an
-  // answer rather than a failure.
+  // The form shows its placeholder only when it has a name to suggest, so an empty string is
+  // a valid result and not a failure.
   assert.equal(suggestBranchName(""), "");
   assert.equal(suggestBranchName("   "), "");
   assert.equal(suggestBranchName("!!! ---"), "");

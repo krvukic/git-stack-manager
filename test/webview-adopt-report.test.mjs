@@ -1,9 +1,10 @@
 /**
  * What the message reports after a stack moves onto its remote.
  *
- * `adoptReport` folds four independent parts into one sentence: the layers that moved, the layers
- * already current, the layers skipped, and the layer whose checkout moved. The assertions read that
- * sentence, because the wording otherwise turns a skipped layer into a clean success.
+ * `adoptReport` combines four independent parts into one sentence: the layers that moved, the
+ * layers already current, the layers skipped, and the layer whose checkout moved. The
+ * assertions read that sentence, because a wrong wording reports a skipped layer as a clean
+ * success.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";

@@ -1,10 +1,10 @@
 /**
- * Reading the branch-per-commit stack, which is the shape this extension exists to show.
+ * Reads of the branch-per-commit stack, which is the shape that this extension exists to show.
  *
- * Four reads over one repository, none of which change it: what counts as local work,
+ * Four reads over one repository, and none of them changes it: what counts as local work,
  * where each stack forked from trunk, how the model compacts the trunk commits between two
  * fork points, and which paths one commit touched. `reader.test.mjs` covers the odd states
- * a well-formed stack never reaches, such as a repository with no commits at all.
+ * that a well-formed stack never reaches, such as a repository with no commits at all.
  */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
@@ -26,8 +26,8 @@ test("trunk resolves to the remote branch rather than the local one", async () =
 
 test("a read lists only the work above trunk, with one base per fork point", async () => {
   const rawData = await repository.read();
-  // The three trunk commits and the two before the fork are excluded: everything
-  // below trunk is somebody else's merged work, and drawing it would bury the stack.
+  // The read excludes the three trunk commits and the two before the fork. Everything
+  // below trunk is somebody else's merged work, and the stack would be hard to find among it.
   assert.equal(rawData.commits.length, 4);
   const subjects = rawData.commits.map(commit => commit.subject).sort();
   assert.deepEqual(
@@ -35,7 +35,7 @@ test("a read lists only the work above trunk, with one base per fork point", asy
     ["feat: part A", "feat: part B", "feat: part C", "fix: urgent thing"].sort()
   );
 
-  // Two bases, because the stack and the hotfix were cut from different trunk commits.
+  // Two bases, because the stack and the hotfix forked from different trunk commits.
   assert.equal(rawData.bases.length, 2);
   const baseShas = rawData.bases.map(base => base.sha).sort();
   assert.deepEqual(baseShas, [forkPoint, newTrunkTip].sort());
@@ -44,14 +44,15 @@ test("a read lists only the work above trunk, with one base per fork point", asy
     "the base at the fork point"
   );
   assert.equal(oldBase.onTrunk, true);
-  // How far behind the stack sits, and what the ellipsis row counts from.
+  // How far the stack is behind the trunk tip. The ellipsis row's count comes from this
+  // distance.
   assert.equal(oldBase.distanceToTrunkTip, 3);
 });
 
 test("the model hides the trunk commits between two fork points behind an ellipsis row", async () => {
   const model = buildModel(await repository.read());
-  // The hotfix forked from the trunk tip, so its commit row sits above the trunk-tip
-  // row and the older stack sits below the ellipsis.
+  // The hotfix forked from the trunk tip, so its commit row is above the trunk-tip
+  // row and the older stack is below the ellipsis.
   assert.deepEqual(
     model.rows.map(row => row.type),
     ["commit", "trunk-tip", "ellipsis", "commit", "commit", "commit", "base"]
@@ -60,7 +61,7 @@ test("the model hides the trunk commits between two fork points behind an ellips
     model.rows.find(row => row.type === "ellipsis"),
     "the ellipsis row"
   );
-  // Three trunk commits after the fork point, less the one the trunk-tip row draws.
+  // Three trunk commits after the fork point, less the one that the trunk-tip row draws.
   assert.equal(ellipsis.count, 2);
 
   // Newest first, the way a log reads.

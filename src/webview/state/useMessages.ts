@@ -1,6 +1,6 @@
 /**
- * The message box's state: `model/messages.mts` holds the rules, and this adds the one thing a
- * reducer cannot, the clock that clears an info message.
+ * The message box's state. `model/messages.mts` holds the rules, and this hook adds the one
+ * thing that a reducer cannot: the clock that clears an info message.
  */
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { NO_MESSAGES, reduceMessages } from "../model/messages.mjs";

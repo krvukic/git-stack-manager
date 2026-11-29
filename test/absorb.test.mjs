@@ -1,7 +1,10 @@
 /**
- * Absorb over a real repository. The decision table lives in `absorb-placement.test.mjs`;
- * these cover what only a repository can show — that the rewrite is conflict-free, that
- * unplaceable changes survive, and that a file with no line ownership is left alone.
+ * Absorb over a real repository. The decision table lives in `absorb-placement.test.mjs`.
+ * These tests cover what only a repository can show:
+ *
+ * - The rewrite raises no conflict.
+ * - A change that absorb cannot place stays in the working copy.
+ * - Absorb leaves a file with no line ownership alone.
  */
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -12,8 +15,8 @@ import { present } from "./present.mjs";
 import { fileAt, shaOf, statusOf, trunkRepository } from "./repoFixture.mjs";
 
 /**
- * A stack where each commit owns one region of `f.txt`, so a change to a region has
- * exactly one right home.
+ * A stack where each commit owns one region of `f.txt`, so a change to a region belongs in
+ * exactly one commit.
  *
  * @param {import("node:test").TestContext} t
  */
@@ -41,9 +44,8 @@ const contentAt = (repo, ref) => fileAt(repo, ref, "f.txt");
 /**
  * Staged and unstaged paths, separately.
  *
- * `statusOf` reports both in one two-letter column, and the leading space that marks
- * "unstaged only" does not survive the trim `run` applies — so an assertion on it reads as
- * its own opposite.
+ * `statusOf` reports both in one two-letter column, and a leading space marks "unstaged
+ * only". `run` trims that space away, so an assertion on the column reads as its own opposite.
  *
  * @param {string} repo
  */
@@ -51,7 +53,7 @@ const stagedIn = repo => run(repo, "git", ["diff", "--cached", "--name-only"]);
 /** @param {string} repo */
 const modifiedIn = repo => run(repo, "git", ["diff", "--name-only"]);
 
-test("each edit lands in the commit that introduced the line", async t => {
+test("absorb places each edit in the commit that introduced the line", async t => {
   const { repo, write, repository } = buildFixture(t);
   write("base\nA-fixed\nB-fixed\n");
 
@@ -63,14 +65,14 @@ test("each edit lands in the commit that introduced the line", async t => {
   assert.equal(contentAt(repo, "layer-b"), "base\nA-fixed\nB-fixed");
   // The base is published, so its line is untouched everywhere.
   assert.match(contentAt(repo, "layer-a"), /^base/);
-  // Nothing was left behind: the changes now live in the commits.
+  // Nothing stays in the working copy, because the changes are now in the commits.
   assert.equal(statusOf(repo), "");
 });
 
 test("absorb rewrites ancestors without a checkout or a conflict", async t => {
   const { repo, write, repository } = buildFixture(t);
-  // A second file left dirty proves absorb does not check anything out: a real
-  // checkout of layer-a would have to reconcile this.
+  // A second file left dirty proves that absorb checks nothing out. A real checkout of
+  // layer-a would have to reconcile this file.
   writeFileSync(join(repo, "untracked.txt"), "scratch\n");
   write("base\nA-fixed\nB\n");
 
@@ -92,7 +94,7 @@ test("absorb rewrites ancestors without a checkout or a conflict", async t => {
 
 test("a change that cannot be placed stays in the working copy", async t => {
   const { repo, write, repository } = buildFixture(t);
-  // Replacing the whole file with a different line count spans all three owners
+  // The edit replaces the whole file with a different line count. It spans all three owners
   // and is not 1:1, so absorb declines it.
   write("one\ntwo\nthree\nfour\nfive\n");
 
@@ -100,7 +102,7 @@ test("a change that cannot be placed stays in the working copy", async t => {
   assert.equal(result.appliedHunks, 0);
   assert.equal(result.skippedHunks, 1);
   assert.equal(contentAt(repo, "layer-b"), "base\nA\nB", "commits untouched");
-  // The user's edit must survive, since absorb is meant to be re-runnable.
+  // The user's edit must stay in the working copy, because absorb is meant to be re-runnable.
   assert.equal(
     readFileSync(join(repo, "f.txt"), "utf8"),
     "one\ntwo\nthree\nfour\nfive\n"
@@ -122,8 +124,8 @@ test("undo restores the stack after an absorb", async t => {
   assert.equal(shaOf(repo, "layer-a"), before.a);
   assert.equal(shaOf(repo, "layer-b"), before.b);
   // Absorb finishes with `git checkout HEAD -- f.txt`, so the index still holds the
-  // absorbed line once the refs move back. Left staged, a `git commit` in a terminal
-  // would fold the reversed edit straight back in.
+  // absorbed line once the refs move back. If undo left that line staged, a `git commit` in a
+  // terminal would commit the undone edit again.
   assert.equal(stagedIn(repo), "", "nothing staged");
   assert.equal(
     modifiedIn(repo),
@@ -132,7 +134,7 @@ test("undo restores the stack after an absorb", async t => {
   );
 });
 
-test("undo keeps a file the user staged by hand, and unstages only what absorb wrote", async t => {
+test("undo keeps a file that the user staged, and unstages only what absorb wrote", async t => {
   const { repo, write, repository } = buildFixture(t);
   writeFileSync(join(repo, "staged.txt"), "mine\n");
   run(repo, "git", ["add", "staged.txt"]);
@@ -141,9 +143,9 @@ test("undo keeps a file the user staged by hand, and unstages only what absorb w
   await repository.undoable("Absorb", () => repository.absorb());
   await repository.undo();
 
-  // `staged.txt` matches neither the abandoned commit nor the restored one, which is
-  // what marks it as the user's own staging. Unstaging it wholesale — what `git reset
-  // --mixed` would do — costs work the extension never made.
+  // `staged.txt` matches neither the abandoned commit nor the restored one, which marks it
+  // as the user's own staging. `git reset --mixed` would unstage it too, and the user would
+  // lose staging that the extension never made.
   assert.equal(stagedIn(repo), "staged.txt");
   assert.equal(modifiedIn(repo), "f.txt");
 });
@@ -175,7 +177,7 @@ test("planning reports the placement without changing anything", async t => {
 });
 
 /**
- * A third branch on the stack, so that a commit sits above the checked-out one.
+ * A third branch on the stack, so that a commit is above the checked-out one.
  *
  * @param {import("node:test").TestContext} t
  */
@@ -189,8 +191,8 @@ function buildThreeLayers(t) {
 }
 
 test("Absorb carries a change through every commit above the checked-out one", async t => {
-  // Checked out mid-stack, so layer-c sits above HEAD. Recreated with its old tree, it would put
-  // "A" back and undo the fix one commit up.
+  // HEAD is mid-stack, so layer-c is above it. If absorb recreated layer-c with its old tree,
+  // layer-c would put "A" back and undo the fix one commit up.
   const { repo, write, repository } = buildThreeLayers(t);
   run(repo, "git", ["switch", "-q", "layer-b"]);
   write("base\nA-fixed\nB\n");
@@ -200,7 +202,7 @@ test("Absorb carries a change through every commit above the checked-out one", a
   assert.equal(contentAt(repo, "layer-a"), "base\nA-fixed");
   assert.equal(contentAt(repo, "layer-b"), "base\nA-fixed\nB");
   assert.equal(contentAt(repo, "layer-c"), "base\nA-fixed\nB\nC");
-  // Still one stack: each branch sits on the rewritten one below it.
+  // The stack is still one stack: each branch's parent is the rewritten branch below it.
   assert.equal(shaOf(repo, "layer-c^"), shaOf(repo, "layer-b"));
   assert.equal(shaOf(repo, "layer-b^"), shaOf(repo, "layer-a"));
   assert.equal(statusOf(repo), "");
@@ -208,7 +210,7 @@ test("Absorb carries a change through every commit above the checked-out one", a
 
 test("a branch that forks off the stack below HEAD gets the absorbed change too", async t => {
   const { repo, write, repository } = buildFixture(t);
-  // side forks off layer-a and adds a line right under the one absorb fixes.
+  // `side` forks off layer-a and adds a line directly under the line that absorb fixes.
   run(repo, "git", ["switch", "-qc", "side", "layer-a"]);
   write("base\nA\nS\n");
   run(repo, "git", ["commit", "-qam", "add S"]);

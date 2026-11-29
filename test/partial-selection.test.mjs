@@ -1,11 +1,11 @@
 /**
  * Rebuilding a file from some of its changed lines.
  *
- * Each case diffs two real files with git, so the hunks carry git's own numbering, and then asks
- * for the content a partial commit would store. The invariants worth pinning are the two ends —
- * everything chosen is the working file, nothing chosen is HEAD's — and the byte-level edges a
- * text round trip would lose: a missing final newline, carriage returns, and bytes that are not
- * UTF-8.
+ * Each case diffs two real files with git, so the hunks carry git's own numbering. The case
+ * then asks for the content that a partial commit would store. The tests fix two invariants:
+ * with every line chosen the result is the working file, and with no line chosen it is HEAD's
+ * file. They also cover the byte-level details that a text round trip would lose: a missing
+ * final newline, carriage returns, and bytes that are not UTF-8.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -23,7 +23,7 @@ import { present } from "./present.mjs";
 import { scratchRoot } from "./repoFixture.mjs";
 
 /**
- * The parsed diff git prints between two versions of one file, both given as latin1.
+ * The parsed diff that git prints between two versions of one file, both given as latin1.
  *
  * @param {import("node:test").TestContext} t
  * @param {string} head
@@ -107,7 +107,8 @@ test("with every line left out the result is HEAD's file", t => {
 });
 
 test("one hunk out of two goes in and the other stays behind", t => {
-  // Far enough apart for git to print two hunks: one near the top, one at the end.
+  // The edits are far enough apart for git to print two hunks: one near the top, one at the
+  // end.
   const working = "one\nTWO\nthree\nfour\nfive\nsix\nseven\neight\nnine\nTEN\n";
   const file = diffOf(t, HEAD, working);
   assert.equal(file.hunks.length, 2);
@@ -126,8 +127,8 @@ test("one hunk out of two goes in and the other stays behind", t => {
 });
 
 test("a replacement can take its new line and keep its old one", t => {
-  // Leaving the removal out while taking the addition keeps both, old first, as they sit in
-  // the diff.
+  // The removal is left out and the addition is taken, so both lines stay, old first, in
+  // the diff's order.
   assert.equal(
     rebuild(t, "a\nb\nc\n", "a\nB\nc\n", { removals: [2] }),
     "a\nb\nB\nc\n"
@@ -139,8 +140,9 @@ test("a replacement can take its new line and keep its old one", t => {
 });
 
 test("an addition lands after the line it follows, not before the hunk's context", t => {
-  // A pure insertion's header names the line it follows, where any other hunk names its first
-  // line; reading them alike put the new lines one line early.
+  // The header of a pure insertion names the line that the insertion follows. The header of
+  // any other hunk names the hunk's first line. Reading both the same way put the new lines
+  // one line early.
   const head = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n";
   const working = "1\n2\n3\n4\n5\n6\nnew\nlater\n7\n8\n9\n10\n11\n12\n";
 
@@ -153,10 +155,10 @@ test("an addition lands after the line it follows, not before the hunk's context
 test("the missing final newline follows whichever last line is kept", t => {
   const head = "a\nb";
   const working = "a\nb\nc\n";
-  // Taking only the new "b" and not "c" ends on the working file's "b\n".
+  // With only the new "b" taken and not "c", the result ends on the working file's "b\n".
   assert.equal(rebuild(t, head, working, { additions: [3] }), "a\nb\n");
-  // Keeping HEAD's unterminated "b" and taking "c" puts a newline between them rather than
-  // fusing them into "bc".
+  // With HEAD's unterminated "b" kept and "c" taken, a newline goes between them. Without
+  // it, the two would join into "bc".
   assert.equal(
     rebuild(t, head, working, { removals: [2], additions: [2] }),
     "a\nb\nc\n"
@@ -185,7 +187,7 @@ test("a diff that no longer matches the blobs is refused", t => {
   const file = diffOf(t, "a\nb\nc\n", "a\nB\nc\n");
   const selection = selectionFor(file);
 
-  // The file on disk moved on after the diff was read.
+  // The file on disk changed after the diff was read.
   assert.throws(
     () =>
       buildSelectedContent({
@@ -196,7 +198,7 @@ test("a diff that no longer matches the blobs is refused", t => {
       }),
     /changed after its lines were chosen/
   );
-  // A left-out line the diff never changed belongs to some other diff.
+  // A left-out line that the diff never changed belongs to another diff.
   assert.throws(
     () =>
       buildSelectedContent({
@@ -209,7 +211,7 @@ test("a diff that no longer matches the blobs is refused", t => {
   );
 });
 
-test("the fingerprint moves with any change a selection depends on", t => {
+test("the fingerprint changes with any change that a selection depends on", t => {
   const base = fingerprintOf(diffOf(t, "a\nb\n", "a\nB\n"));
 
   assert.equal(fingerprintOf(diffOf(t, "a\nb\n", "a\nB\n")), base);

@@ -1,12 +1,14 @@
 /**
- * Each drawn commit's added and removed lines, while the Config drawer asks for them.
+ * Each drawn commit's added and removed lines, while the Config drawer's setting is on.
  *
- * Kept by sha and never dropped. A sha names its content, so a count read once stays right, and
- * a refresh that redraws the same commits sends no request. Only a commit the tree has not
- * shown before, such as the result of an amend or a rebase, is asked about.
+ * The counts are kept by sha and never dropped. A sha names its content, so a count read
+ * once stays right, and a refresh that redraws the same commits sends no request. The hook
+ * asks only about a commit that the tree has not shown before, such as the result of an amend
+ * or a rebase.
  *
- * Nothing is read while the setting is off, which is the default: the host diffs each commit to
- * count its lines, and a reader who never looks at the counts should not pay for them.
+ * The hook reads nothing while the setting is off, which is the default. The host diffs each
+ * commit to count its lines, and a reader who never looks at the counts should not wait for
+ * that work.
  */
 import type { LineCount } from "#git/lineCounts";
 import type { RenderModel } from "#ui/renderModel";
@@ -19,7 +21,7 @@ export function useLineCounts(
   enabled: boolean
 ): ReadonlyMap<string, LineCount> {
   const [counts, setCounts] = useState<Map<string, LineCount>>(() => new Map());
-  /** Every sha already asked about, answered or still in flight. */
+  /** Every sha already asked about, answered or still pending. */
   const requested = useRef(new Set<string>());
 
   useEffect(() => {
@@ -39,7 +41,7 @@ export function useLineCounts(
       response => {
         const answered = response.ok ? response.data : undefined;
         if (!answered) {
-          // Forgotten, so the next model asks again.
+          // Forget the shas, so the next model asks again.
           for (const sha of uncounted) {
             requested.current.delete(sha);
           }

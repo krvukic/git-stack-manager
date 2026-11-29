@@ -1,16 +1,16 @@
 /**
- * absorbPlacement — decide which commit each working-copy hunk belongs to.
+ * `absorbPlacement` works out which commit each working-copy hunk belongs to.
  *
- * Pure functions over arrays: no git, no I/O, so the whole decision table is unit
- * testable.
+ * Every function here is pure and works on arrays. None runs git or does I/O, so unit tests
+ * can cover the whole decision table.
  *
  * ## Upstream
  *
- * The four-case decision this module implements is Sapling's `_analysediffchunk`,
- * which Mercurial ships as `hgext/absorb.py`. No code was copied — Sapling is
- * GPL-2.0 and this project is MIT, so the behaviour was reimplemented from the
- * published algorithm in a different language over a different data structure.
- * The upstream sources, for anyone comparing:
+ * This module implements the four-case decision of Sapling's `_analysediffchunk`, which
+ * Mercurial ships as `hgext/absorb.py`. No code was copied. Sapling is GPL-2.0 and this project
+ * is MIT, so the behaviour was reimplemented from the published algorithm, in a different
+ * language and over a different data structure. The following upstream sources serve a
+ * comparison:
  *
  * - Decision logic (`_analysediffchunk`, `_iscontinuous`, `_optimizefixups`):
  *   https://github.com/facebook/sapling/blob/main/eden/scm/sapling/ext/absorb/__init__.py
@@ -21,38 +21,36 @@
  * - Why the linelog structure exists, if the gap check needs revisiting:
  *   https://www.mercurial-scm.org/repo/hg/raw-file/tip/mercurial/helptext/internals/linelog.txt
  *
- * **Keeping in sync:** upstream is stable — the decision cases have not changed
- * since the extension landed in Mercurial 4.8 (2018) — so there is no need to
- * track it routinely. Re-read it when a placement looks wrong, or when adding a
- * capability upstream already has (rename following is the notable gap; see
- * `getfilestack`). If the ported test table still passes after such a change, the
- * behaviour still matches.
+ * **Keeping in sync:** upstream is stable, so it needs no routine tracking. The decision cases
+ * have not changed since the extension landed in Mercurial 4.8 (2018). Re-read upstream when a
+ * placement looks wrong, or when adding a capability that upstream already has. Rename
+ * following is the notable gap (see `getfilestack`). If the ported test table still passes
+ * after such a change, the behaviour still matches.
  *
  * ## The owner array, and why not `git blame`
  *
- * Absorb proper builds a *linelog* — an interleaved delta — from one file's
- * revisions across the stack, then edits that same structure to produce the
- * rewritten contents. This port keeps the part that matters and drops the
- * bytecode: replay the stack into an array of cells, one per line, each recording
- * the commit that introduced it and the commit that deleted it. Lines deleted
- * mid-stack are NOT dropped — they stay in the array, marked dead from that
- * commit on.
+ * Sapling's absorb builds a *linelog*, an interleaved delta, from one file's revisions across
+ * the stack. It then edits that same structure to produce the rewritten contents. This port
+ * keeps the part that matters and drops the bytecode. It replays the stack into an array of
+ * cells, one per line. Each cell records the commit that introduced the line and the commit
+ * that deleted it. Lines deleted mid-stack are NOT dropped. They stay in the array, marked dead
+ * from that commit on.
  *
- * Keeping them is the whole reason this is not `git blame`. Given a base of
- * `x 1 1 2 2 3 3` and a later commit deleting the two `2` lines, blame reports
- * the surviving `1` and `3` lines as adjacent with a single owner — the deletion
- * between them is invisible. A blame-based tool will happily absorb a hunk
- * spanning that seam, which resurrects or misplaces the deleted lines on the way
- * back through the stack. Absorb refuses, via `_iscontinuous`; here that check is
- * `hasGapBetween`, answered from the dead cells. Retaining them also lets an
- * ancestor be rebuilt with the lines it originally had.
+ * The array keeps the deleted lines, and that is why this module does not use `git blame`.
+ * Take a base of `x 1 1 2 2 3 3` and a later commit that deletes the two `2` lines. Blame
+ * reports the remaining `1` and `3` lines as adjacent with a single owner, and does not show
+ * the deletion between them. A tool built on blame absorbs a hunk that spans that seam, which
+ * restores or misplaces the deleted lines on the way back through the stack. Sapling's absorb
+ * refuses such a hunk through `_iscontinuous`. Here that check is `hasGapBetween`, which reads
+ * the dead cells. The dead cells also let `applyFixups` rebuild an ancestor with the lines
+ * that it originally had.
  *
  * ## Owner numbering
  *
- * Owner 0 is the immutable base — the commit below the stack. Absorb encodes
- * this as "linelog rev 1" and guards every case with `rev > 1`; the equivalent
- * here is `owner > 0`. A hunk that resolves to owner 0 is dropped, because
- * rewriting a commit that is already published is not this tool's business.
+ * Owner 0 is the base, the commit below the stack, which never changes. Sapling's absorb
+ * encodes the base as "linelog rev 1" and guards every case with `rev > 1`. The equivalent
+ * here is `owner > 0`. `analyseHunk` declines a hunk that resolves to owner 0, because this
+ * tool does not rewrite a commit that is already published.
  *
  * ## What happens to a hunk that cannot be placed
  *
@@ -63,20 +61,19 @@
 /**
  * One line of the file, with the span of stack commits that contained it.
  *
- * A line lives from the commit that introduced it (`owner`) until the commit that
- * deleted it (`deletedBy`, exclusive). Keeping deleted lines instead of dropping
- * them is what lets a rewritten ancestor get its original content back, and what
- * makes mid-stack deletions visible to `hasGapBetween`.
+ * A line lives from the commit that introduced it (`owner`) until the commit that deleted it
+ * (`deletedBy`, exclusive). The array keeps deleted lines, so a rewritten ancestor gets its
+ * original content back, and `hasGapBetween` can find a mid-stack deletion.
  */
 export type Cell = {
   owner: number;
-  /** Stack index of the commit that removed this line; null if it survives. */
+  /** Stack index of the commit that removed this line, or null if no commit removed it. */
   deletedBy: number | null;
   text: string;
 };
 
 export type OwnerMap = {
-  /** Every line the stack ever held, in tip order, including deleted ones. */
+  /** Every line that the stack ever held, in tip order, including deleted ones. */
   cells: Cell[];
   /** Indices into `cells` that are present at the tip, ascending. */
   visible: number[];
@@ -111,11 +108,11 @@ export type AnalysisResult = {
 };
 
 /**
- * Replay a file's stack revisions into cells plus tombstones.
+ * Replay a file's stack revisions into cells, including the cells of deleted lines.
  *
- * `revisions[0]` is the base content (owner 0); each later entry is the file at
- * that stack commit, and its owner is its 1-based index. `diffLines` supplies the
- * hunks between consecutive revisions.
+ * `revisions[0]` is the base content (owner 0). Each later entry is the file at that stack
+ * commit, and its owner is its 1-based index. `diffLines` supplies the hunks between
+ * consecutive revisions.
  */
 export function buildOwnerMap(
   revisions: string[][],
@@ -128,8 +125,8 @@ export function buildOwnerMap(
   }));
 
   for (let commit = 1; commit < revisions.length; commit++) {
-    // Diff against what this commit's parent actually showed, so hunk indices are
-    // positions in the visible file rather than in the full history.
+    // Diff against the lines that this commit's parent held, so hunk indices are positions
+    // in the visible file and not in the full history.
     const visible = cells.filter(cell => livesAt(cell, commit - 1));
     const hunks = [
       ...diffLines(
@@ -138,13 +135,13 @@ export function buildOwnerMap(
       ),
     ].sort((a, b) => b.oldStart - a.oldStart);
     for (const hunk of hunks) {
-      // Mark the covered lines dead from this commit on; they stay in the array
-      // so earlier commits can still be rebuilt with them.
+      // Mark the covered lines dead from this commit on. They stay in the array, so earlier
+      // commits can still be rebuilt with them.
       for (const cell of visible.slice(hunk.oldStart, hunk.oldEnd)) {
         cell.deletedBy = commit;
       }
-      // Insert the new lines just before the first surviving line after the hunk,
-      // keeping the array in tip order.
+      // Insert the new lines just before the first visible line after the hunk, which keeps
+      // the array in tip order.
       const anchor = visible[hunk.oldEnd];
       const insertAt = anchor ? cells.indexOf(anchor) : cells.length;
       cells.splice(
@@ -167,8 +164,8 @@ export function buildOwnerMap(
 /**
  * Whether a line was deleted somewhere strictly inside `[start, end)`.
  *
- * This is `_iscontinuous` inverted. Absorbing across a seam where the stack
- * deleted something can resurrect it, so case 1 declines when this is true.
+ * This is Sapling's `_iscontinuous`, inverted. A hunk absorbed across a seam where the stack
+ * deleted a line can restore that line, so case 1 declines when this is true.
  */
 function hasGapBetween(map: OwnerMap, start: number, end: number): boolean {
   if (end <= start) {
@@ -179,27 +176,27 @@ function hasGapBetween(map: OwnerMap, start: number, end: number): boolean {
   if (from === undefined || to === undefined) {
     return false;
   }
-  // Counting rather than walking the cells between the two. `visible` is ascending, so it
-  // advances by one position per visible line and the cell indices advance by one per line
-  // the stack ever held: they can only disagree by a line that is no longer visible, which
-  // is a mid-stack deletion. Every caller asks this per hunk or per merge candidate, so the
-  // walk it replaces made placement quadratic in the file's length.
+  // This counts, and does not walk the cells between the two. `visible` is ascending. A
+  // position advances by one per visible line, and a cell index advances by one per line that
+  // the stack ever held. The two can differ only by a line that is no longer visible, which is
+  // a mid-stack deletion. Each hunk and each merge candidate calls this, so the walk that it
+  // replaces made placement quadratic in the file's length.
   return to - from > end - start;
 }
 
 /**
- * Attribute one hunk, following absorb's four cases in priority order.
+ * Attribute one hunk, following the four cases of Sapling's absorb in priority order.
  *
- * Returns an empty list when the hunk cannot be placed; the caller reports it and
- * leaves the change in the working copy.
+ * Returns an empty list when the hunk cannot be placed. The change then stays in the working
+ * copy, and the tally reports it.
  */
 function analyseHunk(map: OwnerMap, hunk: Hunk): Fixup[] {
   const { oldStart, oldEnd, newLines } = hunk;
-  // Hunk coordinates index the tip file, so resolve them through `visible` to
-  // reach the cells (which also hold lines the tip no longer shows).
-  // `visible` holds in-bounds indices into `cells` by construction, so the absent
-  // cases below are unreachable. Owner 0 is the base, whose lines abstain from every
-  // vote and are declined outright, so it doubles as the "no cell" answer.
+  // Hunk coordinates index the tip file, so resolve them through `visible` to reach the
+  // cells, which also hold lines that the tip no longer shows. `buildOwnerMap` puts only
+  // in-bounds indices into `visible`, so the absent cases below are unreachable. Owner 0 is
+  // the base. A base-owned line never supplies an owner, and a hunk on base lines is declined
+  // outright, so 0 also serves as the "no cell" answer.
   const ownerAtTip = (tipIndex: number): number => {
     const index = map.visible[tipIndex];
     return index === undefined ? 0 : (map.cells[index]?.owner ?? 0);
@@ -208,15 +205,15 @@ function analyseHunk(map: OwnerMap, hunk: Hunk): Fixup[] {
     .slice(oldStart, oldEnd)
     .flatMap(index => map.cells[index] ?? []);
 
-  // Case 2 — pure insertion. Only the immediately neighbouring lines vote, and
-  // base-owned lines abstain. Absorb looks at exactly one line each side.
+  // Case 2: a pure insertion. The owner comes from the two neighbouring lines only, and a
+  // base-owned line does not count. Sapling's absorb looks at exactly one line on each side.
   if (oldStart === oldEnd) {
     const neighbours = [oldStart - 1, oldEnd]
       .filter(index => index >= 0 && index < map.visible.length)
       .map(ownerAtTip)
       .filter(owner => owner > 0);
     const [only, ...rest] = new Set(neighbours);
-    // Ambiguous (the two sides disagree) or entirely against base lines: decline.
+    // Decline when the two sides have different owners, or when neither has a stack owner.
     if (only === undefined || rest.length) {
       return [];
     }
@@ -230,28 +227,27 @@ function analyseHunk(map: OwnerMap, hunk: Hunk): Fixup[] {
   // stack's history, even though they look adjacent at the tip.
   const spansGap = hasGapBetween(map, oldStart, oldEnd - 1);
 
-  // Base-owned lines are off limits: rewriting a published commit is not this
-  // tool's business.
+  // Decline base-owned lines, because this tool does not rewrite a published commit.
   if (oneOwner && soleOwner === 0) {
     return [];
   }
 
   if (oneOwner) {
-    // Case 1 — one owner and no gap: the hunk moves as a single run.
+    // Case 1: one owner and no gap, so the hunk moves as a single run.
     if (!spansGap) {
       return [{ owner: soleOwner, oldStart, oldEnd, newLines }];
     }
-    // With a gap, a multi-line run would be emitted before lines the earlier
-    // commits still hold, reordering their content. An equal-size hunk instead
-    // falls through to the per-line split below, which keeps each replacement
-    // beside the line it replaces; anything else is declined.
+    // With a gap, a multi-line run would be emitted before lines that the earlier commits
+    // still hold, which would reorder their content. An equal-size hunk goes on to the
+    // per-line split below, which keeps each replacement beside the line that it replaces.
+    // Any other hunk is declined.
     if (!sameSize) {
       return [];
     }
   }
 
-  // Case 4 — pure deletion. Split per line so each owner loses its own lines;
-  // unlike case 3 there is no line-count constraint.
+  // Case 4: a pure deletion. Split per line, so each owner loses its own lines. Unlike
+  // case 3, this case has no line-count constraint.
   if (newLines.length === 0) {
     return coalesce(
       map,
@@ -267,9 +263,9 @@ function analyseHunk(map: OwnerMap, hunk: Hunk): Fixup[] {
     );
   }
 
-  // Case 3 — equal line counts, so assume a 1:1 mapping and send each line to
-  // its own owner. Absorb's own comment concedes this "could be wrong"; it is
-  // the pragmatic choice that makes same-size edits across a stack work.
+  // Case 3: equal line counts, so assume a 1:1 mapping and send each line to its own owner.
+  // The comment in Sapling's absorb admits that this "could be wrong". The assumption is the
+  // pragmatic choice that makes same-size edits across a stack work.
   if (oldEnd - oldStart === newLines.length) {
     return coalesce(
       map,
@@ -291,14 +287,13 @@ function analyseHunk(map: OwnerMap, hunk: Hunk): Fixup[] {
 }
 
 /**
- * Merge per-line fixups into runs that share an owner and sit next to each other,
- * so the applied result and the reported count match what a person would call one
- * change. Mirrors absorb's `_optimizefixups`.
+ * Merge per-line fixups into runs that share an owner and are next to each other, so the
+ * applied result and the reported count match what a person would call one change. Mirrors
+ * `_optimizefixups` in Sapling's absorb.
  *
- * `coalesce` refuses to merge across a gap. Two per-line fixups either side of a mid-stack
- * deletion look adjacent, but joining them recreates exactly the block that the
- * split was there to avoid, and the deleted line would end up on the wrong side of
- * the replacement.
+ * `coalesce` refuses to merge across a gap. Two per-line fixups on either side of a mid-stack
+ * deletion look adjacent, but joining them recreates the block that the split exists to
+ * avoid, and the deleted line would end up on the wrong side of the replacement.
  */
 function coalesce(map: OwnerMap, fixups: Fixup[]): Fixup[] {
   const merged: Fixup[] = [];
@@ -333,7 +328,7 @@ export function analyse(map: OwnerMap, hunks: Hunk[]): AnalysisResult {
   return { fixups, rejected };
 }
 
-/** Explain a declined hunk in the terms the user can act on. */
+/** Explain a declined hunk in terms that the user can act on. */
 function describeRejection(map: OwnerMap, hunk: Hunk): string {
   const covered = map.cells.slice(hunk.oldStart, hunk.oldEnd);
   const owners = [...new Set(covered.map(cell => cell.owner))];
@@ -352,19 +347,19 @@ function describeRejection(map: OwnerMap, hunk: Hunk): string {
 /**
  * Materialise each stack commit's new content.
  *
- * A commit sees a fixup once its own index is reached, and every line the stack
- * had introduced by then. That reproduces absorb's odd/even linelog revisions —
- * where writing at a fixup revision automatically shows up in all descendants —
- * without implementing the bytecode.
+ * A commit's content includes each fixup whose target is that commit or an earlier one, and
+ * every line that the stack had introduced by then. That reproduces the odd/even linelog
+ * revisions of Sapling's absorb, where a write at a fixup revision appears in all descendants
+ * automatically, without implementing the bytecode.
  */
 export function applyFixups(
   map: OwnerMap,
   fixups: Fixup[],
   stackSize: number
 ): string[][] {
-  // Attach each fixup to the cells it covers. A cell carries the fixup's target
-  // commit and, on the first covered cell, the replacement text. Rebuilding a
-  // commit is then a single left-to-right pass with no index arithmetic.
+  // Attach each fixup to the cells that it covers. A cell carries the fixup's target commit
+  // and, on the first covered cell, the replacement text. The rebuild of a commit is then a
+  // single left-to-right pass with no index arithmetic.
   const replacementAt = new Map<
     number,
     { owner: number; newLines: string[] }
@@ -373,12 +368,12 @@ export function applyFixups(
 
   for (const fixup of fixups) {
     const coveredCells = map.visible.slice(fixup.oldStart, fixup.oldEnd);
-    // An insertion covers nothing, so it anchors on the cell it precedes; at end
-    // of file that is one past the last cell.
+    // An insertion covers nothing, so it anchors on the cell that it precedes. At the end of
+    // the file, the anchor is one past the last cell.
     const anchor =
       coveredCells[0] ?? map.visible[fixup.oldStart] ?? map.cells.length;
     replacementAt.set(anchor, { owner: fixup.owner, newLines: fixup.newLines });
-    // From the target commit on, the covered lines give way to the replacement.
+    // From the target commit on, the replacement takes the place of the covered lines.
     for (const cellIndex of coveredCells) {
       suppressedBy.set(cellIndex, fixup.owner);
     }
@@ -412,13 +407,13 @@ export function applyFixups(
  * file. Returns null when the change and the later commit edit the same lines.
  *
  * This is a line-level three-way merge with `before` as the base. Absorb rewrites a commit and
- * rebuilds everything above it; a commit whose content is not recomputed keeps its old copy of
+ * rebuilds everything above it. A commit whose content is not recomputed keeps its old copy of
  * the file, and so undoes the absorbed change one commit up.
  *
- * The merge declines less than git's own, which also refuses edits that merely sit next to each
- * other. Neighbouring edits have one order, the one their positions give: a line that a later
- * commit adds under the absorbed one stays under the fixed line. Only overlapping edits, and two
- * insertions at the same place, leave no way to know what the result should be.
+ * The merge declines less than git's own, which also refuses edits that are only next to each
+ * other. Neighbouring edits have one order, which their positions give: a line that a later
+ * commit adds under the absorbed one stays under the fixed line. Only overlapping edits, and
+ * two insertions at the same place, have no single correct result.
  */
 export function carryChange(
   before: string[],
@@ -455,7 +450,7 @@ function clash(first: Hunk, second: Hunk): boolean {
   if (firstInserts && secondInserts) {
     return first.oldStart === second.oldStart;
   }
-  // An insertion clashes only strictly inside the other range; at either end it has one order.
+  // An insertion clashes only strictly inside the other range. At either end it has one order.
   if (firstInserts || secondInserts) {
     const [insertion, range] = firstInserts ? [first, second] : [second, first];
     return (

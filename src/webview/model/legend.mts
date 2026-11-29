@@ -1,11 +1,10 @@
 /**
- * Explain every pill and badge the tree can draw.
+ * Explain every pill and badge that the tree can draw.
  *
- * Each sample is a real `UIBranch`, rendered by the same component the rows use, rather
- * than hand-written markup. That is the point: a badge whose colour, glyph, or wording
- * changes cannot go on being explained the old way here, because the legend renders
- * whatever the real code now produces. Hand-copied samples would rot silently, and a
- * wrong legend is worse than none.
+ * Each sample is a real `UIBranch`, drawn by the same component that the rows use, and not
+ * hand-written markup. So when a badge's colour, glyph, or wording changes, the legend cannot
+ * keep showing the old one, because it draws whatever the real code now produces. Hand-copied
+ * samples would go stale with no error, and a wrong legend is worse than none.
  */
 import type { PullRequestStatus } from "#github/pullRequests";
 import type { UIBranch, UIStackStatus } from "#ui/renderModel";
@@ -16,10 +15,10 @@ export type LegendRow = {
   /** The two pills that are not part of a branch detail get a literal instead. */
   pill?: { label: string; variant: "plain" | "trunk" };
   /**
-   * Arguments for `trunkBehindBadge`, the one badge that belongs to a row rather than to
-   * a branch. Arguments rather than a finished badge, for the same reason the rows above
-   * carry a `UIBranch`: the drawer builds it with the function the trunk row uses, so the
-   * sample cannot drift from what that row draws.
+   * Arguments for `trunkBehindBadge`, the one badge that belongs to a row and not to a
+   * branch. The row holds arguments and not a finished badge, as the rows above hold a
+   * `UIBranch`. The drawer builds the badge with the function that the trunk row uses, so
+   * the sample cannot differ from what that row draws.
    */
   trunkBehind?: {
     branch: string;
@@ -79,18 +78,18 @@ function pullRequest(fields: Partial<PullRequestStatus>): PullRequestStatus {
 }
 
 /**
- * Rows about a pull request pass no sync at all, so `syncBadge` returns null and the
- * sample carries only the badge under discussion. Leaving "submitted" beside a merged
- * badge just draws the eye to the wrong pill.
+ * Rows about a pull request pass no sync at all, so `syncBadge` returns null and the sample
+ * shows only the badge that the row explains. A "submitted" badge beside a merged badge
+ * would pull the reader's attention to the wrong pill.
  */
 function pullRequestOnly(fields: Partial<PullRequestStatus>): UIBranch {
   return branch(null, pullRequest(fields));
 }
 
 /**
- * A stack's top branch, carrying the status drawn for the whole stack. The legend draws these
- * with the wording `#github/stackStatus` would produce, since the status reaches the webview
- * finished.
+ * A stack's top branch, with the status that is drawn for the whole stack. The legend draws
+ * these samples with the wording that `#github/stackStatus` would produce, because the
+ * status reaches the webview as finished text.
  */
 function stackTop(
   state: UIStackStatus["state"],

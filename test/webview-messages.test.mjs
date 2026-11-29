@@ -1,8 +1,9 @@
 /**
  * The message box's rules, which `reduceMessages` owns apart from the component.
  *
- * An error is on screen until its reader dismisses it, so each test here is a way a newer
- * message used to take an older one's place: the box had one slot, and a timer cleared it.
+ * An error stays on screen until the reader dismisses it. Each test here covers a way that a
+ * newer message used to replace an older one, when the box had one slot and a timer cleared
+ * it.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -84,7 +85,7 @@ test("dismissing the last error shows the one before it, and the only one emptie
   assert.equal(none.shown, 0);
 });
 
-test("a timer that outlived its message clears nothing", () => {
+test("a timer that fires after its message was replaced clears nothing", () => {
   const first = after({ type: "info", text: "Folded ✓" });
   const firstId = first.info?.id ?? 0;
   const second = reduceMessages(first, {

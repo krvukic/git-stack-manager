@@ -1,11 +1,11 @@
 /**
  * Whether a stack matches GitHub, and what to do next.
  *
- * Each branch is judged by three commits: its local tip, the commit the last fetch or push left
- * its remote-tracking ref on, and the head of its open pull request. The cases below are the
- * ones a count of commits ahead and behind cannot tell apart, which is why the status exists.
- * A branch that is both ahead and behind also carries its `divergence`, which the repository
- * read works out from the commits themselves.
+ * `stackStatus` judges each branch by three commits: its local tip, the commit that the last
+ * fetch or push left its remote-tracking ref on, and the head of its open pull request. The
+ * cases below are the ones that a count of commits ahead and behind cannot tell apart, and
+ * the status exists for them. A branch that is both ahead and behind also carries its
+ * `divergence`, which the repository read works out from the commits.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -65,7 +65,7 @@ function layer(
 
 const IN_SYNC = { local: "a1", fetched: "a1", github: "a1" };
 
-test("every branch at the commit GitHub has is in sync, once the stack is linked", () => {
+test("every branch at the commit that GitHub has is in sync, once the stack is linked", () => {
   const layers = [layer("a", IN_SYNC), layer("b", IN_SYNC)];
   assert.deepEqual(stackStatus(layers, true), {
     state: "in-sync",
@@ -75,7 +75,7 @@ test("every branch at the commit GitHub has is in sync, once the stack is linked
   });
 });
 
-test("a stack in sync that GitHub does not link says to link it", () => {
+test("an in-sync stack that GitHub does not link is reported as unlinked", () => {
   const layers = [layer("a", IN_SYNC), layer("b", IN_SYNC)];
   const status = stackStatus(layers, false);
   assert.equal(status.state, "unlinked");
@@ -86,7 +86,7 @@ test("a stack in sync that GitHub does not link says to link it", () => {
   assert.equal(status.nextStep, "Link stack links them.");
 });
 
-test("a stack nobody pushed is not on GitHub yet", () => {
+test("a stack that nobody pushed is reported as not on GitHub yet", () => {
   const status = stackStatus(
     [layer("a", { local: "a1" }), layer("b", { local: "b1" })],
     false
@@ -97,8 +97,8 @@ test("a stack nobody pushed is not on GitHub yet", () => {
 });
 
 test("a rebased branch is a local change, though it is both ahead and behind", () => {
-  // The case a count gets wrong. GitHub has not moved since the last fetch, so the rewrite
-  // is this checkout's alone, and nothing on GitHub would be lost by pushing it.
+  // A count gets this case wrong. GitHub has not moved since the last fetch, so only this
+  // checkout rewrote the branch, and a push would lose nothing on GitHub.
   const rebased = layer("b", {
     local: "b2",
     fetched: "b1",
@@ -141,8 +141,9 @@ test("commits fetched and not yet taken also mean GitHub is newer", () => {
   );
 });
 
-test("a branch moved here while GitHub moved too, before any fetch, says that GitHub moved", () => {
-  // All three commits differ, and GitHub's are not here to inspect. Submit stack fetches them.
+test("a branch that moved here and on GitHub, before any fetch, is reported as GitHub moved", () => {
+  // All three commits differ, and GitHub's commits are not in this repository to inspect.
+  // Submit stack fetches them.
   const moved = layer("b", {
     local: "b2",
     fetched: "b1",
@@ -163,7 +164,7 @@ test("a branch moved here while GitHub moved too, before any fetch, says that Gi
   );
 });
 
-/** A branch rebased here after the fetch brought GitHub's own rewrite of it in. */
+/** A branch rebased here after the fetch brought in GitHub's own rewrite of it. */
 const FETCHED_AND_REBASED = {
   local: "b2",
   fetched: "b3",
@@ -172,7 +173,7 @@ const FETCHED_AND_REBASED = {
   behind: 1,
 };
 
-test("GitHub's restack under a local rebase is still to submit, and says whose commits win", () => {
+test("GitHub's restack under a local rebase is still to submit, and the next step names whose commits are kept", () => {
   const restacked = layer("b", {
     ...FETCHED_AND_REBASED,
     divergence: "copies",
@@ -201,7 +202,7 @@ test("a commit that only GitHub has is reported as both changed", () => {
   );
 });
 
-test("the states are reported in the order Submit stack resolves them", () => {
+test("the states are reported in the order that Submit stack resolves them", () => {
   const local = layer("a", {
     local: "a2",
     fetched: "a1",
@@ -239,7 +240,7 @@ test("local changes are reported before the others, and a never-pushed branch co
   assert.equal(status.state, "local");
 });
 
-test("without a pull request, the counts from the last fetch are all there is", () => {
+test("without a pull request, the status relies on the counts from the last fetch", () => {
   const ahead = layer("b", { local: "b2", fetched: "b1", ahead: 1 });
   const diverged = layer("b", {
     local: "b2",
@@ -249,7 +250,7 @@ test("without a pull request, the counts from the last fetch are all there is", 
   });
   const base = layer("a", { local: "a1", fetched: "a1" });
   assert.equal(stackStatus([base, ahead], false).state, "local");
-  // The counts say that both sides moved, and the divergence says what GitHub's side holds.
+  // The counts show that both sides moved, and the divergence shows what GitHub's side holds.
   assert.equal(stackStatus([base, diverged], false).state, "local");
   assert.equal(
     stackStatus([base, { ...diverged, divergence: "foreign" }], false).state,
@@ -258,9 +259,9 @@ test("without a pull request, the counts from the last fetch are all there is", 
 });
 
 test("a closed pull request is reported before the rest, because Submit stack stops at it", () => {
-  // b moved here too, which on its own makes the status read "Submit stack pushes them".
-  // Submit stack refuses b, so that sentence would send the reader to a button that does nothing
-  // for it.
+  // b moved here too, which alone would make the status read "Submit stack pushes them".
+  // Submit stack refuses b, so that sentence would point the reader at a button that does
+  // nothing for b.
   const moved = layer("b", { local: "b2", fetched: "b1", ahead: 1 });
   const closed = {
     ...moved,

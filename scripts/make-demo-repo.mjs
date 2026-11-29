@@ -1,12 +1,12 @@
 /**
- * Generate the "strkit" demo repository: a self-contained git history that
- * exercises every render path in the smartlog. Run via `just demo`, which serves
- * its smartlog.
+ * Generate the "strkit" demo repository: a self-contained git history that exercises every
+ * render path in the smartlog. Run it through `just demo`, which also serves the demo's
+ * smartlog.
  *
- * Every branch below exists to produce one state the UI draws differently, and
- * each comment names that state. Between them they cover every sync badge
- * `model/badges.mts` can emit, a teammate's commit on a shared branch, and a rebase
- * that stops on a conflict:
+ * Every branch below exists to produce one state that the UI draws differently, and each
+ * comment names that state. Together the branches cover every sync badge that
+ * `model/badges.mts` can emit, a teammate's commit on a shared branch, and a rebase that
+ * stops on a conflict:
  *
  *   submitted        case-utils           Pushed, and unchanged since
  *   N unsubmitted    trim-utils           Pushed, then one more local commit on top
@@ -15,21 +15,23 @@
  *   diverged N↑M↓    fix-slugify-unicode  Amended after pushing, without a force push
  *   upstream gone    normalize-quotes     Pushed, then the remote branch deleted as if merged
  *
- * The shapes matter as much as the badges: a multi-commit stack with branch
- * pointers mid-chain (case-utils → pad-utils → trim-utils), a stack that forks
- * (parse-utils into parse-numbers and parse-dates), which is the case needing one
- * rebase per leaf, and local `main` left behind `origin/main`, the state of a
- * repository fetched but never pulled.
+ * The shapes matter as much as the badges. The demo has the following shapes:
  *
- * A live .git cannot be committed into this repo, so the demo is generated on
- * demand into a scratch directory. The bare "origin.git" beside it makes the
- * local/remote divergence real without any network.
+ * - A multi-commit stack with branch pointers mid-chain (case-utils → pad-utils →
+ *   trim-utils).
+ * - A stack that forks (parse-utils into parse-numbers and parse-dates), which is the case
+ *   that needs one rebase per leaf.
+ * - Local `main` left behind `origin/main`, the state of a repository that was fetched but
+ *   never pulled.
  *
- * The tests share the git-building primitives in `git-fixture.mjs` but keep their
- * own topologies, so the demo can grow richer without touching any assertion.
- * Every commit goes through a pinned clock and identity, so regenerating the demo
- * reproduces the same shas — which is what lets the end-to-end snapshots
- * photograph them.
+ * A live .git cannot be committed into this repository, so the script generates the demo on
+ * demand into a scratch directory. The bare "origin.git" beside it makes the difference
+ * between local and remote real without any network.
+ *
+ * The tests share the git-building primitives in `git-fixture.mjs` but keep their own
+ * topologies, so the demo can grow richer without touching any assertion. Every commit goes
+ * through a pinned clock and identity, so regenerating the demo reproduces the same shas,
+ * and the end-to-end snapshots can photograph them.
  *
  * Usage: node scripts/make-demo-repo.mjs [destination]   (default: .demo-repo)
  */
@@ -62,7 +64,7 @@ const branch = (/** @type {string} */ name) =>
 const push = (/** @type {string[]} */ ...args) =>
   run(repo, "git", ["push", ...args]);
 
-// Trunk: the strkit scaffold, and a few utilities other people shipped.
+// Trunk: the strkit scaffold, and a few utilities that other people shipped.
 commitFile(
   repo,
   "README.md",
@@ -95,8 +97,9 @@ push("-u", "origin", "main");
 const trunkBaseline = run(repo, "git", ["rev-parse", "HEAD"]);
 
 // A bugfix branch amended after review, then more trunk work.
-// fix-slugify-unicode: pushed, then amended without a force push, so origin holds
-// a commit this branch no longer has and vice versa — the "diverged 1↑1↓" badge.
+// fix-slugify-unicode: pushed, then amended without a force push. Origin holds a commit
+// that this branch no longer has, and this branch holds one that origin lacks, which gives
+// the "diverged 1↑1↓" badge.
 branch("fix-slugify-unicode");
 commitFile(
   repo,
@@ -118,9 +121,9 @@ amendFile(
   "fix(slugify): strip diacritics, and cover decomposed input"
 );
 
-// wip-titlecase: never pushed — pure local work-in-progress off the same base.
-// Its second commit edits two separate regions of the sketch, which makes it the
-// one commit here with more than one hunk — the only kind Split can take apart.
+// wip-titlecase: never pushed, local work in progress off the same base. Its second commit
+// edits two separate regions of the sketch, so it is the one commit here with more than one
+// hunk, and Split can take apart only a commit of that kind.
 detach(trunkBaseline);
 branch("wip-titlecase");
 commitFile(
@@ -148,8 +151,8 @@ commitFile(
     "  .trim();",
     "",
   ].join("\n"),
-  // The one commit here with a body, so the sidebar's description editor has something
-  // to show — and something for the fit-to-content grip to expand into.
+  // The one commit here with a body, so the sidebar's description editor has text to show,
+  // and the fit-to-content grip has content to fit.
   [
     "wip(case): note small-word handling TODO",
     "",
@@ -162,8 +165,8 @@ commitFile(
 );
 
 // A deep stack, case → pad, carrying branch pointers mid-chain.
-// case-utils and pad-utils are pushed and in sync; the stack continues past
-// pad-utils with unpushed commits, so trim-utils ends up ahead of its remote.
+// case-utils and pad-utils are pushed and in sync. The stack continues past pad-utils
+// with unpushed commits, so trim-utils ends up ahead of its remote.
 detach(trunkBaseline);
 branch("case-utils");
 commitFile(
@@ -198,8 +201,8 @@ commitFile(
   "experiment(pad): add repeat helper (local only)"
 );
 
-// trim-utils: continues the stack; pushed, then advanced by one local commit
-// so it renders as "ahead 1" of origin/trim-utils.
+// trim-utils: continues the stack. Pushed, then advanced by one local commit, so it
+// renders as "ahead 1" of origin/trim-utils.
 checkout("pad-utils");
 branch("trim-utils");
 commitFile(
@@ -263,10 +266,9 @@ commitFile(
   "feat: add escapeHtml"
 );
 
-// normalize-quotes: pushed, then its pull request was squash-merged and GitHub
-// deleted the remote branch — so the upstream ref is configured but gone. The local
-// commit survives
-// because a squash merge lands a different commit on trunk.
+// normalize-quotes: pushed, then its pull request was squash-merged and GitHub deleted
+// the remote branch, so the upstream ref is configured but gone. The local commit is still
+// here, because a squash merge puts a different commit on trunk.
 checkout("main");
 branch("normalize-quotes");
 commitFile(
@@ -281,8 +283,8 @@ push("-u", "origin", "normalize-quotes");
 push("origin", "--delete", "normalize-quotes");
 
 // More trunk work, then a fresh two-commit stack on the newest tip.
-// This is the last trunk work local main follows. Everything after it is pushed
-// straight to origin/main, so main stops here — see the final trunk block.
+// This is the last trunk work that local main follows. Everything after it is pushed
+// straight to origin/main, so main stops here. The final trunk block below pushes the rest.
 checkout("main");
 commitFile(
   repo,
@@ -300,8 +302,8 @@ commitFile(
 );
 push("origin", "main");
 
-// mask-utils → redact-utils: a fresh 2-commit stack, neither pushed. It forks off
-// where local main comes to rest.
+// mask-utils → redact-utils: a fresh 2-commit stack, neither pushed. It forks off the
+// commit where local main stops.
 branch("mask-utils");
 commitFile(
   repo,
@@ -317,12 +319,12 @@ commitFile(
   "feat(redact): add redactEmails on top of mask"
 );
 
-// A shared branch a teammate also pushes to.
-// wrap-lines is the one branch here that is not solo work, and it carries the two
-// states that needs: someone else authors its middle commit, the fixture's only
-// non-mine commit outside trunk and the one *Other authors' commits* dims; and the
-// teammate's newest commit is on origin/wrap-lines but not here, so the branch reads
-// "1 behind".
+// A shared branch that a teammate also pushes to.
+// wrap-lines is the one branch here that is not solo work, and it carries the two states
+// that a shared branch needs. First, someone else authors its middle commit. That commit is
+// the fixture's only commit by another author outside trunk, and the one that
+// *Other authors' commits* dims. Second, the teammate's newest commit is on
+// origin/wrap-lines but not here, so the branch reads "1 behind".
 checkout("main");
 branch("wrap-lines");
 commitFile(
@@ -347,13 +349,13 @@ commitFile(
   OTHER
 );
 push("origin", "wrap-lines");
-// Rewinding after the push is what leaves origin holding a commit this checkout
-// does not have — the same shape as never having pulled the teammate's latest.
+// The reset after the push leaves origin holding a commit that this checkout does not
+// have, which is the same state as never having pulled the teammate's latest commit.
 run(repo, "git", ["reset", "--hard", "HEAD~1"]);
 
 // A stack that forks mid-chain.
 // parse-utils branches, then splits into two tips that share its bottom commit.
-// Rebasing the bottom has to move both chains, which is the path that needs a
+// Rebasing the bottom has to move both chains, which is the code path that needs a
 // marker ref on the fork point.
 checkout("main");
 branch("parse-utils");
@@ -393,9 +395,9 @@ commitFile(
 );
 
 // The final trunk commits, which reach origin/main only.
-// Committed on a detached HEAD and pushed straight to origin/main, so local main
-// stays where the stacks above forked from. That is the ordinary state of a
-// repository someone fetches but has not pulled.
+// They are committed on a detached HEAD and pushed straight to origin/main, so local main
+// stays where the stacks above forked from. That is the ordinary state of a repository that
+// someone fetches but has not pulled.
 detach("main");
 commitFile(
   repo,

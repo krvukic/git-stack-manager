@@ -1,9 +1,9 @@
 /**
  * The Help drawer: the legend and the keyboard shortcuts.
  *
- * One drawer for both, because both are references a reader consults and dismisses, and one
- * button for them keeps the top bar short. The two are side by side where the drawer is wide
- * enough, so neither is below the other's fold, and stacked where it is not.
+ * One drawer holds both, because both are references that a reader consults and dismisses, and
+ * one button for both keeps the top bar short. The two are side by side where the drawer is
+ * wide enough, so neither is below the other's fold. Where the drawer is narrower, they stack.
  */
 import { classes } from "../classes";
 import { Drawer } from "./Drawer";
@@ -13,8 +13,8 @@ import { Shortcuts } from "./Shortcuts";
 /**
  * One of the drawer's two halves, under its own heading.
  *
- * `share` sets how the halves divide the width. Without a basis to shrink from, the legend's
- * longest sentence claims the whole row and the shortcuts wrap below it.
+ * `share` sets how the halves divide the width. Without a flex basis to shrink from, the
+ * legend's longest sentence takes the whole row, and the shortcuts wrap below it.
  */
 function HelpSection({
   heading,

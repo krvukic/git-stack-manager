@@ -1,13 +1,13 @@
 /**
- * The work in flight and the work that finished, as the top bar and the Activity panel read
+ * The running operations and the finished ones, as the top bar and the Activity panel read
  * them.
  *
- * A store outside React, read through `useSyncExternalStore`, for two reasons. The events
- * arrive from the host whether or not a component is mounted, so a store that a component owned
- * would miss the start of an operation that began before it rendered. And the slot depends on
- * the clock: a background read is named once it has run for a second, with no event to say so.
- * The store sets that timer and stamps the time into its snapshot, which keeps `Date.now()` out
- * of every render.
+ * The store is outside React and is read through `useSyncExternalStore`, for two reasons.
+ * First, the events arrive from the host whether or not a component is mounted, so a store
+ * that a component owned would miss the start of an operation that began before the component
+ * rendered. Second, the slot depends on the clock: the slot names a background read once the
+ * read has run for a second, and no event arrives at that moment. The store sets that timer
+ * and records the time in its snapshot, which keeps `Date.now()` out of every render.
  */
 import { useMemo, useSyncExternalStore } from "react";
 import {

@@ -1,11 +1,11 @@
 /**
  * The operations that rewrite history, driven through the UI.
  *
- * Each test photographs the result *and* asserts the resulting git state. The two
- * halves cover different failures: the picture catches a graph that redraws wrong,
- * the git assertions catch a rewrite that lands wrong — and they are what stops
- * `just test-e2e-update` from accepting a bad picture. A screenshot alone proves
- * the UI drew something plausible, not that the commits moved.
+ * Each test photographs the result *and* asserts the resulting git state. The two halves catch
+ * different failures. The picture catches a graph that draws wrong, and the git assertions
+ * catch a rewrite that writes the wrong commits. The git assertions also stop
+ * `just test-e2e-update` from accepting a bad picture. A screenshot alone proves that the UI
+ * drew something plausible, not that the commits moved.
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -19,7 +19,7 @@ import {
 } from "./fixtures/interactions.mjs";
 
 /**
- * The checkbox deciding whether one uncommitted path goes into the next commit.
+ * The checkbox that puts one uncommitted path into the next commit, or leaves it out.
  *
  * @param {import("@playwright/test").Page} page
  * @param {string} path
@@ -45,13 +45,13 @@ test("Goto checks out the branch on a commit row", async ({
   await snapshot("after-goto-mask-utils");
 });
 
-test("Goto on a commit no branch names checks out its sha and reports the detach", async ({
+test("Goto on a commit with no branch checks out its sha and reports a detached HEAD", async ({
   demoRepository,
   smartlog,
 }) => {
-  // `feat(case): add camelCase` sits one below the case-utils pill, so no branch reaches it
-  // and the sha is the only way there. Reporting the checkout as an ordinary one leaves the
-  // reader committing onto a HEAD no branch follows.
+  // `feat(case): add camelCase` is one commit below the case-utils pill, so no branch names it
+  // and Goto can only check out its sha. A message that reported an ordinary checkout would
+  // leave the reader committing onto a HEAD that no branch follows.
   const row = smartlog.locator(".row", {
     hasText: "feat(case): add camelCase",
   });
@@ -66,25 +66,26 @@ test("Goto on a commit no branch names checks out its sha and reports the detach
   expect(await demoRepository.git(["rev-parse", "HEAD"])).toBe(
     await demoRepository.git(["rev-parse", "case-utils~1"])
   );
-  // `--abbrev-ref` answers the literal "HEAD" off a branch, which is the detachment itself.
+  // `--abbrev-ref` prints the literal "HEAD" when HEAD is on no branch, so this asserts that
+  // HEAD is detached.
   expect(await demoRepository.git(["rev-parse", "--abbrev-ref", "HEAD"])).toBe(
     "HEAD"
   );
 });
 
-test("Goto refuses a branch another worktree holds, naming the directory", async ({
+test("Goto refuses a branch that another worktree holds, and names the directory", async ({
   demoRepository,
   smartlog,
 }) => {
-  // Beside the working copy rather than inside it, so the second worktree does not read as
-  // an untracked directory and change what the tree draws.
+  // The second worktree goes beside the working copy and not inside it. Inside, git would
+  // report it as an untracked directory, which would change what the tree draws.
   const held = join(demoRepository.path, "..", "held");
   await demoRepository.git(["worktree", "add", held, "mask-utils"]);
   const before = await demoRepository.git(["rev-parse", "HEAD"]);
   await reopen(smartlog);
 
-  // Git binds a branch to one worktree, so `git switch mask-utils` here fails outright. The
-  // row used to let the click through and relay that refusal as a red message.
+  // Git lets only one worktree hold a branch, so `git switch mask-utils` fails here. The row
+  // used to allow the click and show git's refusal as a red message.
   const row = smartlog.locator(".row", {
     hasText: "feat(mask): add maskEmail",
   });
@@ -95,7 +96,7 @@ test("Goto refuses a branch another worktree holds, naming the directory", async
     /^mask-utils is checked out in .*held$/
   );
 
-  // Enter runs the same Goto with no button to disable, so the refusal has to be reported.
+  // Enter runs the same Goto and has no button to disable, so the UI has to report the refusal.
   await selectCommit(smartlog, "feat(mask): add maskEmail");
   await smartlog.keyboard.press("Enter");
   await expectMessage(smartlog, "mask-utils is checked out in");
@@ -103,21 +104,23 @@ test("Goto refuses a branch another worktree holds, naming the directory", async
 });
 
 /**
- * The invariant the three tests above check one case of each: Goto lands on the commit the
- * row draws, whatever reaches it. Sweeping every row instead of naming them is what makes a
- * new row kind arrive with this covered — the trunk row went a year drawing `origin/main` and
- * checking out a `main` four commits behind it, and no per-case test asked the question of
- * every row.
+ * The three tests above each check one case of the same invariant: Goto checks out the commit
+ * that its row draws, whatever ref reaches that commit. This test visits every row instead of
+ * naming rows, so a new kind of row is covered as soon as it exists. The trunk row spent a year
+ * drawing `origin/main` and checking out a `main` four commits behind it, and no test of a
+ * single case checked every row.
  *
- * A checkout leaves the graph alone, so the shas read up front stay drawn, and each row is
- * visited once — the row HEAD lands on offers "You are here" instead of a button.
+ * A checkout does not change the graph, so the shas read at the start stay on screen. The test
+ * visits each row once, because the row that HEAD is on shows "You are here" in place of the
+ * button.
  */
 test("Goto lands on the sha its own row draws, for every row that offers it", async ({
   demoRepository,
   smartlog,
 }) => {
-  // Two pills on one commit, which is the case with nothing to choose between and so detaches
-  // instead of checking a branch out. The demo gives every commit at most one branch.
+  // Put two pills on one commit. Goto has no reason to pick one branch over the other there,
+  // so it detaches HEAD instead of checking a branch out. The demo gives every commit at most
+  // one branch.
   await demoRepository.git(["branch", "alias", "escape-html"]);
   await reopen(smartlog);
 
@@ -129,8 +132,9 @@ test("Goto lands on the sha its own row draws, for every row that offers it", as
         subject: row.querySelector(".subject")?.textContent ?? "",
       }))
     );
-  // A floor rather than a count, since the demo is free to grow rows: nothing else here would
-  // notice a locator that stopped matching, and an empty sweep passes every assertion below.
+  // The assertion is a floor and not an exact count, because the demo may gain rows. The floor
+  // is the only check that fails when the locator stops matching, since a loop over no rows
+  // passes every assertion below.
   expect(offered.length).toBeGreaterThan(8);
   expect(offered.map(row => row.sha)).not.toContain("");
 
@@ -140,8 +144,8 @@ test("Goto lands on the sha its own row draws, for every row that offers it", as
     });
     await row.hover();
     await row.locator(".goto-btn").click();
-    // The tag is the same claim read off the UI, and waiting for it is what makes the git
-    // read below land after the checkout rather than during it.
+    // The "You are here" tag makes the same claim on screen. Waiting for the tag also makes
+    // the git read below run after the checkout and not during it.
     await expect(row.locator(".youarehere"), subject).toBeVisible();
 
     const head = await demoRepository.git(["rev-parse", "HEAD"]);
@@ -175,7 +179,7 @@ test("amending a message rewrites the commit and re-parents its descendants", as
     "feat(trim): add collapseWhitespace",
     "feat(pad): add padStart",
   ]);
-  // Every branch above the reworded commit had to move; the whole chain is new.
+  // Every branch above the reworded commit had to move, so the whole chain is new.
   expect(await demoRepository.git(["rev-parse", "trim-utils"])).not.toBe(
     before
   );
@@ -257,8 +261,8 @@ test("folding a commit into the one below combines both messages", async ({
   expect(
     await demoRepository.git(["rev-list", "--count", "origin/main..case-utils"])
   ).toBe("1");
-  // The sidebar has to follow the rewrite onto the combined commit. Left on the
-  // commit that was folded away, its Amend button acts on a sha that is gone.
+  // The sidebar has to move to the combined commit after the rewrite. If it stayed on the
+  // commit that was folded away, its Amend button would act on a sha that no longer exists.
   await expect(smartlog.locator("#msg-subject")).toHaveValue(
     "feat(case): add camelCase"
   );
@@ -299,19 +303,19 @@ test("splitting a commit produces two, with the chosen hunk in the first", async
     "wip(case): trim the result",
     "wip(case): note small-word handling TODO",
   ]);
-  // The pair must end exactly where the single commit did, so the branch tip's
+  // The two commits must end with the same content as the single commit, so the branch tip's
   // tree is unchanged and the working copy stays clean.
   expect(await demoRepository.git(["rev-parse", "wip-titlecase^{tree}"])).toBe(
     treeBefore
   );
   expect(await demoRepository.git(["status", "--porcelain"])).toBe("");
-  // The first commit took only the comment line; the trailing `.trim()` is the
-  // hunk left for the second.
+  // The first commit took only the comment line. The trailing `.trim()` is the hunk left for
+  // the second commit.
   expect(
     await demoRepository.git(["show", "wip-titlecase~1:src/titlecase.js"])
   ).not.toContain(".trim()");
-  // Split leaves the sidebar on the upper of the two new commits, not on the
-  // original — whose sha no longer resolves.
+  // Split leaves the sidebar on the upper of the two new commits, not on the original, whose
+  // sha no longer resolves.
   await expect(smartlog.locator("#msg-subject")).toHaveValue(
     "wip(case): trim the result"
   );
@@ -324,8 +328,8 @@ test("absorb previews where each change lands, then folds it in", async ({
   snapshot,
 }) => {
   await demoRepository.git(["checkout", "trim-utils"]);
-  // Edit the line `feat(trim): add collapseWhitespace` introduced, so absorb has
-  // exactly one commit to attribute the hunk to.
+  // Edit the line that `feat(trim): add collapseWhitespace` introduced, so absorb has exactly
+  // one commit to place the hunk in.
   await writeFile(
     join(demoRepository.path, "src", "trim.js"),
     "export const collapseWhitespace = (s) => s.replace(/\\s+/gu, ' ').trim();\n"
@@ -333,8 +337,8 @@ test("absorb previews where each change lands, then folds it in", async ({
   await reopen(smartlog);
   await smartlog.locator("#btn-absorb").click();
   await smartlog.waitForSelector("#btn-absorb-apply");
-  // The preview panel alone: its whole point is showing which commit each hunk
-  // lands in, and a full-page shot would fail on any unrelated change to the graph.
+  // Photograph the preview panel alone. The panel exists to show which commit each hunk goes
+  // into, and a full-page picture would fail on any unrelated change to the graph.
   await snapshot("absorb-preview", { locator: smartlog.locator("#wc") });
 
   await smartlog.locator("#btn-absorb-apply").click();
@@ -358,8 +362,8 @@ test("committing takes the ticked changes and leaves the rest in the working cop
   await writeFile(join(demoRepository.path, "LEFTOVER.md"), "not this one\n");
   await reopen(smartlog);
 
-  // Untick the second file: the point of the checkboxes is that the commit takes a
-  // subset, and a test that commits everything would not tell the two apart.
+  // Untick the second file. The checkboxes exist so that a commit can take a subset, and a
+  // test that commits every file would pass even if the commit ignored the checkboxes.
   await pickOf(smartlog, "LEFTOVER.md").click();
   await expect(smartlog.locator("#wc-selcount")).toHaveText("1 of 2 selected");
   await smartlog.locator("#btn-commit").click();
@@ -372,8 +376,8 @@ test("committing takes the ticked changes and leaves the rest in the working cop
   await smartlog.locator("#btn-commit-do").click();
   await expectMessage(smartlog, "Committed 1 change");
 
-  // The subject and body land as git's own subject and body, and only the ticked
-  // path is in the commit.
+  // The subject and body become git's own subject and body, and only the ticked path is in
+  // the commit.
   expect(await demoRepository.git(["log", "-1", "--format=%s"])).toBe(
     "feat(trim): rewrite collapse"
   );
@@ -383,14 +387,14 @@ test("committing takes the ticked changes and leaves the rest in the working cop
   expect(
     await demoRepository.git(["show", "--name-only", "--format=", "HEAD"])
   ).toBe("src/trim.js");
-  // The unticked file is untouched — still untracked, neither committed nor deleted.
+  // The unticked file is untouched: still untracked, neither committed nor deleted.
   expect(await demoRepository.git(["status", "--porcelain"])).toBe(
     "?? LEFTOVER.md"
   );
   await snapshot("after-commit");
 });
 
-test("Commit stays dead until the summary carries something", async ({
+test("Commit stays disabled until the summary has text", async ({
   demoRepository,
   smartlog,
 }) => {
@@ -399,11 +403,11 @@ test("Commit stays dead until the summary carries something", async ({
   await reopen(smartlog);
   await smartlog.locator("#btn-commit").click();
 
-  // git refuses a commit with no message, so the alternative to a dead button is a red message
-  // for a form the reader has not filled in yet.
+  // git refuses a commit with no message, so an enabled button would show a red message for a
+  // form that the reader has not filled in yet.
   await expect(smartlog.locator("#btn-commit-do")).toBeDisabled();
-  // Whitespace is not a summary either: a paste of spaces used to enable the button and then
-  // reach git, which rejected it.
+  // Whitespace is not a summary either. Pasted spaces used to enable the button, and git then
+  // rejected the commit.
   await smartlog.locator("#commit-subject").fill("   ");
   await expect(smartlog.locator("#btn-commit-do")).toBeDisabled();
   await smartlog
@@ -415,9 +419,10 @@ test("Commit stays dead until the summary carries something", async ({
 /**
  * The Branch field exists for a commit made while HEAD is on trunk.
  *
- * A commit advances whatever branch HEAD is on, so without the field this moved `main` — and
- * a remote that protects `main` then refuses the push, leaving the work on the one branch that
- * cannot carry it. The host refuses it outright; this drives the form's half of the same rule.
+ * A commit advances the branch that HEAD is on, so without the field this commit moved `main`.
+ * A remote that protects `main` then refuses the push, and the work is left on the one branch
+ * that cannot be pushed. The host refuses such a commit. This test drives the form's half of
+ * the same rule.
  */
 test("a commit on trunk needs a branch, and the suggestion fills it in", async ({
   demoRepository,
@@ -431,7 +436,8 @@ test("a commit on trunk needs a branch, and the suggestion fills it in", async (
 
   await smartlog.locator("#btn-commit").click();
   await smartlog.locator("#commit-subject").fill("feat(trim): off trunk");
-  // Named, rather than left to be discovered by clicking a button that fails.
+  // The hint names the reason, so the reader does not have to find it by clicking a button
+  // that fails.
   await expect(smartlog.locator("#commit-branch-hint")).toContainText(
     "main is the trunk"
   );
@@ -440,7 +446,7 @@ test("a commit on trunk needs a branch, and the suggestion fills it in", async (
     locator: smartlog.locator("#commit-form"),
   });
 
-  // The suggestion comes off the summary, with the conventional-commit prefix dropped.
+  // The suggestion comes from the summary, with the conventional-commit prefix dropped.
   await smartlog.locator("#btn-commit-suggest-branch").click();
   await expect(smartlog.locator("#commit-branch")).toHaveValue("off-trunk");
   await expect(smartlog.locator("#btn-commit-do")).toBeEnabled();
@@ -458,7 +464,7 @@ test("a commit on trunk needs a branch, and the suggestion fills it in", async (
   );
 });
 
-test("a commit on a branch takes one only when the field is filled in", async ({
+test("a commit on a branch starts a new branch only when the field is filled in", async ({
   demoRepository,
   smartlog,
 }) => {
@@ -469,8 +475,8 @@ test("a commit on a branch takes one only when the field is filled in", async ({
   await smartlog.locator("#btn-commit").click();
   await smartlog.locator("#commit-subject").fill("feat(trim): extend");
 
-  // Empty is the ordinary answer here, and the form says what it means rather than leaving
-  // the reader to find out by committing.
+  // An empty field is the ordinary case here. The hint states what an empty field does, so
+  // the reader does not have to commit to find out.
   await expect(smartlog.locator("#commit-branch-hint")).toContainText(
     "Empty adds the commit to trim-utils."
   );
@@ -480,7 +486,8 @@ test("a commit on a branch takes one only when the field is filled in", async ({
   await smartlog.locator("#btn-commit-do").click();
   await expectMessage(smartlog, "Committed 1 change on kres/side-branch");
 
-  // The branch HEAD was on stays put: a name forks rather than extending the stack.
+  // The branch that HEAD was on does not move. The commit goes on the named branch, which
+  // forks from it.
   expect(await demoRepository.git(["branch", "--show-current"])).toBe(
     "kres/side-branch"
   );
@@ -505,15 +512,15 @@ test("discarding one file restores it and leaves the change beside it alone", as
   await reopen(smartlog);
 
   const row = smartlog.locator("#wc .file", { hasText: "src/trim.js" });
-  // On screen without hovering, as the row's diff opener is. Hidden, it was a control a reader had
-  // to find by sweeping the pointer across rows, which is not how anyone looks for a way to undo
-  // an edit; the confirmation below is what guards the click.
+  // The button is on screen without hovering, as the row's diff opener is. While it was hidden,
+  // a reader had to find it by moving the pointer across rows, and nobody looks for a way to
+  // undo an edit like that. The confirmation below guards the click.
   await expect(row.locator(".iconbtn.discard")).toBeVisible();
   await row.locator(".iconbtn.discard").click();
   await snapshot("discard-confirm", { locator: smartlog.locator("#wc") });
 
-  // Cancel is the half worth testing first: a confirmation that discards anyway is worse than
-  // no confirmation, because the reader trusted it.
+  // Test Cancel first. A confirmation that discards anyway is worse than no confirmation,
+  // because the reader trusted it.
   await smartlog.locator("#btn-discard-cancel").click();
   await expect(smartlog.locator("#discard-confirm")).toBeEmpty();
   expect(await readFile(trimPath, "utf8")).toBe("// thrown\n");
@@ -522,8 +529,8 @@ test("discarding one file restores it and leaves the change beside it alone", as
   await smartlog.locator("#btn-discard-do").click();
   await expectMessage(smartlog, "Discarded src/trim.js");
 
-  // Back to the committed content, and the untracked file still untracked: a per-file button
-  // whose blast radius is the whole working copy is the failure this catches.
+  // The file has its committed content again, and the untracked file is still untracked. This
+  // catches a per-file button that discards the whole working copy.
   expect(await readFile(trimPath, "utf8")).toBe(committed);
   expect(await demoRepository.git(["status", "--porcelain"])).toBe(
     "?? KEEP.md"
@@ -541,8 +548,8 @@ test("discarding an untracked file says it deletes the file, and deletes it", as
 
   const row = smartlog.locator("#wc .file", { hasText: "SCRATCH.md" });
   await row.locator(".iconbtn.discard").click();
-  // The wording carries the whole difference between the two outcomes, and no commit holds a
-  // version of this path to go back to.
+  // The wording is the only sign of which outcome follows, and no commit holds a version of
+  // this path to restore.
   await expect(smartlog.locator("#discard-confirm")).toContainText(
     "The file is deleted"
   );
@@ -553,12 +560,12 @@ test("discarding an untracked file says it deletes the file, and deletes it", as
 });
 
 /**
- * Reading the uncommitted changes, the half the working-copy list had no answer for: the rows
- * named the paths and nothing showed what was in them, so the only way to read an edit before
- * committing it was to go and open the file.
+ * This test covers reading the uncommitted changes, which the working-copy list could not
+ * show. The rows named the paths and nothing showed what was in them, so the only way to read
+ * an edit before committing it was to open the file.
  *
- * The browser host has no diff editor, so the row's own opener falls back to the overlay here —
- * which is what makes both paths assertable in one place.
+ * The browser host has no diff editor, so the row's own opener falls back to the overlay here.
+ * That fallback lets one test assert both ways of opening the overlay.
  */
 test("the uncommitted chip and each row open the changes overlay", async ({
   demoRepository,
@@ -572,13 +579,13 @@ test("the uncommitted chip and each row open the changes overlay", async ({
 
   await smartlog.locator("#btn-wc-changes").click();
   await expect(smartlog.locator("#changes.open")).toBeVisible();
-  // Not "Changes in <hash>": no commit holds these, and the heading has to say which diff is
-  // on screen.
+  // The heading is not "Changes in <hash>", because no commit holds these changes, and the
+  // heading has to name the diff on screen.
   await expect(smartlog.locator("#changes-title")).toContainText(
     "Uncommitted changes"
   );
-  // Both halves of the read — git's own diff of a tracked file, and the additions synthesized
-  // for a file git has never seen.
+  // The overlay shows both parts of the read: git's own diff of a tracked file, and the
+  // additions synthesized for a file that git does not track.
   await expect(smartlog.locator("#changes .dffile")).toHaveCount(2);
   await expect(smartlog.locator("#changes")).toContainText("src/trim.js");
   await expect(smartlog.locator("#changes")).toContainText("FRESH.md");
@@ -592,11 +599,11 @@ test("the uncommitted chip and each row open the changes overlay", async ({
   await smartlog.keyboard.press("Escape");
   await expect(smartlog.locator("#changes.open")).toBeHidden();
 
-  // One row's own opener, scoped to that file: the title is the path, and the neighbour is not
-  // read at all.
+  // One row's own opener shows that file only. The title is the path, and the neighbouring
+  // file is not read at all.
   const row = smartlog.locator("#wc .file", { hasText: "FRESH.md" });
-  // No hover first. The icon is the only way to read this change, so it stays on screen — the
-  // commit panel's rows, whose plain click opens the same diff, are the ones that may hide it.
+  // No hover first. The icon is the only way to read this change, so it stays on screen. The
+  // commit panel's rows may hide the icon, because a plain click on them opens the same diff.
   await expect(row.locator(".iconbtn.diff")).toBeVisible();
   await row.locator(".iconbtn.diff").click();
   await expect(smartlog.locator("#changes-title")).toContainText(
@@ -609,8 +616,8 @@ test("amending into a commit below HEAD folds the change in and carries the stac
   demoRepository,
   smartlog,
 }) => {
-  // parse-dates sits above parse-utils, so parse-utils is an ancestor of HEAD —
-  // the case where folding down is meaningful.
+  // parse-dates is stacked on parse-utils, so parse-utils is an ancestor of HEAD. That is the
+  // case where amending into a lower commit makes sense.
   await demoRepository.git(["checkout", "parse-dates"]);
   const before = await demoRepository.git(["rev-parse", "parse-dates"]);
   await writeFile(
@@ -625,14 +632,14 @@ test("amending into a commit below HEAD folds the change in and carries the stac
   await smartlog.locator("#btn-amend-into").click();
   await expectMessage(smartlog, "Amended into");
 
-  // The change is in the target and gone from the working copy — the two halves that
-  // together mean it moved rather than being copied.
+  // The change is in the target and gone from the working copy. Together the two facts show
+  // that the change moved and was not copied.
   expect(await demoRepository.git(["show", "parse-utils:src/strip.js"])).toBe(
     "// folded down"
   );
   expect(await demoRepository.git(["status", "--porcelain"])).toBe("");
-  // The descendant followed the rewrite and sees the folded content. Reusing its old
-  // tree here would have reverted the amend one row up.
+  // The descendant was rebuilt on the rewritten commit and has the folded content. Reusing
+  // its old tree would have reverted the amend one row up.
   expect(await demoRepository.git(["rev-parse", "parse-dates"])).not.toBe(
     before
   );
@@ -641,13 +648,13 @@ test("amending into a commit below HEAD folds the change in and carries the stac
   );
 });
 
-test("amending into a commit off the checked-out stack is refused, changing nothing", async ({
+test("amending into a commit outside the checked-out stack is refused and changes nothing", async ({
   demoRepository,
   smartlog,
 }) => {
-  // parse-utils and parse-numbers are siblings: neither is an ancestor of the other.
-  // Grafting sideways used to leave the change in the commit *and* in the working
-  // copy, so this asserts the refusal rather than the corruption.
+  // parse-utils and parse-numbers are siblings: neither is an ancestor of the other. An amend
+  // into a sibling used to leave the change in the commit *and* in the working copy, so this
+  // test asserts the refusal and not that corruption.
   await demoRepository.git(["checkout", "parse-utils"]);
   const before = await demoRepository.git(["rev-parse", "parse-numbers"]);
   await writeFile(
@@ -675,8 +682,8 @@ test("rebasing a stack onto trunk moves every branch in it", async ({
   await smartlog
     .getByText("feat(case): add camelCase")
     .click({ button: "right" });
-  // The whole case-utils → pad-utils → trim-utils chain plus the local-experiment
-  // fork moves with it, which the entry's description counts out.
+  // The whole case-utils → pad-utils → trim-utils chain moves with it, and so does the
+  // local-experiment fork. The entry's description counts those commits.
   const entry = smartlog.getByText(REBASE_ONTO_TRUNK, { exact: true });
   expect(await descriptionOf(entry)).toContain(
     "Fetch origin/main, then replay this commit + 6 above on its tip"
@@ -684,8 +691,8 @@ test("rebasing a stack onto trunk moves every branch in it", async ({
   await entry.click();
   await expectMessage(smartlog, "Rebased case-utils");
 
-  // One rebase per linear chain, and local-experiment forks off pad-utils — so
-  // the fork's marker ref has to land it on the rewritten pad-utils, not the old one.
+  // Rebase runs once per linear chain, and local-experiment forks off pad-utils. So the fork's
+  // marker ref has to put local-experiment on the rewritten pad-utils, not on the old one.
   expect(await demoRepository.git(["rev-parse", "case-utils~2"])).toBe(
     trunkTip
   );
@@ -695,7 +702,8 @@ test("rebasing a stack onto trunk moves every branch in it", async ({
   expect(await demoRepository.git(["rev-parse", "pad-utils"])).toBe(
     await demoRepository.git(["rev-parse", "trim-utils~3"])
   );
-  // Markers are scratch refs; leaving one behind would draw a bogus branch pill.
+  // Markers are temporary refs. One left behind would draw a pill for a branch that the
+  // reader never made.
   expect(
     await demoRepository.git([
       "for-each-ref",
@@ -759,7 +767,7 @@ test("resolving a conflict and continuing finishes the rebase", async ({
   await snapshot("after-rebase-continue");
 });
 
-test("a continue git refuses re-arms the button for a second attempt", async ({
+test("a Continue that git refuses enables the button again for a second attempt", async ({
   demoRepository,
   smartlog,
 }) => {
@@ -770,9 +778,9 @@ test("a continue git refuses re-arms the button for a second attempt", async ({
   await smartlog.getByText(REBASE_ONTO_TRUNK, { exact: true }).click();
   await smartlog.waitForSelector("#conflict.open");
 
-  // Continue with the markers git wrote still in the file, which is what pressing the button
-  // too early does. The banner used to latch "Continuing…" on the first press, so a reload
-  // was the only way to reach a second attempt.
+  // Continue while the file still has the conflict markers that git wrote, as a reader does by
+  // pressing the button too early. The banner used to stay on "Continuing…" after the first
+  // press, so a reload was the only way to try again.
   await smartlog.locator("#btn-continue").click();
   await expectMessage(smartlog, "Conflict markers still in src/truncate.js");
   await expect(smartlog.locator("#btn-continue")).toBeEnabled();
@@ -790,7 +798,7 @@ test("a continue git refuses re-arms the button for a second attempt", async ({
   expect(await demoRepository.git(["status", "--porcelain"])).toBe("");
 });
 
-test("every working-copy action is dead while a conflict is unresolved", async ({
+test("every working-copy action is disabled while a conflict is unresolved", async ({
   demoRepository,
   smartlog,
 }) => {
@@ -800,9 +808,9 @@ test("every working-copy action is dead while a conflict is unresolved", async (
   await smartlog.getByText(REBASE_ONTO_TRUNK, { exact: true }).click();
   await smartlog.waitForSelector("#conflict.open");
 
-  // The unmerged file is listed as an uncommitted change, so the working-copy actions are
-  // live buttons pointed at a half-applied rebase. Absorb was the one still enabled: it
-  // rewrites the commits the rebase is in the middle of replaying.
+  // The list shows the unmerged file as an uncommitted change, so an enabled working-copy
+  // button would act on a half-applied rebase. Absorb was the one still enabled, and it
+  // rewrites the commits that the rebase is replaying.
   await expect(smartlog.locator("#wc .file")).toContainText("src/truncate.js");
   for (const button of ["#btn-absorb", "#btn-commit", "#btn-amend-into"]) {
     await expect(smartlog.locator(button)).toBeDisabled();
@@ -817,7 +825,7 @@ test("Refresh re-reads local git state and logs the commands it ran", async ({
   smartlog,
   snapshot,
 }) => {
-  // Committed outside the UI, so a refresh is what brings the new row in.
+  // The commit is made outside the UI, so only a refresh shows the new row.
   await demoRepository.git(["checkout", "escape-html"]);
   await demoRepository.git([
     "commit",
@@ -836,14 +844,19 @@ test("Refresh re-reads local git state and logs the commands it ran", async ({
 /**
  * What a re-read must not destroy.
  *
- * Refresh runs the same `loadModel` the browser host's five-second poll runs, so this is that
- * poll landing mid-sentence — the case the suite otherwise cannot reach, since the fixture
- * stubs `setInterval` out. Three separate pieces of state ride through it: the commit form's
- * draft, the panel editor's draft in a component the parent keys on the sha, and the ticks
- * `syncSelection` reconciles against what git now reports. A poll destroyed each of the three
- * at some point, and the commit was then refused for having no summary.
+ * Refresh runs the same `loadModel` that the browser host's five-second poll runs, so this
+ * test covers a poll that arrives while the reader is typing. The suite cannot reach that case
+ * any other way, because the fixture stubs `setInterval` out. Three separate pieces of state
+ * have to hold through the re-read:
+ *
+ * - The commit form's draft.
+ * - The panel editor's draft, in a component that the parent keys on the sha.
+ * - The ticks that `syncSelection` reconciles against what git now reports.
+ *
+ * A poll destroyed each of the three at some point, and the commit was then refused for having
+ * no summary.
  */
-test("a re-read keeps a half-typed message and the ticks the reader set", async ({
+test("a re-read keeps a half-typed message and the ticks that the reader set", async ({
   demoRepository,
   smartlog,
 }) => {
@@ -852,8 +865,8 @@ test("a re-read keeps a half-typed message and the ticks the reader set", async 
   await writeFile(join(demoRepository.path, "KEEP.md"), "not this one\n");
   await reopen(smartlog);
 
-  // Untick one of the two, so the reconcile has a choice to preserve rather than a default to
-  // land on.
+  // Untick one of the two files, so the reconcile has a choice to keep. With both ticked, a
+  // reconcile that reset every tick to the default would pass.
   await pickOf(smartlog, "KEEP.md").click();
   await smartlog.locator("#btn-commit").click();
   await smartlog.locator("#commit-subject").fill("fix(trim): halfway through");
@@ -861,8 +874,8 @@ test("a re-read keeps a half-typed message and the ticks the reader set", async 
   await selectCommit(smartlog, "feat(trim): add collapseWhitespace");
   await smartlog.locator("#msg-subject").fill("feat(trim): renamed, not saved");
 
-  // A third file, dirty since the last read: a path git reports for the first time arrives
-  // ticked, which is the other half of the same reconcile.
+  // A third file became dirty after the last read. A path that git reports for the first time
+  // arrives ticked, which is the other half of the same reconcile.
   await writeFile(join(demoRepository.path, "NEW.md"), "arrived late\n");
   await smartlog.locator("#btn-refresh").click();
   await expectLogEntry(smartlog, "Refresh");
@@ -883,13 +896,13 @@ test("a re-read keeps a half-typed message and the ticks the reader set", async 
 });
 
 /**
- * Every way out of an action, and what none of them may leave behind.
+ * Every way to cancel an action, and the state that a cancel must not leave behind.
  *
- * A cancel is the one path with no result to check, so each was written and then never
- * exercised — and the failure it hides is the shape the conflict banner's own latch had: a
- * flag set on the way in and cleared nowhere, which leaves the action's button dead for the
- * rest of the session. Absorb is the case worth naming: its preview has already run git to
- * build the plan, so cancelling it is a claim about a command that did run.
+ * A cancel is the one path with no result to check, so each cancel was written and then never
+ * exercised. The failure that an untested cancel hides is the one that the conflict banner had
+ * with "Continuing…": a flag set when the action starts and cleared nowhere, which leaves the
+ * action's button disabled for the rest of the session. Absorb is the case to note. Its preview
+ * has already run git to build the plan, so its cancel is tested after a command that did run.
  */
 test("cancelling an action closes its panel and leaves the repository alone", async ({
   demoRepository,
@@ -923,7 +936,8 @@ test("cancelling an action closes its panel and leaves the repository alone", as
   await smartlog.locator("#split-cancel").click();
   await expect(smartlog.locator("#split-cancel")).toHaveCount(0);
 
-  // The read-only overlay closes by Escape in `sidebar.spec.mjs`; this is its button.
+  // `sidebar.spec.mjs` closes the read-only overlay with Escape. This closes it with its
+  // button.
   await selectCommit(smartlog, "wip(case): note small-word handling TODO");
   await smartlog.locator("#btn-view-changes").click();
   await expect(smartlog.locator("#changes.open")).toBeVisible();
@@ -934,7 +948,7 @@ test("cancelling an action closes its panel and leaves the repository alone", as
   expect(await stateOf(demoRepository)).toEqual(before);
 });
 
-test("Goto on the trunk row lands on the commit it draws, by way of the local branch", async ({
+test("Goto on the trunk row lands on the commit it draws, through the local branch", async ({
   demoRepository,
   smartlog,
 }) => {
@@ -942,10 +956,10 @@ test("Goto on the trunk row lands on the commit it draws, by way of the local br
   const trunkTip = await demoRepository.git(["rev-parse", "origin/main"]);
   await reopen(smartlog);
 
-  // The row displays `origin/main`, and switching to that would detach HEAD — which is not
-  // what "go to main" means, so the button carries the local branch tracking it. The demo's
-  // `main` is four commits behind that ref, and checking it out alone put the reader on a
-  // commit this row never named: "You are here" four rows down, on a fork base.
+  // The row draws `origin/main`, and switching to that ref would detach HEAD, which is not
+  // what "go to main" means. So the button checks out the local branch that tracks it. The
+  // demo's `main` is four commits behind that ref. A checkout alone put the reader on a commit
+  // that this row never named: "You are here" appeared four rows down, on a fork base.
   const trunkRow = smartlog.locator(".row", {
     has: smartlog.locator(".trunkpill"),
   });
@@ -954,8 +968,8 @@ test("Goto on the trunk row lands on the commit it draws, by way of the local br
   await expectMessage(smartlog, "Checked out main, 4 commits forward");
 
   expect(await demoRepository.git(["rev-parse", "HEAD"])).toBe(trunkTip);
-  // `symbolic-ref` fails on a detached HEAD, so this is what proves the fast-forward moved
-  // the branch rather than parking HEAD on the ref.
+  // `symbolic-ref` fails on a detached HEAD, so this proves that the fast-forward moved the
+  // branch and did not leave HEAD detached on the ref.
   expect(await demoRepository.git(["symbolic-ref", "--short", "HEAD"])).toBe(
     "main"
   );

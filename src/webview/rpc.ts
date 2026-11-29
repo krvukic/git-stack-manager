@@ -1,30 +1,31 @@
 /**
  * Transport bridge: VS Code webview messages, or plain HTTP.
  *
- * One `rpc(action, payload)` for both hosts, so nothing above this file knows which it is
- * running in. The webview posts a message and waits for the reply carrying its id; the
+ * Both hosts use one `rpc(action, payload)`, so no code above this file knows which host it
+ * runs in. The webview posts a message and waits for the reply that carries its id. The
  * browser posts to `/api/<action>`.
  *
- * Every call resolves — none rejects. A dead server, a dropped SSH tunnel, or a stalled
- * request must not hang the UI or appear as an unhandled rejection, so an HTTP call ends once
- * the server has been silent for `SILENCE_LIMIT`, and `rpc` normalises any network or parse
- * failure to the `{ok: false}` shape the callers already handle. Without that, a rejected
+ * Every call resolves, and none rejects. A dead server, a dropped SSH tunnel, or a stalled
+ * request must not hang the UI or appear as an unhandled rejection. So an HTTP call ends once
+ * the server has been silent for `SILENCE_LIMIT`, and `rpc` turns any network or parse failure
+ * into the `{ok: false}` shape that the callers already handle. Without that, a rejected
  * fetch left the page on "Loading…" with no hint.
  */
 import type { UIRequest } from "#ui/actionPayload";
 import type { ActivityEvent } from "#ui/activity";
 
-/** The reply shape both hosts answer with, mirroring `ActionResult`. */
+/** The reply shape that both hosts return, which mirrors `ActionResult`. */
 export type RpcResult<T = unknown> =
   | { ok: true; data?: T; activity?: number }
   | { ok: false; error: string; command?: string; activity?: number };
 
 /**
- * Everything the extension host posts into the webview: a reply carrying the `id` of
- * the call still waiting for it, or an unsolicited poke to re-read.
+ * Everything that the extension host posts into the webview: a reply that carries the `id`
+ * of the call still waiting for it, an unsolicited request to read again, or an activity
+ * event.
  *
- * `type` is declared on both arms, absent on a reply, so reading it discriminates them
- * without a `in` test that a stray non-object message would throw on.
+ * Every arm declares `type`, and a reply leaves it absent. So reading `type` tells the arms
+ * apart without an `in` test, which would throw on a stray message that is not an object.
  */
 type HostMessage =
   | { type: "refresh"; full?: boolean; id?: undefined }
@@ -32,11 +33,11 @@ type HostMessage =
   | (RpcResult & { type?: undefined; id: number });
 
 /**
- * How long the web host may stay silent before a call still waiting on it is reported as
- * unreachable.
+ * How long the web host may stay silent before `rpc` reports the server as unreachable to a
+ * call that still waits on it.
  *
- * Silence, not the call's own age: a Submit stack runs for longer than this, and the server
- * says that it is still there every few seconds on the event stream below.
+ * The limit measures silence, not the call's own age. A Submit stack runs for longer than
+ * this, and the server sends a beat every few seconds on its event stream while it is alive.
  */
 const SILENCE_LIMIT = 15_000;
 
@@ -49,7 +50,7 @@ declare function acquireVsCodeApi(): VsCodeApi;
 const vscode: VsCodeApi | null =
   typeof acquireVsCodeApi !== "undefined" ? acquireVsCodeApi() : null;
 
-/** True in the VS Code webview, false in a browser. The poll below is browser-only. */
+/** True in the VS Code webview, false in a browser. Only a browser polls, in `useSmartlog`. */
 export const inWebview = vscode !== null;
 
 const pendingCalls = new Map<number, (result: RpcResult) => void>();
@@ -58,11 +59,10 @@ let sequence = 0;
 if (vscode) {
   window.addEventListener("message", event => {
     /**
-     * `event.data` is `any`, and this is where the shape is decided for everything
-     * below. Only the extension host can post into a webview — the page's CSP admits
-     * no other frame, and `postMessage` from elsewhere cannot reach the
-     * `vscode-webview://` origin — so the envelope is whatever `hosts/extension.ts`
-     * sent, which is one of the two `HostMessage` arms.
+     * `event.data` is `any`, and this cast sets its shape for the code below. Only the
+     * extension host can post into a webview: the page's CSP admits no other frame, and
+     * `postMessage` from elsewhere cannot reach the `vscode-webview://` origin. So the
+     * envelope is whatever `hosts/extension.ts` sent, which is one of the `HostMessage` arms.
      */
     const message = event.data as HostMessage | undefined;
     if (message?.type === "refresh") {
@@ -89,12 +89,12 @@ if (vscode) {
 }
 
 /**
- * The host asking the UI to re-read, which the extension sends when git state changes —
- * HEAD moves, refs update, the index changes. Listeners rather than a single callback so
- * a component can subscribe and unsubscribe with its own lifetime.
+ * The host's request for the UI to read again. The extension sends it when git state
+ * changes: HEAD moves, refs update, or the index changes. A set of listeners and not a single
+ * callback, so a component can subscribe and unsubscribe with its own lifetime.
  *
- * `full` is true for the palette's Refresh, which re-reads pull request status as well, as the
- * top bar's button does. A git state change asks for the local read alone.
+ * `full` is true for the palette's Refresh, which also reads pull request status again, as
+ * the top bar's button does. A git state change asks for the local read alone.
  */
 const refreshListeners = new Set<(full: boolean) => void>();
 
@@ -104,9 +104,9 @@ export function onHostRefresh(listener: (full: boolean) => void): () => void {
 }
 
 /**
- * Each operation's start, steps, and end, as `#ui/activity` reports them. Pushed rather than
- * polled, because a step belongs to a call that is still in flight: there is no response to
- * attach it to.
+ * Each operation's start, steps, and end, as `#ui/activity` reports them. The host pushes
+ * them and the webview does not poll, because a step belongs to a call that is still running,
+ * and no response exists yet to carry the step.
  */
 const activityListeners = new Set<(event: ActivityEvent) => void>();
 
@@ -128,7 +128,7 @@ if (!vscode) {
   const events = new EventSource("/api/events");
   events.onmessage = message => {
     lastHeardAt = Date.now();
-    // The stream is this page's own server, which writes only these two shapes.
+    // The stream comes from this page's own server, which writes only these two shapes.
     const event = JSON.parse(String(message.data)) as
       ActivityEvent | { type: "beat" };
     if (event.type === "beat") {
@@ -154,7 +154,7 @@ export function rpc<T = unknown>(
   }
   const abortController = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  // Checked again each time the limit passes, for as long as the server keeps being heard.
+  // Checks again each time the limit passes, for as long as the server keeps sending.
   const watchForSilence = () => {
     timer = setTimeout(() => {
       if (Date.now() - lastHeardAt >= SILENCE_LIMIT) {

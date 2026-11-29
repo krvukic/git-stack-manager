@@ -1,16 +1,16 @@
 /**
- * lineDiff — minimal line diff, used to replay a file's stack revisions.
+ * A minimal line diff, used to replay a file's revisions through a stack.
  *
- * Absorb needs a diff per consecutive pair of revisions per changed file. Shelling
- * out to `git diff` for each pair is the dominant cost once a stack is more than a
- * few commits deep, so the diff happens here instead and blobs arrive in one
+ * Absorb needs a diff for each consecutive pair of revisions of each changed file. A
+ * `git diff` process per pair is the dominant cost once a stack is more than a few commits
+ * deep. So `diffLines` computes the diff in this process, and the blobs arrive in one
  * `cat-file --batch`.
  *
- * The algorithm is a longest-common-subsequence over lines, with two cheap
- * pre-passes that strip the common prefix and suffix. Real edits touch a small
- * part of a file, so the pre-passes usually reduce the quadratic core to almost
- * nothing. A histogram diff would produce prettier hunks on pathological input,
- * but absorb only cares which lines changed, not how elegantly they are grouped.
+ * The algorithm is a longest common subsequence over lines, with two cheap pre-passes that
+ * strip the common prefix and suffix. Real edits touch a small part of a file, so the
+ * pre-passes usually reduce the quadratic core to almost nothing. A histogram diff would
+ * group the hunks better on pathological input, but absorb needs only which lines changed,
+ * not how they are grouped.
  */
 import { Hunk } from "#history/absorbPlacement";
 
@@ -44,9 +44,10 @@ export function diffLines(before: string[], after: string[]): Hunk[] {
   if (!oldMiddle.length && !newMiddle.length) {
     return [];
   }
-  // Two reasons to report the whole middle as one replacement. One side empty is a pure
-  // insertion or deletion, where there is nothing to match. Too many cells to match line by
-  // line is the conservative answer instead — absorb then treats the middle as one chunk.
+  // Two cases report the whole middle as one replacement. With one side empty, the change is
+  // a pure insertion or deletion, and no line can match. With too many cells to match line by
+  // line, one replacement is the conservative answer, and absorb then treats the middle as
+  // one chunk.
   if (
     !oldMiddle.length ||
     !newMiddle.length ||
@@ -79,15 +80,16 @@ function matchLines(
   /**
    * `lengths[i * stride + j]` is the LCS length of `oldLines[i:]` and `newLines[j:]`.
    *
-   * One flat `Int32Array` rather than an array of arrays: the core is quadratic and
-   * bounded at `MAX_LCS_CELLS`, so it runs up to four million cells, and a nested array
-   * costs a dereference per read and holds boxed numbers.
+   * One flat `Int32Array` holds the table, and not an array of arrays. The core is quadratic
+   * and bounded at `MAX_LCS_CELLS`, so it runs up to four million cells. A nested array costs
+   * a dereference per read and holds boxed numbers.
    *
-   * The inner loop carries the neighbouring cells in locals, so it reads the array once
-   * per cell instead of three times. Sweeping `j` downward makes the cell to the right
-   * the value just computed, and the cell diagonally below it the previous iteration's
-   * read — which is also why every `?? 0` here is unreachable: the indices are in bounds
-   * by construction, and `noUncheckedIndexedAccess` cannot know that.
+   * The inner loop carries the neighbouring cells in locals, so it reads the array once per
+   * cell instead of three times. Because `j` sweeps downward, the cell to the right is the
+   * value just computed, and the cell diagonally below it is the previous iteration's read.
+   *
+   * Every `?? 0` here is unreachable. The loops keep each index in bounds, and
+   * `noUncheckedIndexedAccess` cannot know that.
    */
   const stride = columns + 1;
   const lengths = new Int32Array((rows + 1) * stride);

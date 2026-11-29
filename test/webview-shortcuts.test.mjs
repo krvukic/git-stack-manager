@@ -27,9 +27,9 @@ test("every listed shortcut maps to exactly one action", () => {
   }
 });
 
-test("the keys the browser reports are the ones dispatch is keyed by", () => {
+test("dispatch is keyed by the keys that the browser reports", () => {
   const byKey = shortcutActionsByKey();
-  // The drawer shows arrows as glyphs; `event.key` never says "↑".
+  // The drawer shows arrows as glyphs, but `event.key` is never "↑".
   assert.equal(byKey.get("ArrowUp"), "selectAbove");
   assert.equal(byKey.get("ArrowDown"), "selectBelow");
   assert.equal(byKey.get("k"), "selectAbove");
@@ -60,9 +60,9 @@ test("every group has a heading, and every row has keys to show", () => {
 });
 
 /**
- * The two resize groups. Each element handles these keys while it holds focus, so they never
- * reach the document handler and carry no action — which is exactly why they need listing: a
- * reader looking for "how do I resize this" looks in the drawer, and the drawer draws `rows`.
+ * The two resize groups. Each element handles these keys while it holds focus, so the keys
+ * never reach the document handler and carry no action. That is why they need listing: a
+ * reader who asks "how do I resize this" looks in the drawer, and the drawer draws `rows`.
  */
 test("the resize groups are listed with rows and no dispatched action", () => {
   const displayOnly = SHORTCUTS.filter(group => !group.keys.length);

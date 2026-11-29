@@ -1,20 +1,20 @@
 /**
- * snapshot — the shape of a repository read.
+ * The shape of a repository read.
  *
- * These types are the contract between reading (`#git/reader`) and everything that
- * consumes a read: the render model, every history edit, and the tests. They live
- * apart from the reader so importing the shape does not pull in the reading logic,
- * and so the contract is visible in one screen.
+ * These types are the contract between the reader (`#git/reader`) and everything that
+ * consumes a read: the render model, every history edit, and the tests. The types live apart
+ * from the reader, so an import of the shape does not pull in the reading logic, and the
+ * contract fits on one screen.
  */
 
 /**
- * How a local branch compares to the remote branch it tracks. Every field comes from the ref
- * read, so knowing whether work is unsubmitted costs no extra git command —
- * `%(upstream:track)` already computes the ahead and behind counts.
+ * How a local branch compares to the remote branch that it tracks. Every field comes from the
+ * ref read, because `%(upstream:track)` already computes the ahead and behind counts. So no
+ * extra git command runs to learn whether work is unsubmitted.
  */
 export type BranchSync = {
   name: string;
-  /** Remote-tracking ref, e.g. "origin/feature-a"; null when never pushed. */
+  /** Remote-tracking ref, such as "origin/feature-a", or null when never pushed. */
   upstream: string | null;
   /** Commits on the local branch that the remote does not have. */
   ahead: number;
@@ -105,38 +105,39 @@ export type RawData = {
   /**
    * The local branch to check out to reach trunk, when one exists.
    *
-   * `trunkRef` is usually a remote ref (`origin/main`), and checking that out detaches
-   * HEAD — which is not what "go to main" means. This is the local branch tracking it,
-   * so the trunk row can offer Goto like any other. Null when trunk is a remote with no
-   * local counterpart; the row then offers nothing rather than silently detaching.
+   * `trunkRef` is usually a remote ref (`origin/main`), and a checkout of a remote ref
+   * detaches HEAD, which is not what "go to main" means. `trunkBranch` is the local branch
+   * that tracks `trunkRef`, so the trunk row can offer Goto like any other row. Null when
+   * trunk is a remote ref with no local branch. The row then offers no Goto, so no click
+   * detaches HEAD silently.
    */
   trunkBranch: string | null;
   /**
-   * Branch name to the worktree holding it, for every branch some *other* worktree has
-   * checked out. Empty in the common single-worktree repository.
+   * Maps a branch name to the worktree that holds it, for every branch that some *other*
+   * worktree has checked out. Empty in the common repository with one worktree.
    *
-   * Git binds a branch to one worktree, so switching to a branch another worktree has
-   * checked out fails outright. Every Goto reads this to report the path instead of
-   * offering a button whose only outcome is a git error.
+   * Git binds a branch to one worktree, so a switch to a branch that another worktree has
+   * checked out fails outright. Every Goto reads this map to report the path, and does not
+   * offer a button whose only outcome is a git error.
    */
   heldBranches: Map<string, string>;
   /**
-   * How `trunkBranch` compares to the remote it tracks. Null when there is no local
-   * trunk branch at all.
+   * How `trunkBranch` compares to the remote that it tracks. Null when no local trunk branch
+   * exists.
    *
-   * The trunk row is the only place this can be reported. A trunk branch that has merely
-   * fallen behind its remote carries no local commits, so the history walk never sees it
-   * and it gets no row, no pill, and no badge — leaving "42 commits behind" visible in
-   * VS Code's status bar and nowhere in the graph.
+   * Only the trunk row can report this. A trunk branch that is only behind its remote has no
+   * local commits, so the history walk never visits it, and it gets no row, no pill, and no
+   * badge. "42 commits behind" would then show in VS Code's status bar and nowhere in the
+   * graph.
    */
   trunkBranchSync: BranchSync | null;
   /**
-   * The commit `trunkBranch` points at, located against trunk the way a fork base is. Null
-   * when there is no local trunk branch.
+   * The commit that `trunkBranch` points at, located against trunk the way a fork base is.
+   * Null when no local trunk branch exists.
    *
-   * A `main` that trails `origin/main` sits on a trunk commit that is neither local nor a
-   * fork base, so without this the graph drew no row for it. Goto on the trunk row, then a
-   * background fetch, left HEAD on that commit and "You are here" nowhere on screen.
+   * A `main` that is behind `origin/main` is on a trunk commit that is neither local nor a
+   * fork base, so without this field the graph drew no row for it. Goto on the trunk row,
+   * then a background fetch, left HEAD on that commit and "You are here" nowhere on screen.
    */
   trunkBranchCommit: BaseInfo | null;
   /**

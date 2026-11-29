@@ -1,22 +1,24 @@
 /**
- * Delete merged branches as they appear, while the Config drawer says to.
+ * Delete merged branches as they appear, while the Config drawer's setting is on.
  *
- * The host decides which branches qualify and lists them on the model; this hook only asks,
- * and only for the ones the host reports as deletable. Each branch is asked for once at each
- * commit, and that memory is stored, so it holds across reloads: a branch the host then keeps
- * is not asked for again on every poll, and a branch Undo brought back stays, because the
- * reader who pressed Undo wanted it. Turning the setting off clears that memory, which is the
- * way to ask a second time.
+ * The host works out which branches qualify and lists them on the model. This hook only
+ * asks, and only for the branches that the host reports as deletable. The hook asks for each
+ * branch once at each commit, and stores that memory, which holds across reloads. With the
+ * memory, the hook does not ask again on every poll for a branch that the host then keeps. A
+ * branch that Undo brought back stays, because the reader who pressed Undo wanted it. Turning
+ * the setting off clears the memory, which is the way to ask a second time.
  *
- * The memory is written when the request answers, not before it. Written first, a request that
- * failed left every branch in it remembered and therefore never retried — the branch stayed in
- * the tree, and turning the setting off and on again was the only way back.
+ * The hook writes the memory when the response arrives, not before the request. When the
+ * memory was written first, a request that failed left every branch in it remembered, so the
+ * hook never retried them. The branch stayed in the tree, and turning the setting off and on
+ * again was the only way to delete it.
  *
- * "As they appear" runs only as fast as the host learns: two reads bring pull request status in,
- * one per load and one on *Refresh*, so a merge that lands while this view stands open reaches
- * the model at the next of those rather than within seconds.
+ * "As they appear" runs only as fast as the host learns. Two reads bring in pull request
+ * status, one per load and one on *Refresh*. So a pull request that merges while this view is
+ * open reaches the model at the next of those reads, not within seconds.
  *
- * An effect, because the trigger is a model arriving from the host rather than a click.
+ * The hook uses an effect, because the trigger is a model that arrives from the host, not a
+ * click.
  */
 import type { MergedBranch } from "#history/pruneMerged";
 import type { RenderModel } from "#ui/renderModel";
@@ -31,7 +33,7 @@ import {
 } from "../storage";
 import type { Smartlog } from "./useSmartlog";
 
-/** A branch is new again once it moves, which is what makes the sha part of the key. */
+/** A branch counts as new again once it moves, so the sha is part of the key. */
 function askedKey(branch: MergedBranch): string {
   return `${branch.name}@${branch.sha}`;
 }
@@ -56,8 +58,8 @@ export function useMergedBranchDeletion(smartlog: Smartlog, enabled: boolean) {
     const branches = deletableMerged(merged ?? []).filter(
       branch => !memory.has(askedKey(branch))
     );
-    // One request at a time. Nothing is remembered until the answer arrives, so a poll landing
-    // meanwhile would ask for the same branches a second time.
+    // One request at a time. Nothing is remembered until the answer arrives, so a poll that
+    // arrives meanwhile would ask for the same branches a second time.
     if (!branches.length || requesting.current) {
       return;
     }
@@ -69,14 +71,15 @@ export function useMergedBranchDeletion(smartlog: Smartlog, enabled: boolean) {
         modelFrom: data => data.model,
         reloadOnError: true,
         onSuccess: data => {
-          // Every branch asked for, not only the deleted ones: the host skips a branch whose
-          // tip no longer matches, and asking again at that same tip would be skipped again.
+          // Remember every branch asked for, not only the deleted ones. The host skips a
+          // branch whose tip no longer matches, and it would skip the same request at that
+          // same tip again.
           for (const branch of branches) {
             memory.add(askedKey(branch));
           }
           storeAskedMergedBranches(memory);
-          // Only what went. Automatic removal is not the place to name a branch the reader
-          // did not ask about.
+          // Name only the branches that were deleted. Automatic removal is not the place to
+          // name a branch that the reader did not ask about.
           if (data.deleted.length) {
             showMessage(describeMergedDeletion(data.deleted), false);
           }

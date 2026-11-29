@@ -68,12 +68,12 @@ export const Tree = memo(function Tree({
   const layout = useMemo(() => layoutGraph(rows), [rows]);
 
   /**
-   * The shared text edge for `pills-right`, from the widest rail in this graph — narrow
-   * stacks then keep their text near the left rather than being indented for lanes they do
-   * not have. Same arithmetic as the indent of `.row .content`: lane * 18 + dot.
+   * Sets the shared text edge for `pills-right`, from the widest rail in this graph. Narrow
+   * stacks then keep their text near the left, and are not indented for lanes that they do
+   * not have. The arithmetic is the same as the indent of `.row .content`: lane * 18 + dot.
    *
-   * On `:root` because `.row .content` reads it by inheritance, and a wrapper element here
-   * would have to join the tree's own layout to pass it down.
+   * The property is on `:root` because `.row .content` reads it by inheritance, and a wrapper
+   * element here would have to join the tree's own layout to pass it down.
    */
   useLayoutEffect(() => {
     document.documentElement.style.setProperty(

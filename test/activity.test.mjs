@@ -1,9 +1,9 @@
 /**
  * What the host reports about the work it does: each operation's start, steps, and end.
  *
- * The webview draws the top bar's slot from these three, so the order is the contract. An end
- * that never arrives leaves an operation running on screen for good, which is why a failure is
- * tested as carefully as a success.
+ * The webview draws the top bar's slot from these three events, so their order is the
+ * contract. If an end never arrives, the operation shows as running forever, so these tests
+ * cover a failure as carefully as a success.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -20,7 +20,8 @@ import {
 /** @typedef {import("#ui/activity").ActivityEvent} ActivityEvent */
 
 /**
- * A branch above a pushed trunk, and a controller whose activity events land in `events`.
+ * A branch above a pushed trunk, and a controller that collects its activity events in
+ * `events`.
  *
  * @param {import("node:test").TestContext} t
  */
@@ -62,7 +63,7 @@ function described(events) {
 
 /**
  * A registry over a scratch repository, and a way to hold an operation open until the test
- * lets it go.
+ * releases it.
  *
  * @param {import("node:test").TestContext} t
  */
@@ -101,7 +102,7 @@ function watchedRegistry(t) {
   };
 }
 
-test("a write names itself, and a read reports as background work", async t => {
+test("the host reports a write under its title, and a read as background work", async t => {
   const { controller, events } = watchedController(t);
 
   await controller.handle("checkout", { ref: "main" });
@@ -115,7 +116,7 @@ test("a write names itself, and a read reports as background work", async t => {
   ]);
 });
 
-test("an operation that fails still ends, and keeps the commands it ran", async t => {
+test("a failed operation still reports its end, with the commands that it ran", async t => {
   const { controller, events } = watchedController(t);
 
   const result = await controller.handle("checkout", { ref: "no-such-branch" });
@@ -133,7 +134,7 @@ test("an operation that fails still ends, and keeps the commands it ran", async 
   assert.match(ended.error ?? "", /no-such-branch/);
 });
 
-test("the panel lists every write, and no read but Refresh and the pull request fetch", async t => {
+test("the panel lists writes, Refresh, and the pull request fetch, but no other read", async t => {
   const { controller, events } = watchedController(t);
 
   await controller.handle("checkout", { ref: "main" });
@@ -156,7 +157,7 @@ test("the panel lists every write, and no read but Refresh and the pull request 
   );
 });
 
-test("every event of one operation carries its id, and two operations differ", async t => {
+test("the events of one operation share one id, and two operations have different ids", async t => {
   const { controller, events } = watchedController(t);
 
   await Promise.all([
@@ -174,7 +175,7 @@ test("every event of one operation carries its id, and two operations differ", a
   }
 });
 
-test("a rebase onto trunk reports the fetch, then each chain it replays", async t => {
+test("a rebase onto trunk reports the fetch, then each chain that it replays", async t => {
   const { controller, events, repo, root, origin } = watchedController(t);
   const other = teammateClone(root, origin);
   commitFile(other, "theirs.txt", "theirs\n", "their trunk work", OTHER);
@@ -226,7 +227,7 @@ test("writes run one at a time, in the order they arrived, and a read runs besid
   ]);
 });
 
-test("a write that fails lets the next one run", async t => {
+test("after a write fails, the next write still runs", async t => {
   const { ran, registry, held } = watchedRegistry(t);
   const second = held("second");
 
@@ -241,7 +242,7 @@ test("a write that fails lets the next one run", async t => {
   assert.deepEqual(ran, ["second"]);
 });
 
-test("a write that starts another runs it at once, not behind itself", async t => {
+test("a write started inside another write runs at once, and does not queue behind it", async t => {
   const { ran, registry } = watchedRegistry(t);
 
   await registry.run("Outer", "write", async () => {
@@ -257,7 +258,7 @@ test("a write that starts another runs it at once, not behind itself", async t =
 test("a read that began before a write is numbered before the write's own model", async t => {
   const { controller } = watchedController(t);
 
-  // Numbered when it starts, so the order holds however late this read answers.
+  // A read gets its number when it starts, so the order holds however late this read returns.
   const early = controller.model();
   const written = await controller.handle("checkout", { ref: "main" });
   const late = await controller.model();

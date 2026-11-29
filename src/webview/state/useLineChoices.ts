@@ -1,15 +1,17 @@
 /**
- * The lines left out of each partly chosen file, beside the ticked paths they refine.
+ * The lines left out of each partly chosen file, beside the ticked paths that they refine.
  *
- * Kept here rather than in the overlay that edits them, so closing the overlay keeps them and the
- * sidebar's Commit… and Amend into take them. Every write keeps one rule: a choice exists only for
- * a ticked path with some of its lines left out. Leaving every line out unticks the path instead,
- * and choosing every line drops the choice, so a ticked path with no choice goes in whole.
+ * The choices are kept here and not in the overlay that edits them. So closing the overlay
+ * keeps them, and the sidebar's Commit… and Amend into take them. Every write follows one
+ * rule: a choice exists only for a ticked path with some of its lines left out. Leaving every
+ * line out unticks the path, and choosing every line drops the choice, so a ticked path with
+ * no choice goes in whole.
  *
- * A choice names lines of the diff it was made on. Once that file changes on disk the numbers name
- * other lines, so after each refresh the host is asked for the current fingerprints, and a file
- * whose diff moved goes back to whole — Sapling's default — with a message saying so. Only files
- * with a choice are asked about, so a working copy with none costs no request.
+ * A choice names lines of the diff that it was made on. Once that file changes on disk, the
+ * numbers name other lines. So after each refresh the hook asks the host for the current
+ * fingerprints. A file whose diff moved goes back to whole, which is Sapling's default, and a
+ * message reports it. The hook asks only about files with a choice, so a working copy with no
+ * choice sends no request.
  */
 import type { LineSelection } from "#history/partialSelection";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -55,8 +57,8 @@ export function useLineChoices(
       setChoices(choicesNow => {
         const next = new Map<string, LineChoice>();
         for (const [path, choice] of choicesNow) {
-          // A choice made while the request was in flight is newer than the answer, so only the
-          // one the request asked about can be found stale.
+          // A choice made while the request was pending is newer than the answer. So only
+          // the choice that the request asked about can be stale.
           const stale =
             asked.get(path) === choice &&
             fingerprints[path] !== choice.fingerprint;
@@ -116,7 +118,7 @@ export function useLineChoices(
     [setPicked]
   );
 
-  /** The `lines` payload for the paths an action takes. */
+  /** The `lines` payload for the paths that an action takes. */
   const lineSelections = useCallback(
     (paths: string[]): LineSelection[] =>
       paths.flatMap(path => {
@@ -126,14 +128,14 @@ export function useLineChoices(
     [choices]
   );
 
-  /** Drop the choices an action has just committed, which no longer name uncommitted lines. */
+  /** Drop the choices that an action has just committed. They no longer name uncommitted lines. */
   const forget = useCallback(
     (paths: string[]) => setChoices(current => withoutPaths(current, paths)),
     []
   );
 
   // One object across renders, so each file of the overlay can skip redrawing on a click in
-  // another.
+  // another file.
   const chooser = useMemo(
     () => ({ pickFile, setFileChoice }),
     [pickFile, setFileChoice]

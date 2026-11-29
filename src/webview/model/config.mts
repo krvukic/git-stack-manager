@@ -1,11 +1,11 @@
 /**
- * What the Config drawer sets: where the pills sit, how large the text is, and whether
+ * What the Config drawer sets: where the pills are, how large the text is, and whether
  * merged branches are deleted.
  *
- * The choice outlives the page — `storage.ts` keeps it — because the tree is rebuilt on
- * every refresh, so a per-session choice would snap back to the default within seconds of
- * being made. Sizes are numbers of pixels rather than names, because the useful range
- * differs per display and a three-step scale would always be wrong for someone.
+ * `storage.ts` keeps the choice across page loads. The tree is rebuilt on every refresh, so
+ * a choice kept for the session only would return to the default within seconds. Sizes are
+ * numbers of pixels and not names, because the useful range differs per display, and a
+ * three-step scale would always be wrong for someone.
  */
 
 export type PillSide = "left" | "right";
@@ -17,11 +17,12 @@ export type Config = {
   textFont: number;
   pillFont: number;
   /**
-   * Characters a branch pill or badge may show before it is clipped, with
-   * `PILL_MAX_CHARS_RANGE.max` meaning no limit at all.
+   * The characters that a branch pill or badge may show before it is clipped.
+   * `PILL_MAX_CHARS_RANGE.max` means no limit at all.
    *
-   * A count rather than a width, because the limit a reader wants is "about this many
-   * letters" whatever the pill slider is set to. `pillMaxWidth` turns it into the CSS value.
+   * The cap is a count and not a width, because the limit that a reader wants is "about this
+   * many letters", whatever the pill slider is set to. `pillMaxWidth` turns the count into
+   * the CSS value.
    */
   pillMaxChars: number;
   wrapRows: boolean;
@@ -58,8 +59,8 @@ export const CONFIG_DEFAULTS: Config = {
 export const TEXT_FONT_RANGE = { min: 10, max: 20 } as const;
 export const PILL_FONT_RANGE = { min: 8, max: 18 } as const;
 /**
- * The cap's range. Twelve characters is about two words, which is the least that distinguishes
- * one branch from another; the ceiling is the off position rather than a wide cap.
+ * The cap's range. Twelve characters is about two words, the least that distinguishes one
+ * branch from another. The ceiling is the off position and not a wide cap.
  */
 export const PILL_MAX_CHARS_RANGE = { min: 12, max: 48 } as const;
 
@@ -70,9 +71,9 @@ export function clamp(value: number, low: number, high: number): number {
 /**
  * Adopt a stored config field by field, clamping the numbers.
  *
- * A value from a future version — or a hand-edited one — must never render the tree
- * unusable, so `parseConfig` trusts nothing: an unrecognised string leaves the default in
- * place, and `clamp` pulls a size outside the slider's range back into it.
+ * A value from a future version, or a hand-edited one, must never make the tree unusable,
+ * so `parseConfig` trusts no stored value. An unrecognised string leaves the default in
+ * place, and `clamp` moves a size outside the slider's range back into it.
  */
 export function parseConfig(stored: unknown): Config {
   const config = { ...CONFIG_DEFAULTS };
@@ -128,7 +129,7 @@ export function parseConfig(stored: unknown): Config {
   return config;
 }
 
-/** Badges track the pill size, one pixel down, the ratio the fixed sizes had. */
+/** A badge's font is one pixel smaller than the pill's, the ratio that the fixed sizes had. */
 export function badgeFontFor(pillFont: number): number {
   return Math.max(7, pillFont - 1);
 }
@@ -136,9 +137,10 @@ export function badgeFontFor(pillFont: number): number {
 /**
  * The cap as a CSS `max-width`, in characters of whatever font the capsule is in.
  *
- * `ch` rather than pixels because a pill and a badge are set in different fonts at different
- * sizes, and the unit is resolved against the element the property is read on, not the
- * `:root` it is written to — so one value caps each at its own characters.
+ * The unit is `ch` and not pixels, because a pill and a badge are set in different fonts at
+ * different sizes. The browser resolves `ch` against the element that reads the property,
+ * not the `:root` that the property is written to, so one value caps each element at its own
+ * characters.
  */
 export function pillMaxWidth(pillMaxChars: number): string {
   return pillMaxChars >= PILL_MAX_CHARS_RANGE.max

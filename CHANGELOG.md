@@ -3,6 +3,15 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.2] - 2026-11-29
+
+### Changed
+
+- Comments, test names, and the documentation are reworded for readability, to the rules in
+  `WRITING.md`. The app behaves as before.
+- The README names the conflict banner's buttons as the app prints them: **Open merge tool**,
+  **Continue rebase**, and **Abort**.
+
 ## [1.13.1] - 2026-11-28
 
 ### Fixed

@@ -1,15 +1,16 @@
 /**
  * Keyboard shortcuts, dispatched from the table that documents them.
  *
- * `shortcutActionsByKey` is built from `SHORTCUTS`, so a key that works but goes unlisted —
- * or a listed key that stopped working — cannot happen. The previous version claimed this
- * and did not do it: the drawer read one list and the handler was a `switch` written beside
- * it, free to drift.
+ * `shortcutActionsByKey` is built from `SHORTCUTS`. So a key cannot work while it is
+ * unlisted, and a listed key cannot stop working. The previous version claimed this and did
+ * not do it: the drawer read one list, and the handler was a `switch` written beside it that
+ * could differ from the list.
  *
- * The guards each action carries are its own, not the table's: pressing `a` with a clean
+ * Each action's guard belongs to the action, not to the table. Pressing `a` with a clean
  * working copy has nothing to absorb, and `u` with no checkpoint has nothing to undo. Absorb
- * and Undo are also buttons, so `actionGuards` owns those two predicates and both surfaces
- * read it — a key that works while its button is dead is a divergence, not a feature.
+ * and Undo are also buttons, so `actionGuards` owns those two predicates, and the button and
+ * the key both read it. A key that works while its button is disabled is a defect, not a
+ * feature.
  */
 import type { RenderModel, UICommit } from "#ui/renderModel";
 import { useEffect } from "react";
@@ -48,8 +49,8 @@ export function useKeyboard(actions: KeyboardActions) {
     const byKey = shortcutActionsByKey();
 
     /**
-     * Move the selection by `delta` rows, skipping the non-commit rows — the trunk tip,
-     * bases, ellipses — since only commits have actions.
+     * Move the selection by `delta` rows. The move skips the rows that are not commits (the
+     * trunk tip, bases, and ellipses), because only commits have actions.
      */
     const moveSelection = (delta: number) => {
       const model = actions.model;
@@ -83,7 +84,7 @@ export function useKeyboard(actions: KeyboardActions) {
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      // Never hijack typing: the panel holds a message editor.
+      // Leave typing alone: the panel holds a message editor.
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (
         tag === "INPUT" ||

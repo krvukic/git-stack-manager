@@ -1,10 +1,10 @@
 /**
- * Which `gh stack` calls make GitHub link a stack in the order the tree draws it.
+ * Which `gh stack` calls make GitHub link a stack in the order that the tree draws it.
  *
  * The rules were found by running `gh stack link` against a real stack: it creates a stack,
  * appends to one that the list starts with, and refuses a list that leaves out a linked pull
- * request or orders them differently. So the plan is the feature: it has to choose an append
- * wherever one works, and dissolve a stack only where nothing else reaches the order.
+ * request or orders them differently. So the plan is the feature. The plan has to choose an
+ * append wherever one works, and dissolve a stack only where no other call produces the order.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -88,7 +88,7 @@ test("a stack that already links exactly these needs no call", () => {
   assert.equal(planned.stack, 20);
 });
 
-test("a stack that goes on above the list is left alone", () => {
+test("a stack that continues above the list is left alone", () => {
   // The tree forks above the second branch, so the stack read from there ends at two, while
   // GitHub links a third pull request above them. Relinking two would drop the third.
   const planned = plan([
@@ -128,8 +128,8 @@ test("a stack in another order, or two stacks, are dissolved first", () => {
 });
 
 test("a stack holding a pull request from outside the list is dissolved first", () => {
-  // Stack 20 has three entries, and only two of them are layers here. Appending would be
-  // refused, since the list leaves the third out.
+  // Stack 20 has three entries, and only two of them are layers here. GitHub would refuse
+  // an append, since the list leaves the third out.
   const planned = plan([
     layer(16, { at: [20, 1, 3] }),
     layer(17, { at: [20, 2, 3] }),
@@ -139,21 +139,21 @@ test("a stack holding a pull request from outside the list is dissolved first", 
   assert.deepEqual(planned.unstack, [20]);
 });
 
-test("a layer up to the clicked one with no open pull request refuses the link by name", () => {
+test("Link stack refuses, by name, a layer up to the clicked one that has no open pull request", () => {
   assert.equal(
     planStackLink([layer(16), layer(null), layer(18)], 3),
     "branch-unsubmitted has no open pull request. Submit the stack first."
   );
 });
 
-test("Link stack refuses a closed pull request and says what to do instead, since Submit stack stops at it", () => {
+test("Link stack refuses a closed pull request and names the next step, since Submit stack stops at it", () => {
   assert.equal(
     planStackLink([layer(16), layer(17, { state: "CLOSED" })], 2),
     "branch-17's pull request #17 is closed. Reopen it on GitHub, or right-click branch-17's commit and choose Submit as new pull request."
   );
 });
 
-test("a layer above the clicked one joins while it has a pull request, and ends the list when not", () => {
+test("a layer above the clicked one joins while it has a pull request, and ends the list when it has none", () => {
   const upToSecond = plan([layer(16), layer(17), layer(18), layer(null)], 2);
   assert.deepEqual(upToSecond.pullRequests, [16, 17, 18]);
 
@@ -166,7 +166,7 @@ test("a merged pull request at the bottom is left out of the link", () => {
   assert.deepEqual(planned.pullRequests, [16, 17]);
 });
 
-test("fewer than two open pull requests is nothing to link", () => {
+test("Link stack refuses fewer than two open pull requests", () => {
   assert.equal(
     planStackLink([layer(16)], 1),
     "A stack needs at least two open pull requests."
@@ -210,7 +210,7 @@ require("fs").appendFileSync(${JSON.stringify(logPath)}, JSON.stringify(process.
   };
 }
 
-test("a link passes pull request numbers, which is what keeps it from pushing", async t => {
+test("a link passes pull request numbers, so it pushes nothing", async t => {
   const { git, calls } = recordingGh(t);
   await runStackLink(git, plan([layer(16), layer(17), layer(18)]));
   // A branch name here would make `gh stack link` push that branch first.
@@ -233,7 +233,7 @@ test("a rebuild dissolves each old stack before the one link", async t => {
   ]);
 });
 
-test("a stack that GitHub already links makes no call at all", async t => {
+test("a stack that GitHub already links runs no gh call", async t => {
   const { git, calls } = recordingGh(t);
   const current = plan([
     layer(16, { at: [20, 1, 2] }),

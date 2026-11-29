@@ -1,17 +1,22 @@
 /**
- * The smartlog: what the panels share, and where each one is wired up.
+ * The smartlog: the state that the panels share, and the place that connects each panel.
  *
- * Composition rather than behaviour. The repository's state lives in `useSmartlog`, and the
- * actions live in one hook per surface — `useRepositoryActions` for the top bar and the conflict
- * banner, `useCommitActions` for the tree and the commit panel, `useWorkingCopy` for the
- * uncommitted changes, `useCommitFiles` for the reads. What stays here is what no single surface
- * owns: which commit is selected, which drawer is open, whether the Activity panel is open, and
- * the sidebar's width.
+ * `App` composes, and holds little behaviour. `useSmartlog` holds the repository's state, and
+ * one hook per surface holds the actions:
  *
- * Nothing here reads the DOM to decide what to draw. That is the substance of the port: the
- * previous version rebuilt the tree with `innerHTML` on every refresh and then had to put
- * back what the rebuild destroyed — focus, the caret, a half-typed commit message, the
- * disabled state of five buttons. Those repairs are gone, along with the bugs they carried.
+ * - `useRepositoryActions` for the top bar and the conflict banner.
+ * - `useCommitActions` for the tree and the commit panel.
+ * - `useWorkingCopy` for the uncommitted changes.
+ * - `useCommitFiles` for the reads.
+ *
+ * `App` keeps the state that no single surface owns: which commit is selected, which drawer is
+ * open, whether the Activity panel is open, and the sidebar's width.
+ *
+ * No code here reads the DOM to choose what to draw, which was the purpose of the port. The
+ * previous version rebuilt the tree with `innerHTML` on every refresh, and then had to put
+ * back what the rebuild destroyed: focus, the caret, a half-typed commit message, and the
+ * disabled state of five buttons. Those repairs are gone, along with the bugs that they
+ * carried.
  */
 import type { UICommit } from "#ui/renderModel";
 import { useCallback, useMemo, useState } from "react";
@@ -63,10 +68,10 @@ import {
 } from "./storage";
 
 /**
- * The tree's scrolling column, shared by the loading branch and the loaded one.
+ * The classes of the tree's scrolling column, shared by the loading state and the loaded one.
  *
- * A constant rather than a component: both uses are `id="tree"` in two arms of the same render,
- * and the utilities stay legible in devtools where a wrapper would hide them.
+ * A constant and not a component. Both uses are `id="tree"` in two arms of the same render,
+ * and the utilities stay readable in devtools, where a wrapper component would hide them.
  */
 const TREE_SCROLLER = "flex-1 overflow-y-auto pt-3.5 pr-2 pb-10 pl-3.5";
 
@@ -93,8 +98,8 @@ export function App({ settings }: { settings: HostSettings }) {
   } | null>(null);
   const [activityOpen, setActivityOpen] = useState(readStoredActivityOpen);
 
-  // Kept across loads and re-fitted to the window; the changes overlay's width works the same
-  // way, through the same hook.
+  // Kept across loads, and fitted to the window that draws it. The changes overlay's width
+  // works the same way, through the same hook.
   const { width: sidebarWidth, onResize: onSidebarResize } = useStoredWidth({
     initial: () => readStoredSidebarWidth() ?? SIDEBAR_DEFAULT_WIDTH,
     clamp: clampSidebarWidth,
@@ -102,13 +107,13 @@ export function App({ settings }: { settings: HostSettings }) {
   });
 
   /**
-   * The selected commit, or null when nothing is selected — *or* when what was selected no
-   * longer exists, because it was folded away or replaced by a rewrite.
+   * The selected commit. Null when no commit is selected, and also when the selected commit no
+   * longer exists, because a fold removed it or a rewrite replaced it.
    *
-   * Looking it up each render rather than clearing `selectedSha` in an effect. Both close the
-   * panel, but the lookup closes it in the same paint that dropped the commit; an effect
-   * renders once with a stale sha first, which is the frame where the panel's buttons still
-   * point at a commit git no longer has.
+   * `App` looks the commit up on each render, and does not clear `selectedSha` in an effect.
+   * Both close the panel, but the lookup closes it in the same paint that dropped the commit.
+   * An effect renders once with a stale sha first, and in that frame the panel's buttons still
+   * point at a commit that git no longer has.
    */
   const selectedCommit = useMemo(
     () => (model && selectedSha ? findCommit(model, selectedSha) : null),
@@ -119,8 +124,8 @@ export function App({ settings }: { settings: HostSettings }) {
   const commitActions = useCommitActions(smartlog, config.draftByDefault);
   const commitFiles = useCommitFiles(smartlog);
   const lineCounts = useLineCounts(model, config.showLineCounts);
-  // A file reset while its diff is on screen is read again, so the overlay stops showing the
-  // lines the reset just dropped.
+  // A file that is reset while its diff is on screen is read again, so the overlay stops
+  // showing the lines that the reset dropped.
   const lineChoices = useLineChoices(
     smartlog,
     commitFiles.refreshWorkingCopyChanges
@@ -142,7 +147,7 @@ export function App({ settings }: { settings: HostSettings }) {
         !model?.conflict &&
         uncommitted.some(file => smartlog.pickedPaths.has(file.path)),
       amending: workingCopy.amending,
-      // The form sits under the list the overlay covers, so the overlay makes way for it.
+      // The form is under the list that the overlay covers, so the overlay closes to show it.
       onCommit: () => {
         closeChanges();
         openCommitForm();
@@ -178,7 +183,7 @@ export function App({ settings }: { settings: HostSettings }) {
     void rpc("openUrl", { url });
   }, []);
 
-  /** Kept across loads, so the panel a reader opened is still open after a reload. */
+  /** Kept across loads, so the panel that a reader opened is still open after a reload. */
   const showActivity = useCallback((open: boolean) => {
     storeActivityOpen(open);
     setActivityOpen(open);
@@ -189,8 +194,8 @@ export function App({ settings }: { settings: HostSettings }) {
   }, []);
 
   /**
-   * Stable, so the menu's own dismissal listeners are registered once rather than on
-   * every render the five-second poll causes.
+   * Stable, so the menu registers its dismissal listeners once, and not on every render that
+   * the five-second poll causes.
    */
   const closeMenu = useCallback(() => setMenu(null), []);
 
@@ -224,9 +229,9 @@ export function App({ settings }: { settings: HostSettings }) {
   );
 
   const closeTopmost = useCallback(() => {
-    // Innermost first: the context menu sits over everything, then the diff overlay over
-    // the split panel, which sits over the panel — so one Escape dismisses whatever is
-    // actually on top rather than clearing the selection out from under it.
+    // Topmost first. The context menu is over everything, then the diff overlay is over the
+    // split panel, which is over the commit panel. So one Escape closes the layer that is on
+    // top, and does not clear the selection beneath that layer.
     if (menu) {
       closeMenu();
       return;
@@ -293,9 +298,10 @@ export function App({ settings }: { settings: HostSettings }) {
       />
       <ActivityBar />
       <div id="main" className="flex min-h-0 flex-1">
-        {/* The left column stacks the tree over the Activity panel: while it is open the
-            panel takes the bottom quarter, and the tree scrolls in what remains. The panel spans the full height at
-            the right. `min-w-0` so a long subject shrinks the column rather than widening it. */}
+        {/* The left column stacks the tree over the Activity panel. While the Activity panel
+            is open, it takes the bottom quarter, and the tree scrolls in the space that
+            remains. The commit panel spans the full height at the right. `min-w-0` lets a long
+            subject shrink the column and not widen it. */}
         <div id="left" className="flex min-w-0 flex-1 flex-col">
           <ConflictBanner
             conflict={model.conflict}
@@ -315,8 +321,8 @@ export function App({ settings }: { settings: HostSettings }) {
             isOpen={openDrawer === "help"}
             onClose={() => toggleDrawer("help")}
           />
-          {/* Bottom padding well past the last row, so the deepest stack is not flush
-              against the Activity panel and can still be scrolled clear of it. */}
+          {/* The bottom padding extends well past the last row, so the lowest stack does not
+              touch the Activity panel and can still scroll clear of it. */}
           <div id="tree" className={TREE_SCROLLER}>
             {model.uncommitted.length ? (
               <WorkingCopy
@@ -385,8 +391,8 @@ export function App({ settings }: { settings: HostSettings }) {
         {selectedCommit ? (
           <CommitPanel
             // Keyed on the sha, so a rewrite that replaces the commit remounts the panel with
-            // the new one rather than leaving a dead sha on screen. See the panel's own header
-            // for why the sha alone covers the message too.
+            // the new commit, and no dead sha stays on screen. The panel's own header explains
+            // why the sha alone covers the message too.
             key={selectedCommit.sha}
             commit={selectedCommit}
             model={model}

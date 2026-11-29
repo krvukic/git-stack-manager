@@ -1,9 +1,10 @@
 /**
  * The top bar's slot: what is running, and how far it got.
  *
- * `test/webview-activity.test.mjs` covers what the slot says for each mix of operations. This
- * covers the path the events take to reach it: from the host, over the web host's event
- * stream, into the top bar, while the action's own request is still waiting.
+ * `test/webview-activity.test.mjs` covers what the slot prints for each mix of operations. This
+ * file covers the path that the events take to reach the slot: from the host, over the web
+ * host's event stream, into the top bar. The action's own request is still waiting while the
+ * events arrive.
  */
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,13 +16,13 @@ test("the slot names a Submit stack and steps through its branches", async ({
   smartlog,
 }) => {
   // A hook slows each push. The stand-in GitHub answers in milliseconds, which is too fast for
-  // a step to be read off the page.
+  // the test to read a step off the page.
   const hooks = join(demoRepository.path, ".git", "hooks");
   await mkdir(hooks, { recursive: true });
   await writeFile(join(hooks, "pre-push"), "#!/bin/sh\nsleep 0.5\n");
   await chmod(join(hooks, "pre-push"), 0o755);
   const slot = smartlog.locator("#activity-slot");
-  // Nothing runs yet, so the slot is the freshness note's.
+  // Nothing runs yet, so the top bar shows the freshness note in place of the slot.
   await expect(slot).toHaveCount(0);
   await expect(smartlog.locator("#pr-freshness")).toHaveCount(1);
 

@@ -1,16 +1,17 @@
 /**
- * When the panel re-reads the repository, and how often at most.
+ * When the panel reads the repository again, and how often at most.
  *
- * The smartlog draws the working copy, and saving a file changes nothing under `.git` — so
- * the ref watcher that catches a commit, a checkout, or a rebase never fires for an edit.
- * A file changed while the panel sat in another tab therefore stayed off the uncommitted
- * list until some action happened to rebuild the model, which made the panel look like it
- * had missed the edit entirely.
+ * The smartlog draws the working copy, but saving a file changes nothing under `.git`. So the
+ * ref watcher that catches a commit, a checkout, or a rebase never fires for an edit. A file
+ * changed while the panel was behind another tab stayed off the uncommitted list until some
+ * action rebuilt the model, and the panel looked as if it had missed the edit.
  *
- * Two decisions live here, because both are worth testing without a VS Code window:
- * whether a changed path can affect the working copy at all, and how a burst of signals
- * becomes a bounded number of reads. `hosts/extension.ts` owns the other half — which VS
- * Code events count as signals.
+ * This module makes two decisions, because both are worth testing without a VS Code window:
+ *
+ * - Whether a changed path can affect the working copy at all.
+ * - How a burst of signals becomes a bounded number of reads.
+ *
+ * `hosts/extension.ts` owns the rest: which VS Code events count as signals.
  */
 import { existsSync, readFileSync, statSync } from "fs";
 import { isAbsolute, join, relative, resolve } from "path";
@@ -18,16 +19,16 @@ import { isAbsolute, join, relative, resolve } from "path";
 /** Run `task` after `delayMs`, returning the function that cancels it. */
 export type Scheduler = (task: () => void, delayMs: number) => () => void;
 
-/** Milliseconds since an arbitrary origin; only differences matter. */
+/** Milliseconds since an arbitrary origin. Only differences matter. */
 export type Clock = () => number;
 
 /**
  * Shortest gap between two reads of the repository.
  *
  * A read spawns several git processes, and the signals arrive in bursts: one `git commit`
- * writes `HEAD`, the index, and a ref, and a formatter run saves forty files. Quarter of a
- * second is below what a reader perceives as a delay, and it collapses each of those bursts
- * into two reads rather than forty.
+ * writes `HEAD`, the index, and a ref, and a formatter run saves forty files. A quarter of a
+ * second is too short for a reader to notice as a delay, and it turns each of those bursts
+ * into two reads instead of forty.
  */
 export const REFRESH_WINDOW_MS = 250;
 
@@ -39,11 +40,13 @@ export const systemScheduler: Scheduler = (task, delayMs) => {
 /**
  * Whether a change to `filePath` can alter what the smartlog draws.
  *
- * Paths outside the repository are ignored: a workspace holds settings files and scratch
- * notes elsewhere, and saving one is not repository news. Everything under `.git` is ignored
- * too — the ref watcher covers what matters there, and the rest is churn the panel must not
- * follow. `.git/COMMIT_EDITMSG` is the one that made this necessary: Source Control saves it
- * while a commit message is being typed, which would have re-read the repository per save.
+ * Ignores a path outside the repository. A workspace holds settings files and scratch notes
+ * elsewhere, and saving one changes nothing in the repository.
+ *
+ * Ignores everything under `.git` too. The ref watcher covers the writes that matter there,
+ * and the panel must not read again for the rest. `.git/COMMIT_EDITMSG` made this rule
+ * necessary: Source Control saves that file while a commit message is being typed, which
+ * would have read the repository again on each save.
  */
 export function affectsWorkingCopy(
   repositoryPath: string,
@@ -53,18 +56,18 @@ export function affectsWorkingCopy(
   if (!inside || inside.startsWith("..") || isAbsolute(inside)) {
     return false;
   }
-  // Both separators, because `relative` answers in the host's own and a URI's path arrives
-  // with forward slashes even on Windows.
+  // Splits on both separators. `relative` returns the host's own separator, and a URI's path
+  // arrives with forward slashes even on Windows.
   return inside.split(/[\\/]/)[0] !== ".git";
 }
 
 /**
- * The git directories whose writes the panel follows, found without spawning git.
+ * The git directories that the panel watches for writes, found without spawning git.
  *
- * In a linked worktree `.git` is a file naming `.git/worktrees/<name>`, so a watcher on
- * `<checkout>/.git/refs/**` matched nothing and a commit made there never refreshed the
- * tree. `gitDirectory` holds this checkout's `HEAD` and index; `commonDirectory` holds
- * the refs. The two are the same directory in the main checkout.
+ * In a linked worktree, `.git` is a file that names `.git/worktrees/<name>`. A watcher on
+ * `<checkout>/.git/refs/**` matched nothing there, so a commit made in the worktree never
+ * refreshed the tree. `gitDirectory` holds this checkout's `HEAD` and index, and
+ * `commonDirectory` holds the refs. The two are the same directory in the main checkout.
  */
 export function gitDirectoriesOf(repositoryPath: string): {
   gitDirectory: string;
@@ -88,7 +91,7 @@ export function gitDirectoriesOf(repositoryPath: string): {
       : gitDirectory;
     return { gitDirectory, commonDirectory };
   } catch {
-    // No repository yet; the watcher then waits on the conventional location.
+    // No repository yet, so the watcher waits on the conventional location.
     return { gitDirectory: dotGit, commonDirectory: dotGit };
   }
 }
@@ -100,17 +103,17 @@ export type CoalescerOptions = {
 };
 
 /**
- * Turns "something changed" into "re-read, at most this often, and only while on screen".
+ * Turns "something changed" into "read again, at most this often, and only while on screen".
  *
- * Leading edge first: the first signal of a burst pokes immediately, so an edit shows up
- * without waiting out a window. Signals during the window that follows are answered once,
- * at its end — the trailing read is what makes the panel land on the final state of a burst
- * rather than on the state one process into it.
+ * The first signal of a burst pokes immediately, so an edit shows without waiting for a
+ * window to end. The signals during the window that follows get one read, at the window's
+ * end. That trailing read shows the final state of a burst, and not the state after the
+ * burst's first process.
  *
- * A hidden panel is not read for at all. The reader cannot see a stale tree, and the
- * alternative — re-reading a repository for a tab nobody is looking at — is what makes an
- * editor feel heavy during a rebase. Coming back is itself a signal, so the tree is current
- * by the time it is on screen again.
+ * A hidden panel triggers no read. The reader cannot see a stale tree, and reading a
+ * repository for a tab that nobody looks at makes an editor feel slow during a rebase. A
+ * panel that comes back on screen is a signal, so the tree is current by the time the reader
+ * sees it.
  */
 export class RefreshCoalescer {
   private readonly windowMs: number;
@@ -130,7 +133,7 @@ export class RefreshCoalescer {
     this.now = options.now ?? Date.now;
   }
 
-  /** Something changed. Pokes now, later, or not at all, per the rules above. */
+  /** Something changed. Pokes now, later, or not at all, by the rules on `RefreshCoalescer`. */
   signal(): void {
     if (!this.visible || this.cancelPending) {
       return;
@@ -150,14 +153,14 @@ export class RefreshCoalescer {
   /**
    * Adopt the panel's view state, and treat arriving on screen as a signal.
    *
-   * Both flags matter, and for different absences. `visible` catches the reported case —
-   * an edit made while the smartlog sat behind another editor tab. `active` catches the one
-   * VS Code reports no other way: the panel stays visible while the integrated terminal has
-   * focus, so a script that rewrote files there leaves a tree that only looks current, and
-   * clicking back into the webview is the moment to fix it.
+   * Each flag covers a different absence. `visible` covers the reported case: an edit made
+   * while the smartlog was behind another editor tab. `active` covers a case that VS Code
+   * reports in no other way. The panel stays visible while the integrated terminal has focus,
+   * so a script that rewrote files there leaves a tree that looks current and is not. A click
+   * back into the webview is the first chance to read again.
    *
-   * One event carries both flags flipping, which is why `arrived` is computed before either
-   * is stored: a visible-and-focused panel must signal once, not twice.
+   * One event can change both flags, so `arrived` is computed before either flag is stored. A
+   * panel that became visible and focused must signal once, not twice.
    */
   observe(state: { visible: boolean; active: boolean }): void {
     const arrived =
@@ -165,7 +168,7 @@ export class RefreshCoalescer {
     this.visible = state.visible;
     this.active = state.active;
     if (!state.visible) {
-      // A scheduled read would land in a hidden panel, and returning signals again anyway.
+      // A scheduled read would reach a hidden panel, and the panel signals again on return.
       this.cancel();
       return;
     }

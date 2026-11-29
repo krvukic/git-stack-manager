@@ -1,14 +1,15 @@
 /**
  * Which changed lines of an uncommitted file go into the next commit or amend.
  *
- * Sapling's model, as the host's `partialSelection` takes it: every line starts chosen, and a
- * choice records the lines left out. A file taken whole therefore has no choice at all, and a
- * choice that leaves out every line is the same as unticking the file. `useLineChoices` keeps
- * both of those collapsed, so a choice here always means "some lines".
+ * The model is Sapling's, as the host's `partialSelection` takes it: every line starts
+ * chosen, and a choice records the lines left out. So a file taken whole has no choice at
+ * all, and a choice that leaves out every line is the same as unticking the file.
+ * `useLineChoices` stores neither case as a choice, so a choice here always means "some
+ * lines".
  *
- * A choice names a line by its side and number — `-3` for old line 3 removed, `+5` for new
- * line 5 added — because that is what the host checks against its own diff, and because two
- * lines can carry identical text.
+ * A choice names a line by its side and number, because the host checks those against its
+ * own diff, and because two lines can hold identical text. `-3` is old line 3 removed, and
+ * `+5` is new line 5 added.
  */
 import type { DiffHunk, DiffLine } from "#git/diff";
 import type { FileChange } from "#git/snapshot";
@@ -145,8 +146,8 @@ export function rowPathFor(
 }
 
 /**
- * Whether a row can never have its lines chosen, so it offers no way in. The overlay explains
- * every other refusal from the diff, which only it has read.
+ * Whether a row can never have its lines chosen, so the row offers no way in. The overlay
+ * explains every other refusal from the diff, which only the overlay has read.
  */
 export function goesInWhole(file: FileChange): boolean {
   return (

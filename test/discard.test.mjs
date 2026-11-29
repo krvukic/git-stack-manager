@@ -1,14 +1,14 @@
 /**
  * Discarding one working-copy change.
  *
- * One case per status letter git can report, because the implementation deliberately does not
- * switch on the letter: it asks HEAD whether the path exists and picks restore or delete from
- * the answer. These tests are what says that answer is right for a deletion, a rename and a
- * staged addition, which are the three shapes where "restore the file" and "delete the file"
- * come apart.
+ * The suite has one case per status letter that git can report, because the implementation
+ * deliberately does not switch on the letter. It checks whether the path exists in HEAD, and
+ * picks restore or delete from the result. These tests prove that the result is right for a
+ * deletion, a rename, and a staged addition, which are the three shapes where "restore the
+ * file" and "delete the file" differ.
  *
- * Every case also checks what the discard left alone. A per-file button whose blast radius is
- * the whole working copy is the failure worth catching, and `statusOf` shows it in one line.
+ * Every case also checks what the discard left alone. The failure worth catching is a per-file
+ * button that changes the whole working copy, and `statusOf` shows that failure in one line.
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -66,12 +66,13 @@ test("a staged modification loses the staged copy as well as the working one", a
 
   await repository.discard(["feature.txt"]);
 
-  // Both halves, or the panel would redraw the file as still changed on the next refresh.
+  // The discard must drop both copies, or the panel would redraw the file as still changed
+  // on the next refresh.
   assert.equal(contentOf(repo, "feature.txt"), "feature\n");
   assert.equal(statusOf(repo), "");
 });
 
-test("a deleted file comes back", async t => {
+test("discard restores a deleted file", async t => {
   const { repo, repository } = buildFixture(t);
   run(repo, "git", ["rm", "-q", "feature.txt"]);
 
@@ -88,8 +89,8 @@ test("an untracked file is deleted, and an untracked directory with it", async t
   mkdirSync(join(repo, "notes"));
   writeFileSync(join(repo, "notes", "deep.txt"), "deep\n");
 
-  // `status` collapses an untracked directory into one entry, so that trailing slash is the
-  // path the panel shows and the path a click sends back.
+  // `status` collapses an untracked directory into one entry, so the path with the trailing
+  // slash is the path that the panel shows and that a click sends back.
   const result = await repository.discard(["scratch.txt", "notes/"]);
 
   assert.deepEqual(result, {
@@ -101,7 +102,7 @@ test("an untracked file is deleted, and an untracked directory with it", async t
   assert.equal(statusOf(repo), "");
 });
 
-test("a staged addition leaves the index and the working tree", async t => {
+test("discard removes a staged addition from the index and the working tree", async t => {
   const { repo, repository } = buildFixture(t);
   writeFileSync(join(repo, "added.txt"), "added\n");
   run(repo, "git", ["add", "added.txt"]);
@@ -117,7 +118,7 @@ test("a rename is reversed on both sides", async t => {
   const { repo, repository } = buildFixture(t);
   run(repo, "git", ["mv", "feature.txt", "renamed.txt"]);
 
-  // git reports the rename against the new path; HEAD only knows the old one, so a discard
+  // git reports the rename against the new path, and HEAD only has the old one. A discard
   // that took the click's path alone would delete the file and restore nothing.
   const result = await repository.discard(["renamed.txt"]);
 
@@ -130,7 +131,7 @@ test("a rename is reversed on both sides", async t => {
   assert.equal(statusOf(repo), "");
 });
 
-test("discarding leaves history alone and reports the command it ran", async t => {
+test("a discard leaves history alone and reports the command that it ran", async t => {
   const { repo, controller, operations } = buildFixture(t);
   const head = shaOf(repo, "HEAD");
   writeFileSync(join(repo, "feature.txt"), "edited\n");
@@ -146,8 +147,8 @@ test("discarding leaves history alone and reports the command it ran", async t =
     ),
     `expected a checkout in ${JSON.stringify(operation.commands)}`
   );
-  // No ref moves, so Undo must not offer to reverse a discard: it restores refs, and the
-  // content a discard destroyed was never in one.
+  // No ref moves, so Undo must not offer to reverse a discard. Undo restores refs, and the
+  // content that a discard destroyed was never in a ref.
   assert.equal(shaOf(repo, "HEAD"), head);
   const { model } =
     /** @type {{ model: import("#ui/renderModel").RenderModel }} */ (
@@ -156,7 +157,7 @@ test("discarding leaves history alone and reports the command it ran", async t =
   assert.equal(model.undoLabel, null);
 });
 
-test("several paths at once, mixing restore and delete", async t => {
+test("one discard of several paths can both restore and delete", async t => {
   const { repo, repository } = buildFixture(t);
   writeFileSync(join(repo, "feature.txt"), "edited\n");
   writeFileSync(join(repo, "fresh.txt"), "fresh\n");

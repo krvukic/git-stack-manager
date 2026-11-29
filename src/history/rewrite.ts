@@ -1,10 +1,10 @@
 /**
- * rewrite — history edits that never touch the working tree.
+ * `rewrite` holds the history edits that never touch the working tree.
  *
- * Rewording, absorbing, folding, and splitting a mid-stack commit are all pure object-graph
- * operations: every tree is either reused verbatim or computed beforehand, so `commit-tree`
- * can rebuild the affected commits and their descendants without a checkout and without any
- * chance of conflict. Only the refs move afterwards, in a single atomic transaction.
+ * Reword, absorb, fold, and split of a mid-stack commit are all pure object-graph operations.
+ * Every tree is either reused verbatim or computed beforehand, so `commit-tree` can rebuild
+ * the affected commits and their descendants without a checkout, and no conflict can occur.
+ * Only the refs move afterwards, in one atomic transaction.
  */
 import { GitError, GitRunner } from "#git/runner";
 import { RawCommit, RawData } from "#git/snapshot";
@@ -17,8 +17,8 @@ export type RewordResult = {
 };
 
 /**
- * What an edit changes about the stack being rebuilt. A commit named by none of these is
- * recreated verbatim, and only because a commit below it moved.
+ * What an edit changes about the stack being rebuilt. A commit that none of these fields
+ * names is recreated verbatim, and only because a commit below it moved.
  */
 export type StackEdits = {
   /** New tree per commit, for the edits that change content: absorb and amend. */
@@ -26,20 +26,21 @@ export type StackEdits = {
   /** New message per commit, for the edit that changes wording: reword. */
   messageBySha?: Map<string, string>;
   /**
-   * Commits the caller rewrote itself, as old sha -> new sha. Fold points both folded
-   * commits at the single combined one and split points the original at its second half;
-   * everything above then re-parents onto that in the normal pass.
+   * Commits that the caller rewrote itself, as old sha -> new sha. Fold maps both folded
+   * commits to the one combined commit, and split maps the original to its second half. The
+   * normal pass then re-parents every commit above onto the new commit.
    */
   presetRewrites?: Map<string, string>;
 };
 
 /**
- * Recreate every commit an edit disturbs, then move the refs onto the results.
+ * Recreate every commit that an edit changes or moves, then move the refs onto the results.
  *
- * Reword, absorb, fold, and split differ only in what they hand in: reword keeps every tree
- * and changes a message, absorb and amend keep every message and change trees, fold and split
- * rewrite one commit themselves and let the rest follow. All four are conflict-free for the
- * same reason — each commit's content is computed, not replayed — so they share this path.
+ * Reword, absorb, fold, and split differ only in what they pass in. Reword keeps every tree
+ * and changes a message. Absorb and amend keep every message and change trees. Fold and split
+ * rewrite one commit themselves, and `rebuildStack` recreates the commits above it. None of
+ * them can conflict, because each commit's content is computed and not replayed, so they
+ * share this path.
  */
 export async function rebuildStack(
   git: GitRunner,
@@ -52,7 +53,7 @@ export async function rebuildStack(
   const rewritten = new Map(presetRewrites);
 
   for (const commit of oldestFirst) {
-    // A preset commit is already accounted for; recreating it would duplicate it.
+    // The caller already rewrote a preset commit, so recreating it here would duplicate it.
     if (presetRewrites?.has(commit.sha)) {
       continue;
     }
@@ -83,11 +84,11 @@ export async function rebuildStack(
 }
 
 /**
- * Rewrite `targetSha`'s message, recreating its descendants on top.
+ * Rewrite `targetSha`'s message, and recreate its descendants on top.
  *
- * Takes the snapshot the caller already read rather than re-reading the repo: the controller
- * fetches `RawData` to render, and rewording immediately after would otherwise walk the
- * entire history a second time for no new information.
+ * Takes the snapshot that the caller already read, and does not read the repository again.
+ * The controller reads `RawData` to draw the tree, and a second read straight after would
+ * walk the entire history again and learn nothing new.
  */
 export async function rewordCommit(
   git: GitRunner,
@@ -110,10 +111,9 @@ export async function rewordCommit(
 /**
  * Repoint every affected branch (and a detached HEAD) in one transaction.
  *
- * Each update asserts the ref's old value, so a branch someone moved meanwhile
- * aborts the whole batch instead of clobbering their work — and because
- * `update-ref --stdin` is atomic, a failure leaves every ref untouched rather
- * than stranding the stack half-rewritten.
+ * Each update names the ref's old value, so a branch that someone moved in the meantime
+ * aborts the whole batch, and their work is not overwritten. `update-ref --stdin` is atomic,
+ * so a failure leaves every ref untouched, and the stack is never half-rewritten.
  */
 async function moveRefs(
   git: GitRunner,

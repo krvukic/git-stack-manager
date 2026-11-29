@@ -1,13 +1,13 @@
 /**
- * branchDraft — a branch's stored choice for the pull request Submit opens: a draft, or ready
- * for review.
+ * Stores each branch's choice for the pull request that Submit opens: a draft, or ready for
+ * review.
  *
- * The repository's git config stores the choice, as `branch.<name>.gsm-draft`. Both hosts
- * then read the same value, `git branch -m` moves the section to the new name, and
+ * The repository's git config stores the choice, as `branch.<name>.gsm-draft`. So both hosts
+ * read the same value, `git branch -m` moves the section to the new name, and
  * `git branch -D` removes it with the branch.
  *
- * The read shares one process with `user.email`, which every repository read already asks for,
- * so knowing each branch's choice adds no git command to a refresh.
+ * One git process reads the choices together with `user.email`, which every repository read
+ * already asks for. So a refresh runs no extra git command to learn each branch's choice.
  */
 import { GitRunner } from "#git/runner";
 
@@ -23,8 +23,8 @@ export type RepositoryConfig = {
 /**
  * Read `git config -z --get-regexp` output, where each entry is `key\nvalue\0`.
  *
- * Git lists a key once per scope that sets it, in rising precedence, so a later entry replaces
- * an earlier one, as `git config <key>` itself answers.
+ * Git lists a key once per scope that sets it, in rising precedence. So a later entry replaces
+ * an earlier one, which matches what `git config <key>` returns.
  */
 export function parseConfigEntries(output: string): RepositoryConfig {
   const config: RepositoryConfig = { userEmail: "", branchDrafts: new Map() };
@@ -51,7 +51,8 @@ export function parseConfigEntries(output: string): RepositoryConfig {
 export async function readRepositoryConfig(
   git: GitRunner
 ): Promise<RepositoryConfig> {
-  // Exits non-zero when nothing matches, which is the common case of no email and no choice.
+  // `git config` exits non-zero when nothing matches. That is the common case, where no email
+  // is set and no branch has a choice.
   const output = await git.tryRun([
     "config",
     "-z",

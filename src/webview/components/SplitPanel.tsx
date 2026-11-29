@@ -1,9 +1,9 @@
 /**
- * Choose which of a commit's changes belong in the first of two commits.
+ * Lets the reader choose which of a commit's changes go into the first of two commits.
  *
- * The remainder goes to the second, whose tree is the original — so whatever is not
- * selected is by definition what is left, and the pair ends exactly where the single commit
- * did.
+ * The rest goes to the second commit, whose tree is the original commit's tree. So the
+ * changes that are not selected are by definition what is left, and the pair ends with
+ * exactly the content that the single commit had.
  */
 import { useState } from "react";
 import { classes } from "../classes";
@@ -30,7 +30,7 @@ export type SplitState =
     }
   | null;
 
-/** The panel's own padding, over the inset and framing `Modal` supplies. */
+/** The panel's own padding, added to the inset and frame that `Modal` supplies. */
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <Modal id="split-panel" className="px-4 py-3.5">
@@ -39,7 +39,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** `font-bold` stated, not inherited: Tailwind's preflight resets a heading's weight. */
+/** `font-bold` is stated, not inherited, because Tailwind's preflight resets a heading's weight. */
 function Heading({ children }: { children: React.ReactNode }) {
   return <h3 className="mb-2 text-title font-bold">{children}</h3>;
 }
@@ -67,9 +67,9 @@ export function SplitPanel({
     );
   }
   /*
-   * Keyed on the sha, so opening the panel on another commit remounts the form rather than
-   * carrying over the previous commit's selection and messages — which would offer to split
-   * one commit using hunks chosen from another.
+   * The form is keyed on the sha, so opening the panel on another commit remounts it. A form
+   * that kept the previous commit's selection and messages would offer to split one commit
+   * with hunks chosen from another.
    */
   return (
     <SplitForm
@@ -97,7 +97,7 @@ function SplitForm({
   const [first, setFirst] = useState(`${split.subject} (part 1)`);
   const [second, setSecond] = useState(`${split.subject} (part 2)`);
 
-  // Both commits must end up non-empty, so all-or-nothing is not a split.
+  // Both commits must end up non-empty, so choosing every hunk or none is not a split.
   const valid = chosen.size > 0 && chosen.size < split.hunks.length;
 
   return (
@@ -111,8 +111,8 @@ function SplitForm({
         className="my-2 flex-1 overflow-y-auto font-[monospace] text-body"
       >
         {split.hunks.map(hunk => (
-          // A chosen hunk takes the focus colour on its border and its header, so the
-          // selection reads from the whole block rather than from a checkbox.
+          // A chosen hunk takes the focus colour on its border and its header, so the whole
+          // block shows the selection and no checkbox is needed.
           <div
             className={classes(
               "hunk mb-2 rounded-sm border",

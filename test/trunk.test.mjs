@@ -1,26 +1,27 @@
 /**
- * The trunk row: which local branch it stands for, how far that branch trails the ref, and
- * what a branch measured against trunk reads as.
+ * The trunk row: which local branch the row offers, how far that branch is behind the ref,
+ * and which badge a branch that tracks trunk gets.
  *
  * Three problems share one subject, so they share one file.
  *
  * *Which branch.* `git switch origin/main` detaches HEAD, so the row cannot offer the ref
- * it displays; it has to find the local branch behind it. Name is not enough — someone's
- * trunk is called `trunk` — and tracking is not enough either, because branching off a
- * remote ref inherits it as upstream, so ordinary feature branches track `origin/main` too.
+ * that it displays. The read has to find the local branch that belongs to that ref. The name
+ * is not enough, because someone's trunk is called `trunk`. Tracking is not enough either,
+ * because a branch created from a remote ref inherits that ref as upstream, so ordinary
+ * feature branches track `origin/main` too.
  *
- * *How far behind.* A `main` that has simply not been pulled has no commits of its own, so
- * the local-only range yields nothing for it: no commit row, no branch pill, nowhere for a
- * sync badge to go. The graph showed a fetched `origin/main` and nothing at all about the
- * branch 42 commits below it, while the editor's own status bar said so. The count therefore
- * rides on the trunk row.
+ * *How far behind.* A `main` that has not been pulled has no commits of its own, so the
+ * local-only range yields nothing for it: no commit row, no branch pill, and no place for a
+ * sync badge. The graph showed a fetched `origin/main` and nothing about the branch 42
+ * commits below it, while the editor's own status bar showed the count. So the trunk row
+ * carries the count.
  *
  * *Inherited upstream.* That same inheritance makes a feature branch read "1 ahead, 32
  * behind" once trunk moves, on work that was never pushed. The badge used to call that
  * divergence, in red.
  *
- * The teammate clone is what moves `origin/main`: a branch cannot fall behind a remote it is
- * the only one pushing to.
+ * The teammate clone moves `origin/main`, because a branch cannot fall behind a remote that
+ * only this checkout pushes to.
  */
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
@@ -40,7 +41,7 @@ import {
  * A repository whose local `main` is two commits behind `origin/main` and has none of its
  * own, which is the state that used to show nothing.
  *
- * The reader never fetches, so the fixture is what makes `origin/main` the newer ref.
+ * The reader never fetches, so the fixture fetches to make `origin/main` the newer ref.
  *
  * @param {import("node:test").TestContext} t
  * @param {string} prefix
@@ -56,14 +57,15 @@ function behindTrunk(t, prefix) {
 
 /**
  * A repository where `main` and `dev/feature` are both one commit ahead of `origin/main`
- * and two behind it. The same counts against the same upstream leave which branch trunk
- * resolves to as the only thing separating the two verdicts, which is the whole of the
- * exclusion; asserting it any other way would pass on the counts alone. Local main really
- * has diverged here, and pull or rebase is the right advice for it.
+ * and two behind it. Both branches have the same counts against the same upstream, so the
+ * two verdicts can differ only by which branch trunk resolves to. That difference is the
+ * whole of the exclusion, and a fixture with different counts would let the tests pass on the
+ * counts alone. Local main really has diverged here, and pull or rebase is the right advice
+ * for it.
  *
- * `branch.autoSetupMerge` is pinned per-command rather than left to the machine: the
- * behaviour under test is what the badge does with an inherited upstream, and this suite
- * would otherwise pass or fail according to the developer's own git configuration.
+ * `branch.autoSetupMerge` is pinned per command and not left to the machine. The behaviour
+ * under test is what the badge does with an inherited upstream, and this suite would
+ * otherwise pass or fail according to the developer's own git configuration.
  *
  * @param {import("node:test").TestContext} t
  * @param {string} prefix
@@ -130,14 +132,14 @@ test("the trunk row offers the local branch that tracks trunk, not the remote re
 
   assert.equal(snapshot.trunkRef, "origin/main");
   assert.equal(snapshot.trunkBranch, "main");
-  // Trunk is checked out right here, which is the one worktree that never blocks a Goto.
+  // Trunk is checked out in this worktree, which is the one worktree that never blocks a Goto.
   assert.equal(snapshot.heldBranches.size, 0);
 });
 
 test("a differently named branch is found by what it tracks", async t => {
   const { repo, repository } = trunkRepository(t, "gsm-trunk-renamed-");
-  // Tracking is the authority, not the name: someone whose local trunk is called
-  // `trunk` still gets a working Goto.
+  // Tracking identifies the branch, not the name. Someone whose local trunk is called `trunk`
+  // still gets a working Goto.
   run(repo, "git", ["branch", "-m", "main", "trunk"]);
   run(repo, "git", ["branch", "--set-upstream-to=origin/main", "trunk"]);
 
@@ -152,8 +154,9 @@ test("a feature branch that also tracks trunk does not become the trunk row's br
   // Taking the first tracker made Goto on the `origin/main` row check out
   // `dev/feature`, which sorts ahead of `main`.
   //
-  // `--track` rather than git's default: `branch.autoSetupMerge=simple`, which the
-  // `tracksTrunk` comment in `renderModel.ts` recommends, attaches no upstream at all.
+  // The test passes `--track` and does not rely on git's default.
+  // `branch.autoSetupMerge=simple`, which the `tracksTrunk` comment in `renderModel.ts`
+  // recommends, attaches no upstream at all.
   run(repo, "git", ["switch", "-qc", "dev/feature", "--track", "origin/main"]);
   assert.equal(
     run(repo, "git", ["rev-parse", "--abbrev-ref", "dev/feature@{upstream}"]),
@@ -167,10 +170,10 @@ test("a feature branch that also tracks trunk does not become the trunk row's br
   assert.equal(snapshot.heldBranches.size, 0);
 });
 
-test("several trackers and no branch named for trunk offer nothing rather than a guess", async t => {
+test("with several trackers and no branch named after trunk, the row offers no branch", async t => {
   const { repo, repository } = trunkRepository(t, "gsm-trunk-ambiguous-");
-  // Two branches track `origin/main` and neither is named `main`, so nothing
-  // distinguishes them. Offering either would send Goto somewhere the row never named.
+  // Two branches track `origin/main` and neither is named `main`, so nothing distinguishes
+  // them. Either offer would send Goto to a branch that the row never named.
   run(repo, "git", ["branch", "-m", "main", "trunk"]);
   run(repo, "git", ["branch", "--set-upstream-to=origin/main", "trunk"]);
   run(repo, "git", ["switch", "-qc", "dev/feature", "--track", "origin/main"]);
@@ -181,10 +184,10 @@ test("several trackers and no branch named for trunk offer nothing rather than a
   assert.equal(snapshot.trunkBranch, null);
 });
 
-test("trunk held by another worktree names the directory holding it", async t => {
+test("the trunk row names the directory of the worktree that holds trunk", async t => {
   const { root, repo, repository } = trunkRepository(t, "gsm-trunk-worktree-");
-  // Git binds a branch to one worktree, so `git switch main` here would fail outright.
-  // The row needs the path to say so instead of surfacing git's refusal.
+  // Git allows a branch in one worktree only, so `git switch main` here would fail. The row
+  // needs the path, so that it can name the worktree and not show git's refusal.
   run(repo, "git", ["switch", "-qc", "side"]);
   const held = join(root, "held");
   run(repo, "git", ["worktree", "add", "-q", held, "main"]);
@@ -193,17 +196,17 @@ test("trunk held by another worktree names the directory holding it", async t =>
 
   assert.equal(snapshot.trunkBranch, "main");
   assert.equal(snapshot.heldBranches.get("main"), realpathSync(held));
-  // The row carries it, since the row is what draws the disabled Goto.
+  // The row carries the path, because the row draws the disabled Goto.
   assert.equal(
     trunkRow(buildModel(snapshot)).trunkBranchWorktree,
     realpathSync(held)
   );
 });
 
-test("trunk with no local counterpart offers no branch at all", async t => {
+test("the trunk row offers no branch when trunk has no local branch", async t => {
   const { repo, repository } = trunkRepository(t, "gsm-trunk-none-");
-  // Work on a side branch and delete the local trunk: `origin/main` still exists, but
-  // nothing local reaches it, so the row must offer nothing rather than detach HEAD.
+  // Work on a side branch and delete the local trunk. `origin/main` still exists, but no
+  // local branch reaches it, so the row must offer no branch and must not detach HEAD.
   run(repo, "git", ["switch", "-qc", "feature"]);
   commitFile(repo, "feature.txt", "feature\n", "feature work");
   run(repo, "git", ["branch", "-D", "main"]);
@@ -217,7 +220,8 @@ test("trunk with no local counterpart offers no branch at all", async t => {
 test("a trunk branch with no commits of its own still reports how far behind it is", async t => {
   const { repository } = behindTrunk(t, "gsm-trunk-behind-");
   const rawData = await repository.read();
-  // Free with the ref read that already runs: `%(upstream:track,nobracket)` on main.
+  // The ref read that already runs supplies this, with no extra git command:
+  // `%(upstream:track,nobracket)` on main.
   assert.deepEqual(rawData.trunkBranchSync, {
     name: "main",
     upstream: "origin/main",
@@ -258,8 +262,8 @@ test("the behind count holds while HEAD is on another branch, where the row's ow
   const row = trunkRow(model);
   assert.equal(row.trunkBranchBehind, 2);
 
-  // The advice follows where HEAD is, because Pull only ever moves the branch you are
-  // on: from here the row's Goto is what both checks main out and brings it level.
+  // The advice depends on where HEAD is, because Pull moves only the branch you are on. From
+  // another branch, the row's Goto both checks main out and brings it level.
   const badge = present(
     trunkBehindBadge(
       row.trunkBranch,
@@ -273,7 +277,7 @@ test("the behind count holds while HEAD is on another branch, where the row's ow
 });
 
 test("a fetch after Goto on the trunk row leaves You are here on main's own row", async t => {
-  // Goto brought main level with origin/main; the next background fetch moved origin/main on.
+  // Goto brought main level with origin/main, and the next background fetch moved origin/main on.
   // Main's commit was then neither local nor a fork base, so no row drew HEAD at all.
   const fixture = trunkRepository(t, "gsm-trunk-left-behind-");
   const { repo, repository } = fixture;
@@ -307,7 +311,7 @@ test("a fetch after Goto on the trunk row leaves You are here on main's own row"
   );
 });
 
-test("a trunk branch level with the ref rides on the trunk row as a pill", async t => {
+test("a trunk branch level with the ref shows as a pill on the trunk row", async t => {
   const { repository } = trunkRepository(t, "gsm-trunk-level-pill-");
   const model = buildModel(await repository.read());
 
@@ -339,7 +343,8 @@ test("a trunk branch left at a fork point shares that base row", async t => {
 });
 
 /**
- * The anchor rows below the trunk row, which is where a HEAD on an old trunk commit lands.
+ * The anchor rows below the trunk row, which is where the model puts a HEAD on an old trunk
+ * commit.
  *
  * @param {import("#ui/renderModel").RenderModel} model
  */
@@ -348,8 +353,8 @@ function anchorsBelowTip(model) {
 }
 
 /**
- * `behindTrunk`, with main then brought level so the only commit below the tip left to draw
- * is the one HEAD moves to.
+ * `behindTrunk`, with main then brought level. The only commit below the tip that is left to
+ * draw is the one that HEAD moves to.
  *
  * @param {import("node:test").TestContext} t
  * @param {string} prefix
@@ -378,7 +383,7 @@ test("a HEAD detached on an old trunk commit gets a row of its own", async t => 
   assert.equal(row?.headBranch, null, "a detached HEAD has no branch to pill");
 });
 
-test("a branch cut from an old trunk commit and not yet committed to shows its pill there", async t => {
+test("a branch created on an old trunk commit, with no commits of its own, shows its pill there", async t => {
   const { repo, repository } = levelTrunk(t, "gsm-head-empty-branch-");
   run(repo, "git", ["switch", "-qc", "spike", "origin/main~2"]);
 
@@ -415,7 +420,7 @@ test("a HEAD detached on the trunk tip stays on the trunk row", async t => {
   assert.equal(anchorsBelowTip(model).length, 0);
 });
 
-test("a trunk branch level with the ref earns no badge", async t => {
+test("a trunk branch level with the ref gets no badge", async t => {
   const { repository } = behindTrunk(t, "gsm-trunk-behind-current-");
   await repository.pull();
 
@@ -433,11 +438,11 @@ test("a trunk branch level with the ref earns no badge", async t => {
   );
 });
 
-test("a diverged trunk branch leaves the counts to its own commit row", async t => {
+test("a diverged trunk branch shows its counts on its own commit row, not on the trunk row", async t => {
   const { repo, repository } = behindTrunk(t, "gsm-trunk-behind-diverged-");
-  // An unpushed commit on main puts it on the graph, where its pill carries `1↑2↓`.
-  // Repeating "2 behind" on the trunk row above states the same lag twice, in two
-  // vocabularies, and the row's own advice — Pull — would be refused as a divergence.
+  // An unpushed commit on main puts main on the graph, where its pill carries `1↑2↓`. A
+  // "2 behind" on the trunk row above would state the same lag twice, in two notations. The
+  // row's own advice, Pull, would also be refused as a divergence.
   commitFile(repo, "mine.txt", "mine\n", "chore: unpushed work on main");
 
   const rawData = await repository.read();
@@ -464,9 +469,9 @@ test("a diverged trunk branch leaves the counts to its own commit row", async t 
 
 test("a trunk branch whose upstream is gone reports nothing rather than a stale count", async t => {
   const { repo, repository } = behindTrunk(t, "gsm-trunk-behind-gone-");
-  // Point main at a remote branch that then disappears — a merged-and-deleted branch,
-  // or a renamed remote. Git keeps answering `[gone]` for the tracking field, and a
-  // count against a branch nobody has is noise rather than something to pull.
+  // Point main at a remote branch that then disappears, such as a branch that was merged and
+  // deleted, or a renamed remote. Git keeps reporting `[gone]` for the tracking field, and a
+  // count against a branch that nobody has gives the reader nothing to pull.
   run(repo, "git", ["update-ref", "refs/remotes/origin/deleted", "HEAD"]);
   run(repo, "git", ["branch", "--set-upstream-to=origin/deleted", "main"]);
   run(repo, "git", ["update-ref", "-d", "refs/remotes/origin/deleted"]);
@@ -501,8 +506,8 @@ test("a branch that inherited trunk as upstream is marked, and trunk's own branc
 });
 
 test("the inherited upstream reads as tracking trunk, while trunk's branch reads as diverged", async t => {
-  // The model flag exists to change what the reader sees, so this asserts the badge
-  // rather than stopping at the boolean.
+  // The model flag exists to change what the reader sees, so this test asserts the badge and
+  // not only the boolean.
   const { repository } = inheritedUpstream(t, "gsm-tracks-trunk-badge-");
   const branches = branchesByName(buildModel(await repository.read()));
   /** @param {string} name */

@@ -66,20 +66,20 @@ traps found while building the webview.
 ## Style
 
 [STYLE_GUIDE.md](STYLE_GUIDE.md) covers commit-message form, TypeScript, naming, styling, and tests.
-ESLint enforces the machine-checkable subset, so `eslint.config.mjs` is where each of those rules
-carries the reason it exists. Prettier owns layout and import order, which keeps both out of review.
+ESLint enforces the rules that a machine can check, and `eslint.config.mjs` gives the reason for
+each of those rules. Prettier owns layout and import order, which keeps both out of review.
 
 A separate guide covers prose. [WRITING.md](WRITING.md) states the rules behind every comment,
-CHANGELOG entry, and UI string here, and it is worth a read before you write any of the three;
-coding agents follow it without exception.
+CHANGELOG entry, and UI string here. Read it before you write any of the three. Coding agents follow
+it without exception.
 
 ## End-to-end snapshots
 
-`test/e2e/` drives the whole stack rather than a module. Playwright loads the real web host against
+`test/e2e/` drives the whole application, not one module. Playwright loads the real web host against
 a copy of the demo repository, clicks through an operation, then photographs the result **and**
-asserts the resulting git state. The picture catches a graph that redraws wrong, the git assertions
-catch a rewrite that lands wrong, and those assertions are also what stops
-`just test-e2e-update` from accepting a bad picture.
+asserts the resulting git state. The picture catches a graph that redraws wrong, and the git
+assertions catch a rewrite that lands wrong. Those assertions also stop `just test-e2e-update` from
+accepting a bad picture.
 
 Snapshots are screenshots because the graph *is* the product. A serialised DOM records that a
 badge's class changed. Only a picture shows that the badge now overlaps the branch pill, or that a
@@ -88,14 +88,15 @@ expected one, so reviewing `test/e2e/snapshots/` *is* the workflow.
 `test/e2e/fixtures/snapshot.mjs` documents what each picture captures and what it deliberately
 leaves out.
 
-Comparison runs through [odiff](https://github.com/dmtrKovalenko/odiff) via `playwright-odiff`,
-tolerating a 0.0001 pixel ratio — about 140 pixels at this viewport, a short word — and overriding
-the library's `threshold` and antialiasing defaults, which are loose enough to read a picture of the
-wrong UI as equal. `just test-e2e-update` records with `--update-snapshots=all` rather than the bare
-flag, since the bare flag corrects only what failed and leaves a drift small enough to pass in
-place. `test/e2e/fixtures/snapshot.mjs` gives the numbers and what the old ones cost.
+Comparison runs through [odiff](https://github.com/dmtrKovalenko/odiff) via `playwright-odiff`. It
+tolerates a pixel ratio of 0.0001, which is about 140 pixels at this viewport, or a short word. It
+also overrides the library's `threshold` and antialiasing defaults, which are loose enough to read a
+picture of the wrong UI as equal. `just test-e2e-update` records with `--update-snapshots=all` and
+not the bare flag, because the bare flag corrects only what failed and leaves in place a drift that
+is small enough to pass. `test/e2e/fixtures/snapshot.mjs` gives the numbers and what the old ones
+cost.
 
-Record the images on Linux. Their path carries no `{platform}` segment on purpose: a per-platform
+Record the images on Linux. Their path has no `{platform}` segment on purpose. A per-platform
 baseline is in practice a per-developer baseline, and the second one goes stale. Text rendering
 differs enough between platforms that these tests may exceed the tolerance on macOS. When they do,
 `just test` still covers the logic, and a Linux checkout is the place to re-record the images.
@@ -111,12 +112,12 @@ repository. It is not part of `just check`, so re-record it when a change alters
 
 `bun outdated` lists this one on purpose:
 
-- **`typescript` 6.0**, against 7.0 released. `typescript-eslint` 8 peers on `typescript <6.1`, and
-  no release supports 7 yet. Upgrading silently drops every type-aware lint rule.
+- **`typescript` 6.0**, while 7.0 is released. `typescript-eslint` 8 requires `typescript <6.1` as a
+  peer, and no release of it supports 7 yet. An upgrade silently drops every type-aware lint rule.
 
-`@types/vscode` and `engines.vscode` move together, and both follow the latest VS Code release.
-The types are the floor: with the types ahead of `engines.vscode`, code can call an API that an
-older VS Code does not have, and nothing fails until someone on that version runs it.
+`@types/vscode` and `engines.vscode` move together, and both follow the latest VS Code release. The
+types set the floor. With the types ahead of `engines.vscode`, code can call an API that an older VS
+Code does not have, and nothing fails until someone on that version runs it.
 
 `@vscode/vsce` is a dependency so that the lock file pins it. `just package` used to fetch
 whichever release was newest at the time. Its one install script stays blocked, since packaging

@@ -1,5 +1,5 @@
 /**
- * adoptRemote — move each layer of a stack onto the commit that its remote already holds.
+ * `adoptRemote` moves each layer of a stack onto the commit that its remote already holds.
  *
  * GitHub restacks a stack whenever one of its pull requests merges: GitHub retargets the new bottom
  * pull request at the trunk, then force-pushes every remaining branch onto the squash commit. A
@@ -19,9 +19,9 @@
  *
  * One `update-ref --stdin` batch moves every layer, and each update names the sha that the
  * preceding ref read returned, so `update-ref` refuses the whole batch when a branch has moved
- * since then. The checked-out
- * layer stays out of that batch: its working copy has to move with the branch, so `git reset` moves
- * that layer on its own. The undo checkpoint that the caller takes covers both writes.
+ * since then. The checked-out layer stays out of that batch. Its working copy has to move with
+ * the branch, so `git reset` moves that layer on its own. The undo checkpoint that the caller
+ * takes covers both writes.
  */
 import { shortSha } from "#core/values";
 import { inspectReplacement } from "#git/lostCommits";
@@ -55,7 +55,7 @@ export type AdoptOutcome = {
   current: string[];
   /** Layers with no remote commit to adopt, each carrying the reason. */
   skipped: SkippedLayer[];
-  /** The layer HEAD was on, whose working copy moved with it. Null when HEAD sat elsewhere. */
+  /** The layer HEAD was on, whose working copy moved with it. Null when HEAD was elsewhere. */
   checkedOut: string | null;
 };
 
@@ -94,11 +94,11 @@ async function readRemoteShas(
 }
 
 /**
- * Where every layer sits, and where its remote does, bottom to top.
+ * The commit that every layer is on, and the commit that its remote is on, bottom to top.
  *
- * Two ref reads rather than a `rev-parse` per layer. The last step re-orders the rows into the
- * stack's own order, because `for-each-ref` sorts by ref name, which says nothing about which layer
- * is which.
+ * Runs two ref reads, not a `rev-parse` per layer. The last step re-orders the rows into the
+ * stack's own order, because `for-each-ref` sorts by ref name, and a ref name does not give a
+ * layer's place in the stack.
  */
 async function readLayerRefs(
   git: GitRunner,
@@ -136,7 +136,7 @@ async function readLayerRefs(
   });
 }
 
-/** Every commit message on the remote's side of a layer, trunk's own left out. */
+/** Every commit message on the remote's side of a layer, without trunk's own. */
 async function remoteMessages(
   git: GitRunner,
   layer: AdoptLayer,
@@ -154,8 +154,8 @@ async function remoteMessages(
 /**
  * Refuse the whole action when any layer would lose something, naming the layer and what to do.
  *
- * Called before the first ref moves, and covers every layer rather than stopping at the first, so
- * one refusal names every layer that blocks the move rather than one per attempt.
+ * Called before the first ref moves. Checks every layer and does not stop at the first, so one
+ * refusal names every layer that blocks the move, not one layer per attempt.
  */
 async function requireNothingToLose(
   git: GitRunner,
@@ -265,8 +265,8 @@ export async function adoptRemoteStack(
     });
   }
   if (headLayer) {
-    // `--keep` rather than `--hard`: `git reset --keep` refuses the reset when it would overwrite
-    // an edited file, rather than discarding the edit. That covers the one dirty file that the
+    // `--keep` and not `--hard`: `git reset --keep` refuses a reset that would overwrite an
+    // edited file, where `--hard` discards the edit. That covers the one dirty file that the
     // caller's clean-tree check could miss.
     await git.run(["reset", "--keep", headLayer.remoteSha]);
   }

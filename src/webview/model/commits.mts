@@ -1,18 +1,19 @@
 /**
- * Reading the render model: finding commits, counting what a rebase would move.
+ * Reads of the render model: finding commits, and counting what a rebase would move.
  *
- * All pure walks over `RenderModel.rows`, kept out of the components so the rules a
- * menu label states — "this commit + 3 above" — can be asserted directly.
+ * Every function is a pure walk over `RenderModel.rows`. The functions are kept out of the
+ * components, so a test can assert the rules that a menu label states, such as "this commit
+ * + 3 above".
  */
 import type { RenderModel, UIBranch, UICommit } from "#ui/renderModel";
 
 /**
- * A label clipped to `limit`, ellipsis included in the count.
+ * A label clipped to `limit`, with the ellipsis included in the count.
  *
- * Accepts a missing value because the labels it builds come from optional model fields —
- * `undoLabel` is null until something is undoable. The guard was always in the body; the
+ * Accepts a missing value, because the labels it builds come from optional model fields:
+ * `undoLabel` is null until something is undoable. The guard was always in the body. The
  * signature said `string` and only the tests passed null, which `strictNullChecks` on the
- * suite is what surfaced.
+ * suite showed.
  */
 export function truncate(
   text: string | null | undefined,
@@ -31,16 +32,16 @@ export function findCommit(model: RenderModel, sha: string): UICommit | null {
   return null;
 }
 
-/** Every commit row, top to bottom — what keyboard navigation moves through. */
+/** Every commit row, top to bottom. Keyboard navigation moves through this list. */
 export function commitsInOrder(model: RenderModel): UICommit[] {
   return model.rows.flatMap(row => (row.type === "commit" ? [row.commit] : []));
 }
 
 /**
- * The commits an amend can write to: HEAD, then each first parent below it, down to where the
- * local commits end. The host refuses anything else — a commit on another branch, or one on
- * trunk — so a picker listing only these has no choice that fails for a reason it could know.
- * Empty when HEAD is not a local commit.
+ * The commits that an amend can write to: HEAD, then each first parent below it, down to
+ * where the local commits end. The host refuses any other commit, such as one on another
+ * branch or one on trunk. So a picker that lists only these commits offers no choice that
+ * fails for a reason that the picker could know. Empty when HEAD is not a local commit.
  */
 export function amendTargets(model: RenderModel): UICommit[] {
   const commits = new Map<string, UICommit>();
@@ -60,7 +61,7 @@ export function amendTargets(model: RenderModel): UICommit[] {
   return targets;
 }
 
-/** Local commits at or above `sha`: the set a rebase rooted there moves. */
+/** Local commits at or above `sha`: the set that a rebase rooted there moves. */
 function descendantShas(model: RenderModel, sha: string): Set<string> {
   const childrenOf = new Map<string, string[]>();
   for (const row of model.rows) {
@@ -106,8 +107,8 @@ export type RebaseRefusal = "moves-destination" | "already-there";
 /**
  * Whether rebasing `root` and its descendants onto `destinationSha` would be refused.
  *
- * `planRebase` on the host refuses the same two cases after the click. Answering from the model
- * lets the menu dim the entry and give the reason before it.
+ * `planRebase` on the host refuses the same two cases after the click. With the answer from
+ * the model, the menu can dim the entry and give the reason before the click.
  */
 export function rebaseRefusal(
   model: RenderModel,
@@ -152,12 +153,12 @@ export function stackBaseSha(
 }
 
 /**
- * The branch pill Submit acts on, with its pull request attached, or null when the commit
- * has no branch.
+ * The branch pill that Submit acts on, with its pull request attached, or null when the
+ * commit has no branch.
  *
- * A commit can carry several pills; prefer one that already has a pull request, so
- * re-submitting updates that pull request rather than opening a second one from a sibling
- * name.
+ * A commit can have several pills. `submitTarget` prefers one that already has a pull
+ * request, so a second Submit updates that pull request and does not open another one from a
+ * sibling name.
  */
 export function submitTarget(commit: UICommit): UIBranch | null {
   const details = commit.branchDetails ?? [];
@@ -227,9 +228,10 @@ export function stackStop(
 }
 
 /**
- * The branches Submit stack pushes for `commit`, bottom first and ending with its own; a
- * single entry means nothing sits below it. Mirrors `baseBranchFor` on the host: walk first
- * parents through the local commits, and take the first branch on each commit that has one.
+ * The branches that Submit stack pushes for `commit`, bottom first and ending with its own.
+ * A single entry means that no branch is below it. Mirrors `baseBranchFor` on the host: walk
+ * first parents through the local commits, and take the first branch on each commit that has
+ * one.
  */
 export function stackBranchesUpTo(
   model: RenderModel,
@@ -271,14 +273,14 @@ export type GotoTarget = {
 /**
  * Where Goto on a commit lands, and what stops it.
  *
- * One owner for three callers — the row's button, the panel's button, and the keyboard
- * shortcut — because each has to reach the same commit and refuse for the same reason. The
- * row disabled its button on nothing at all, so Goto on a branch another worktree held
- * relayed git's refusal as a red message.
+ * The row's button, the panel's button, and the keyboard shortcut share this one function,
+ * because each has to reach the same commit and refuse for the same reason. The row never
+ * disabled its button, so Goto on a branch that another worktree held showed git's refusal as
+ * a red message.
  *
- * One branch checks that branch out. Anything else — no branch, or several with nothing to
- * choose between them — checks out the sha and detaches HEAD, which no worktree can block:
- * git binds branches to worktrees, not commits.
+ * A commit with one branch checks that branch out. Any other commit, with no branch or with
+ * several and no reason to prefer one, checks out the sha and detaches HEAD. No worktree can
+ * block that, because git binds branches to worktrees, not commits.
  */
 export function gotoTarget(commit: UICommit): GotoTarget {
   const [only, ...rest] = commit.branchDetails ?? [];

@@ -41,7 +41,7 @@ test("an error stays through a success and a refresh, until its ✕ is clicked",
   await expect(smartlog.locator("#message-errors")).toContainText(
     "Submit the stack instead"
   );
-  // One error needs no counter.
+  // A single error shows no counter.
   await expect(smartlog.locator("#message-count")).toHaveCount(0);
 
   await smartlog.locator("#message-dismiss").click();
@@ -76,12 +76,13 @@ test("two errors share the box, and the arrows step between them", async ({
   await expect(count).toHaveCount(0);
 });
 
-test("a success clears after four seconds, and the pointer holds it", async ({
+test("a success clears after four seconds, but stays while the pointer is over it", async ({
   smartlog,
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  // Installed before the message, so the timer that clears it runs on this clock.
+  // Install the clock before the message appears, so the timer that clears the message runs
+  // on this clock.
   await smartlog.clock.install();
   await smartlog.getByText(UNPUSHED_BASE).click({ button: "right" });
   await smartlog.getByText("Copy commit hash", { exact: true }).click();
@@ -92,7 +93,7 @@ test("a success clears after four seconds, and the pointer holds it", async ({
   await smartlog.clock.fastForward(10_000);
   await expect(info).toContainText("Copied");
 
-  // Leaving restarts the four seconds in full.
+  // When the pointer leaves, the four seconds start again in full.
   await smartlog.mouse.move(0, 0);
   await smartlog.clock.fastForward(3_500);
   await expect(info).toContainText("Copied");
@@ -106,7 +107,7 @@ test("Copy puts a failed command above its output", async ({
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  // The branch goes while its row is still on screen, so the Goto that follows fails in git.
+  // Delete the branch while its row is still on screen, so the Goto that follows fails in git.
   await demoRepository.git(["branch", "-D", "escape-html"]);
   const row = smartlog.locator(".row", { hasText: "feat: add escapeHtml" });
   await row.hover();

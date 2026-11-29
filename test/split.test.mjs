@@ -1,7 +1,7 @@
 /**
- * Split. The property that matters most is that the pair ends exactly where the original
- * commit did — a split that quietly changes the final tree would be hard to notice and
- * painful to unpick.
+ * Split. The property that matters most is that the second commit of the pair has exactly
+ * the tree of the original commit. A split that silently changed the final tree would be hard
+ * to notice and hard to repair.
  */
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import { commitOn } from "./present.mjs";
 import { fileAt, shaOf, statusOf, trunkRepository } from "./repoFixture.mjs";
 
 /**
- * One commit changing opposite ends of a file, plus a commit above it.
+ * One commit that changes both ends of a file, plus a commit above it.
  *
  * @param {import("node:test").TestContext} t
  */
@@ -51,8 +51,8 @@ test("splitting produces two commits whose combined result matches the original"
     fileAt(repo, result.firstSha, "f.txt"),
     "ONE-changed\ntwo\nthree"
   );
-  // The second reuses the original tree, so the pair lands exactly where the
-  // single commit did — this is what makes split conflict-free.
+  // The second commit reuses the original tree, so the pair ends on the tree of the single
+  // commit. That is why split cannot conflict.
   assert.equal(shaOf(repo, `${result.secondSha}^{tree}`), originalTree);
   // Ancestry: trunk <- first <- second <- above.
   assert.equal(shaOf(repo, `${result.secondSha}^`), result.firstSha);
@@ -79,7 +79,7 @@ test("splitting refuses to leave either commit empty", async t => {
       ),
     /second commit empty/
   );
-  // Nothing moved through either refusal.
+  // Neither refusal moved the branch.
   assert.equal(shaOf(repo, "feature"), target.sha);
 });
 

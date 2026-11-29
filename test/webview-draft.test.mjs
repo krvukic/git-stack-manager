@@ -1,8 +1,9 @@
 /**
  * What the commit panel's Draft toggle shows.
  *
- * The toggle names the state a pull request opens in, so it applies only while Submit would
- * open one. These pin that boundary, and which of the two sources answers inside it.
+ * The toggle sets the state that a pull request opens in, so it applies only while Submit
+ * would open one. These tests cover that boundary, and which of the two sources supplies the
+ * state inside it.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -43,7 +44,7 @@ test("a branch with an open pull request gets no toggle, whatever is stored", ()
   }
 });
 
-test("a merged or closed pull request leaves the toggle, since submit opens a new one", () => {
+test("a branch with a merged or closed pull request keeps the toggle, since submit opens a new one", () => {
   for (const state of ["MERGED", "CLOSED"]) {
     const finished = branch({ pullRequest: { state, isDraft: true } });
     // The old pull request's draft state is not the new one's.

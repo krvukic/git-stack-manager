@@ -1,30 +1,28 @@
 /**
- * repoReader — reads the whole smartlog snapshot in a fixed number of git
- * invocations, independent of how many branches or fork bases exist.
+ * Reads the whole smartlog snapshot in a fixed number of git invocations, however many
+ * branches or fork bases exist.
  *
- * The naive shape of this read is one `git show` + one `merge-base` +
- * one `rev-list --count` per fork base, plus separate calls for the repo root,
- * user email, trunk detection, HEAD, and branch tips. On a stack with three
- * bases that is roughly twenty processes for a single refresh. Three batching
- * moves collapse it to five:
+ * The naive form of this read runs one `git show`, one `merge-base`, and one
+ * `rev-list --count` per fork base. It also runs separate calls for the repo root, user
+ * email, trunk detection, HEAD, and branch tips. On a stack with three bases, that is
+ * roughly twenty processes for a single refresh. The following three batching steps reduce
+ * it to five:
  *
- *   1. `for-each-ref` reads HEAD, every local branch tip, and the trunk
- *      candidates (with their subject and date) in one pass. Trunk detection
- *      therefore costs nothing extra — `%(symref)` resolves `origin/HEAD`
- *      without the separate `symbolic-ref` call, and the candidate fallback
- *      becomes a lookup in the result rather than a probe per candidate.
- *   2. `log --boundary` emits the fork bases alongside the local commits, so
- *      each base's subject and date arrive with the history walk instead of a
- *      `git show` per base.
- *   3. One `rev-list --left-right --count` per base answers "is it on trunk?"
- *      and "how far behind the tip?" together — a zero left-count means every
- *      commit reachable from the base is also reachable from trunk, which is
- *      exactly ancestry, so `merge-base --is-ancestor` becomes redundant.
+ *   1. `for-each-ref` reads HEAD, every local branch tip, and the trunk candidates (with
+ *      their subject and date) in one pass. So trunk detection runs no extra command.
+ *      `%(symref)` resolves `origin/HEAD` without the separate `symbolic-ref` call, and the
+ *      candidate fallback becomes a lookup in the result, not a probe per candidate.
+ *   2. `log --boundary` emits the fork bases alongside the local commits. So each base's
+ *      subject and date arrive with the history walk, not from a `git show` per base.
+ *   3. One `rev-list --left-right --count` per base answers "is it on trunk?" and "how far
+ *      behind the tip?" together. A zero left-count means that every commit reachable from
+ *      the base is also reachable from trunk. That is exactly ancestry, so
+ *      `merge-base --is-ancestor` becomes redundant.
  *
- * `status --porcelain=v2 --branch` then supplies working-copy state (parsed by
- * `#git/statusParser`), and the repo root and user email ride along on
- * `rev-parse`/`config`, the email together with each branch's draft choice
- * (`#git/branchDraft`). The shape of the result lives in `#git/snapshot`.
+ * `status --porcelain=v2 --branch` then supplies the working-copy state, which
+ * `#git/statusParser` parses. `rev-parse` supplies the repo root. `config` supplies the user
+ * email together with each branch's draft choice (`#git/branchDraft`). The shape of the
+ * result lives in `#git/snapshot`.
  */
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
@@ -51,9 +49,9 @@ const TRUNK_CANDIDATES = [
 ];
 
 /**
- * Branches the rebase machinery plants on fork points. They must live under
- * refs/heads for `rebase --update-refs` to track them, so they are filtered out
- * here instead — otherwise they would render as branch pills on the graph.
+ * The prefix of the temporary branches that rebase creates on fork points. The branches
+ * must be under refs/heads for `rebase --update-refs` to track them, so the reader filters
+ * them out. Otherwise the graph would draw them as branch pills.
  */
 const INTERNAL_BRANCH_PREFIX = "gsm-rebase/";
 
@@ -71,12 +69,12 @@ type RefRow = {
 };
 
 /**
- * One `for-each-ref` covering HEAD, local branches, and trunk candidates.
+ * One `for-each-ref` that covers HEAD, local branches, and trunk candidates.
  *
- * `--include-root-refs` is what makes HEAD visible here. It is also why git 2.45 is
- * the floor: older git rejects the flag and fails the *whole* query, so the graph
- * would come back with no branch pills, no sync badges, and no detected trunk.
- * `requireSupportedGit` catches that as a version error before this runs.
+ * `--include-root-refs` makes the query return HEAD. The flag is also why git 2.45 is the
+ * floor. An older git rejects the flag and fails the *whole* query, so the graph would have
+ * no branch pills, no sync badges, and no detected trunk. `requireSupportedGit` reports that
+ * case as a version error.
  */
 async function readRefs(
   git: GitRunner,
@@ -99,8 +97,8 @@ async function readRefs(
     "%(upstream:track,nobracket)",
     "%(worktreepath)",
   ].join(FIELD_SEPARATOR);
-  // Unmatched patterns are silently skipped, so listing candidates that do not
-  // exist is free — no per-candidate probe needed.
+  // Git silently skips a pattern that matches nothing, so listing candidates that do not
+  // exist costs nothing. No probe per candidate is needed.
   const output = await git.tryRun([
     "for-each-ref",
     "--include-root-refs",
@@ -114,9 +112,9 @@ async function readRefs(
     .split("\n")
     .filter(Boolean)
     .map(line => {
-      // Defaults rather than assertions: a row truncated mid-format yields empty
-      // strings, and an empty `refName` fails every `refs/heads/` test below, so a
-      // malformed row drops out instead of arriving as an `undefined` typed `string`.
+      // Defaults, not assertions. A row that was cut off partway yields empty strings, and
+      // an empty `refName` fails every `refs/heads/` test below. So a malformed row drops
+      // out, and no `undefined` arrives typed as `string`.
       const [
         refName = "",
         sha = "",
@@ -141,12 +139,13 @@ async function readRefs(
 }
 
 /**
- * The commit each local branch's remote-tracking ref is on, in one `for-each-ref`.
+ * The commit that each local branch's remote-tracking ref is on, in one `for-each-ref`.
  *
- * `%(upstream:track)` in `readRefs` counts commits on either side and names neither tip, and
- * the tip is what tells a rebase from a push made elsewhere. The upstream names are only known
- * once `readRefs` answers, so this is a second read rather than more patterns on the first. It
- * runs beside the history walk, and not at all when no branch tracks a remote branch of its own.
+ * `%(upstream:track)` in `readRefs` counts commits on either side and names neither tip. The
+ * tip is what tells a rebase apart from a push made elsewhere. The upstream names are known
+ * only once `readRefs` returns, so this is a second read and not more patterns on the first.
+ * It runs beside the history walk, and does not run when no branch tracks a remote branch of
+ * its own.
  */
 async function readUpstreamTips(
   git: GitRunner,
@@ -182,7 +181,7 @@ async function readUpstreamTips(
   return tips;
 }
 
-/** Expand a user-supplied ref (`origin/main`, `main`) into candidate full refs. */
+/** Expand a user-supplied ref (`origin/main`, `main`) into a full ref name. */
 function toFullRef(ref: string): string {
   if (ref.startsWith("refs/")) {
     return ref;
@@ -218,15 +217,16 @@ function resolveTrunk(refs: RefRow[], trunkOverride?: string): RefRow | null {
     return byRefName.get(toFullRef(trunkOverride)) ?? null;
   }
 
-  // origin/HEAD is a symref to the default branch — follow it when present.
+  // origin/HEAD is a symref to the default branch. Follow it when it exists.
   const originHead = byRefName.get("refs/remotes/origin/HEAD");
   if (originHead?.symref) {
     const target = byRefName.get(originHead.symref);
     if (target) {
       return target;
     }
-    // The symref points somewhere we did not request (a non-main default).
-    // Report it from the symref itself; the tip metadata comes from origin/HEAD.
+    // The symref points at a ref that the query did not request (a default branch that is
+    // not main or master). Report trunk under the symref's name, with the tip metadata that
+    // the origin/HEAD row carries.
     return { ...originHead, refName: originHead.symref };
   }
   for (const candidate of TRUNK_CANDIDATES) {
@@ -240,35 +240,36 @@ function resolveTrunk(refs: RefRow[], trunkOverride?: string): RefRow | null {
 
 type TrunkBranch = {
   name: string;
-  /** How it compares to what it tracks, which for trunk is how far behind it has fallen. */
+  /** How the branch compares to the ref that it tracks. For trunk, that is how far behind it is. */
   sync: BranchSync;
-  /** The commit it points at, with the subject and date the ref read already carries. */
+  /** The commit that the branch points at, with the subject and date from the ref read. */
   tip: CommitRef;
 };
 
 /**
  * The local branch that reaches trunk, for the trunk row's Goto.
  *
- * Trunk is normally a remote ref, and `git switch origin/main` detaches HEAD rather
- * than putting you on main — so the row needs the local branch instead. A trunk that is
- * already a local ref is its own answer.
+ * Trunk is normally a remote ref, and `git switch origin/main` detaches HEAD and does not
+ * put you on main. So the row needs the local branch. When trunk is already a local ref,
+ * that ref is the branch.
  *
- * Tracking identifies trunk only while exactly one branch tracks it. `git switch -c` off
- * a remote ref inherits that ref as upstream, so every feature branch cut from
- * `origin/main` also tracks `origin/main`; once a second one exists, tracking says
- * nothing about which branch is trunk. Taking the first tracker there picked whichever
- * branch sorted first — `dev/feature` ahead of `main` — so Goto on the `origin/main` row
- * checked out an unrelated feature branch. The name match handles that case, and it is
- * also what a fresh clone looks like before its first push.
+ * Tracking identifies trunk only while exactly one branch tracks it. A branch made with
+ * `git switch -c` from a remote ref inherits that ref as its upstream, so every feature
+ * branch cut from `origin/main` also tracks `origin/main`. Once a second tracker exists,
+ * tracking cannot tell which branch is trunk. Taking the first tracker then picked
+ * whichever branch sorted first, `dev/feature` ahead of `main`, so Goto on the
+ * `origin/main` row checked out an unrelated feature branch. The name match handles that
+ * case, and it is also what a fresh clone looks like before its first push.
  *
- * The branch's own sync and tip come back with it, because the history walk never reaches
- * them: a trunk branch left behind its remote has no local commits.
+ * The result carries the branch's own sync and tip, because the history walk never reaches
+ * them: a trunk branch that is behind its remote has no local commits.
  *
- * Whether another worktree holds the branch is not decided here: `heldBranches` answers that
- * for every branch, so the trunk row and the commit rows read the same map.
+ * `resolveTrunkBranch` does not check whether another worktree holds the branch.
+ * `heldBranches` holds that answer for every branch, so the trunk row and the commit rows
+ * read the same map.
  *
- * Costs no extra git command; `%(upstream:short)` and `%(upstream:track)` already ride along
- * on every ref row.
+ * Runs no extra git command, because every ref row already carries `%(upstream:short)` and
+ * `%(upstream:track)`.
  */
 function resolveTrunkBranch(
   refs: RefRow[],
@@ -299,9 +300,9 @@ function resolveTrunkBranch(
 /**
  * Place the local trunk branch on trunk, as `describeBases` places a fork base.
  *
- * Usually free. A branch on the tip needs no count, and a branch that tracks the trunk ref
- * already carries its counts in `%(upstream:track)`. Only a branch tracking something else,
- * such as under a trunk override naming another remote, costs one `rev-list`.
+ * Usually runs no git command. A branch on the tip needs no count, and a branch that tracks
+ * the trunk ref already carries its counts in `%(upstream:track)`. Only a branch that tracks
+ * another ref costs one `rev-list`, such as under a trunk override that names another remote.
  */
 async function locateTrunkBranch(
   git: GitRunner,
@@ -338,10 +339,10 @@ async function locateTrunkBranch(
 /**
  * Place HEAD on trunk when no other row draws its commit.
  *
- * The walk covers HEAD, so a HEAD it did not return is reachable from trunk. When that commit
- * is not the tip, a fork base, or the trunk branch's commit, nothing drew it: `git checkout`
- * of an old trunk sha, or a branch cut there with no commits yet, left "You are here" off
- * the graph. Costs one `rev-list --count`, and only in that state.
+ * The walk covers HEAD, so a HEAD that the walk did not return is reachable from trunk. When
+ * that commit is not the tip, a fork base, or the trunk branch's commit, no row drew it. A
+ * `git checkout` of an old trunk sha, or a branch cut there with no commits yet, left
+ * "You are here" off the graph. Costs one `rev-list --count`, and only in that state.
  */
 async function locateHead(
   git: GitRunner,
@@ -406,7 +407,7 @@ const COMMIT_FORMAT =
 
 type BoundaryWalk = {
   commits: RawCommit[];
-  /** Fork bases, keyed by sha — the boundary rows of the same walk. */
+  /** Fork bases, keyed by sha. They are the boundary rows of the same walk. */
   boundaries: Map<string, CommitRef>;
 };
 
@@ -421,12 +422,12 @@ async function walkLocalCommits(
   branchesAtSha: Map<string, string[]>,
   syncsAtSha: Map<string, BranchSync[]>
 ): Promise<BoundaryWalk> {
-  // --author-date-order, not --topo-order: both keep parents after children, but
-  // topo order tiebreaks siblings by committer date. A reword rebuilds the commit
-  // with commit-tree, which preserves the author date yet stamps a fresh committer
-  // date of "now" — under topo order that floats the edited branch above siblings
-  // it forked alongside. Author date is preserved across the rewrite, so siblings
-  // keep their relative order.
+  // --author-date-order, not --topo-order. Both keep parents after children, but topo
+  // order breaks ties between siblings by committer date. A reword rebuilds the commit
+  // with commit-tree, which keeps the author date and sets the committer date to "now".
+  // Under topo order, the new committer date moves the edited branch above the siblings
+  // that it forked beside. The author date holds across the rewrite, so siblings keep
+  // their relative order.
   const output = await git.tryRun([
     "log",
     "--author-date-order",
@@ -483,10 +484,10 @@ async function walkLocalCommits(
 
 /**
  * Locate each fork base relative to trunk with one command per base.
- * `rev-list --left-right --count base...trunk` yields "ahead<TAB>behind":
- * a zero ahead-count means the base is an ancestor of trunk, and the
- * behind-count is the distance to the tip. That single number pair replaces
- * the `merge-base --is-ancestor` + `rev-list --count` pair per base.
+ * `rev-list --left-right --count base...trunk` prints "ahead<TAB>behind". A zero ahead-count
+ * means that the base is an ancestor of trunk, and the behind-count is the distance to the
+ * tip. That one pair of numbers replaces a `merge-base --is-ancestor` and a
+ * `rev-list --count` per base.
  */
 async function describeBases(
   git: GitRunner,
@@ -522,9 +523,9 @@ async function describeBases(
       if (counts === null) {
         return { ...meta, onTrunk: false, distanceToTrunkTip: -1 };
       }
-      // `-1` is this function's own "unknown", the same value the two failure paths
-      // above return, so a short count reads as an unlocatable base rather than a
-      // base at distance zero.
+      // `-1` is this function's own "unknown", the same value that the two failure paths
+      // above return. So a truncated count means a base that cannot be located, not a base
+      // at distance zero.
       const [ahead = -1, behind = -1] = counts
         .split(/\s+/)
         .map(value => parseInt(value, 10));
@@ -549,10 +550,10 @@ async function readCommitRef(git: GitRunner, sha: string): Promise<CommitRef> {
  * Describe an interrupted rebase. Only called when `status` reported unmerged
  * entries, so the clean case costs nothing.
  *
- * The rebase state lives in files under the `rebase-merge` directory rather
- * than in any queryable ref, so this reads them directly. `git rev-parse
- * --git-path` resolves the directory correctly inside a linked worktree, where
- * it is not `.git/rebase-merge`.
+ * Git keeps the rebase state in files under the `rebase-merge` directory, not in a ref that
+ * a command can query, so this function reads the files directly.
+ * `git rev-parse --git-path` resolves the directory correctly inside a linked worktree,
+ * where it is not `.git/rebase-merge`.
  */
 async function readConflictState(
   git: GitRunner,
@@ -564,8 +565,8 @@ async function readConflictState(
     "--git-path",
     "rebase-merge",
   ]);
-  // Unmerged files with no rebase in flight means a plain `git merge` conflict,
-  // which this extension does not drive.
+  // Unmerged files with no rebase in progress mean a plain `git merge` conflict, which
+  // this extension does not handle.
   if (!stateDirectory || !existsSync(stateDirectory)) {
     return null;
   }
@@ -591,9 +592,9 @@ export async function readRawData(
   git: GitRunner,
   trunkOverride?: string
 ): Promise<RawData> {
-  // Independent reads run concurrently; each is one process either way. The version
-  // check joins them rather than gating them, so it costs no round trip — and when it
-  // does reject, its message wins over the empty ref read an old git would produce.
+  // Independent reads run concurrently, and each is one process either way. The version
+  // check runs beside them and not before them, so it adds no wait. When the check rejects,
+  // its message replaces the empty ref read that an old git would produce.
   const [, repoRoot, config, refs, statusOutput] = await Promise.all([
     requireSupportedGit(git),
     git.run(["rev-parse", "--show-toplevel"]),
@@ -627,7 +628,8 @@ export async function readRawData(
     if (branch.startsWith(INTERNAL_BRANCH_PREFIX)) {
       continue;
     }
-    // A branch checked out here is reachable by definition; only another worktree blocks it.
+    // A branch checked out in this worktree can always be reached. Only another worktree
+    // blocks it.
     if (ref.worktreePath && ref.worktreePath !== repoRoot) {
       heldBranches.set(branch, ref.worktreePath);
     }
@@ -646,8 +648,8 @@ export async function readRawData(
     }
   }
 
-  // Everything the repository-wide reads answer, which an empty repository has as much of
-  // as any other. Only the history walk below distinguishes the two.
+  // Everything that the repository-wide reads return. An empty repository has all of it,
+  // as any other repository does. Only the history walk below differs between the two.
   const common = {
     repoRoot,
     repoName: repoRoot.split("/").filter(Boolean).pop() ?? repoRoot,
@@ -675,7 +677,7 @@ export async function readRawData(
     };
   }
 
-  // Started before the walk is awaited, so the two run side by side.
+  // Started before the walk is awaited, so the two run concurrently.
   const upstreamTipsRead = readUpstreamTips(git, refs, trunkRef);
   const walk = await walkLocalCommits(git, trunkRef, branchesAtSha, syncsAtSha);
   const { commits, boundaries } = walk;

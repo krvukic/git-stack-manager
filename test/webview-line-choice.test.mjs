@@ -1,6 +1,6 @@
 /**
  * The selection arithmetic behind the overlay's checkboxes: which lines a click leaves out, what a
- * hunk's box shows, and the payload the host checks the choice against.
+ * hunk's box shows, and the payload that the host checks the choice against.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -58,8 +58,8 @@ test("a shift-click range runs either way and includes both ends", () => {
 });
 
 /**
- * A re-read diff can drop the line the last click landed on, and a range from a line that no
- * longer exists would guess where it started.
+ * A re-read diff can drop the line that the last click was on, and a range from a line that
+ * no longer exists would have to guess where it started.
  */
 test("a range without a known anchor is just the clicked line", () => {
   assert.deepEqual(rangeBetween(["-2", "+2"], null, "+2"), ["+2"]);

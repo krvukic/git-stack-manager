@@ -1,21 +1,22 @@
 /**
- * discard — throw one working-copy change away, the way Source Control's per-file revert does.
+ * `discard` throws one working-copy change away, as Source Control's per-file revert does.
  *
- * The status letter plays no part in choosing the commands. Every letter a discard has to
- * handle — modified, added, deleted, renamed, type-changed, staged or not — reduces to one
- * question: does HEAD have a version of this path? If it does, `checkout HEAD --` puts both
- * the index and the working tree back to it, which covers a modification and a deletion in one
- * command. If it does not, the path only exists because someone created it, so it leaves the
- * index and then the working tree. Switching on the letter instead would need a branch per
- * letter and would still be wrong for the pairs git reports together.
+ * The status letter has no part in the choice of commands. A discard has to handle every
+ * letter: modified, added, deleted, renamed, and type-changed, staged or not. All of them
+ * reduce to one question: does HEAD have a version of this path? If HEAD does,
+ * `checkout HEAD --` puts both the index and the working tree back to that version, which
+ * covers a modification and a deletion in one command. If HEAD does not, the path exists only
+ * because someone created it, so `discardPaths` removes it from the index and then from the
+ * working tree. A switch on the letter would need a case per letter, and would still be wrong
+ * for the pairs that git reports together.
  *
- * A rename is the case that makes the pairing visible: git reports `R` against the *new* path,
- * and HEAD only knows the old one. Discarding the new path alone would restore nothing and
- * leave the file missing, so `oldPath` joins the target list and lands in the restore half.
+ * A rename shows the pairing. Git reports `R` against the *new* path, and HEAD only knows the
+ * old one. Discarding the new path alone would restore nothing and leave the file missing, so
+ * `oldPath` joins the target list and `discardPaths` restores it.
  *
- * Nothing here is undoable, and that is not an oversight: `UndoHistory` restores refs, and no
- * ref moves. The content is gone once git overwrites the working tree, which is why the UI
- * confirms first.
+ * Nothing here can be undone, and that is deliberate: `UndoHistory` restores refs, and a
+ * discard moves no ref. The content is gone once git overwrites the working tree, which is
+ * why the UI confirms first.
  */
 import { uniqueSorted } from "#core/values";
 import { GitError, GitRunner } from "#git/runner";
@@ -29,10 +30,10 @@ export type DiscardResult = {
 };
 
 /**
- * Discard `paths`, which must name changes the snapshot reports.
+ * Discard `paths`, which must name changes that the snapshot reports.
  *
- * The two halves run restore-first so a failure leaves the loud half done rather than the
- * quiet one: a `checkout` that fails on a locked file stops before anything is deleted.
+ * The restore runs before the removal, so a `checkout` that fails on a locked file stops
+ * before `discardPaths` deletes anything.
  */
 export async function discardPaths(
   git: GitRunner,
@@ -50,13 +51,13 @@ export async function discardPaths(
   const removed = targets.filter(path => !inHead.has(path));
 
   if (restored.length) {
-    // One command for the index and the working tree both: a discard that left the staged
-    // copy behind would redraw the file as still changed the moment the panel refreshed.
+    // One command restores both the index and the working tree. A discard that left the
+    // staged copy behind would draw the file as still changed as soon as the panel refreshed.
     await git.run(["checkout", "HEAD", "--", ...restored]);
   }
   if (removed.length) {
-    // `clean` only deletes what git does not track, so a staged addition has to leave the
-    // index first. `--ignore-unmatch` is what lets the never-staged case share the command.
+    // `clean` deletes only what git does not track, so a staged addition has to leave the
+    // index first. `--ignore-unmatch` lets a path that was never staged share the command.
     await git.run([
       "rm",
       "-q",
@@ -65,19 +66,19 @@ export async function discardPaths(
       "--",
       ...removed,
     ]);
-    // `-d` covers an untracked *directory*: `status` collapses one into a single entry with a
-    // trailing slash, and `clean` without `-d` refuses to descend into it.
+    // `-d` covers an untracked *directory*. `status` reports one as a single entry with a
+    // trailing slash, and `clean` without `-d` does not descend into it.
     await git.run(["clean", "-q", "-fd", "--", ...removed]);
   }
   return { restored, removed };
 }
 
 /**
- * Which of `paths` HEAD holds a version of.
+ * The subset of `paths` that HEAD holds a version of.
  *
- * One `ls-tree` rather than a probe per path, and `tryRun` because a repository with no commit
- * yet has no HEAD to read — there every change is an addition, so an empty answer is correct
- * rather than an error.
+ * One `ls-tree` reads them all, in place of a probe per path. It runs through `tryRun`,
+ * because a repository with no commit yet has no HEAD to read. Every change there is an
+ * addition, so an empty result is correct and not an error.
  */
 async function pathsInHead(
   git: GitRunner,
@@ -96,12 +97,13 @@ async function pathsInHead(
 }
 
 /**
- * The changes `paths` names, refusing anything a discard must not touch.
+ * Returns the changes that `paths` names, and refuses anything that a discard must not touch.
  *
- * Discard refuses an unmerged path rather than resolving it to HEAD. `checkout HEAD --` on one
- * throws away both sides of the merge *and* git's record that a conflict existed, so a reader who
- * meant "undo my edit" would lose the incoming commit's version with no way back. Resolving
- * or aborting the rebase is the operation they want, and both are already on the banner.
+ * Discard refuses an unmerged path and does not resolve it to HEAD. `checkout HEAD --` on an
+ * unmerged path throws away both sides of the merge *and* git's record that a conflict
+ * existed. A reader who meant "undo my edit" would lose the incoming commit's version with no
+ * way back. That reader needs to resolve the conflict or abort the rebase, and the banner
+ * already offers both.
  */
 function requireDiscardable(snapshot: RawData, paths: string[]): FileChange[] {
   const wanted = new Set(paths.filter(path => path.length > 0));

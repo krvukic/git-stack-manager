@@ -3,12 +3,12 @@
  *
  * GitHub restacks a stack on the server when one of its pull requests merges, which leaves
  * commits on the remote branch that no local reflog holds. `inspectReplacement` has to tell
- * those copies from commits that exist nowhere else, and each test here is one way the two get
- * confused.
+ * those copies from commits that exist nowhere else, and each test here covers one way to
+ * confuse the two.
  *
- * One repository stands in for both sides. `feature` is the local branch, whose reflog records
- * what it held, and `server` is the branch on GitHub: a second branch name, so no commit made
- * on it ever enters `feature`'s reflog.
+ * One repository holds both sides. `feature` is the local branch, and its reflog records what
+ * the branch held. `server` is the branch on GitHub. It is a second branch name, so no commit
+ * made on it enters `feature`'s reflog.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -23,8 +23,8 @@ const NOTES = ["one", "two", "three", "four", "five", "six", ""].join("\n");
 const edited = (from, to) => NOTES.replace(from, to);
 
 /**
- * A trunk holding `notes.txt`, and `feature` one commit above it, which GitHub also has as
- * `server`.
+ * A trunk that holds `notes.txt`, and `feature` one commit above it. GitHub has the same
+ * commit as `server`.
  *
  * @param {import("node:test").TestContext} t
  * @param {string} featureNotes What `feature`'s commit leaves in `notes.txt`
@@ -55,7 +55,7 @@ function pushedFeature(t, featureNotes) {
 }
 
 /**
- * Move trunk, as a merge on GitHub does.
+ * Moves trunk, as a merge on GitHub does.
  *
  * @param {string} repo
  * @param {string} notes
@@ -66,7 +66,7 @@ function moveTrunk(repo, notes) {
 }
 
 /**
- * Rebase `branch` onto trunk. GitHub commits its restack under another committer, so the copy
+ * Rebases `branch` onto trunk. GitHub commits its restack under another committer, so the copy
  * never shares a sha with a local rebase of the same commit.
  *
  * @param {string} repo
@@ -80,7 +80,7 @@ function rebaseOntoTrunk(repo, branch, committer) {
 
 test("a commit that the branch held is no loss, and needs no copy test", async t => {
   const { repo, inspect } = pushedFeature(t, edited("five", "FIVE"));
-  // An amend: the commit GitHub has is in the branch's reflog.
+  // An amend: the commit that GitHub has is in the branch's reflog.
   amendFile(repo, "notes.txt", edited("five", "5"), "feat: edit the notes");
 
   assert.deepEqual(await inspect(), { lost: [], copies: [] });
@@ -90,7 +90,8 @@ test("GitHub's restack is a copy, though trunk changed a line beside the commit'
   const { repo, inspect } = pushedFeature(t, edited("five", "FIVE"));
   moveTrunk(repo, edited("three", "THREE"));
   rebaseOntoTrunk(repo, "server", OTHER);
-  // Trunk moves again before the local rebase, so the two copies sit on different lines.
+  // Trunk moves again before the local rebase, so the two copies have different trunk
+  // commits below them.
   moveTrunk(repo, edited("three", "3"));
   rebaseOntoTrunk(repo, "feature");
 

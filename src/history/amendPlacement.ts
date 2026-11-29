@@ -1,25 +1,27 @@
 /**
- * amendPlacement — decide whether a change can be amended into a commit below the ones that
- * followed it, and where it lands in each of them.
+ * `amendPlacement` works out whether a change can be amended into a commit below the ones that
+ * followed it, and where the change lands in each of them.
  *
- * Pure functions over the owner map `absorbPlacement` builds, with the target as owner 0. Absorb
- * asks which commit owns each changed line and sends the change there. An amend has already been
- * told the commit, so the question inverts: can the change be made in the target without
- * rewriting anything a later commit wrote? It can when it replaces only the target's own lines,
- * and no later commit inserted or deleted a line inside it. `amendPlacement` refuses anything
- * else, naming the later commit, because that commit is usually the intended target.
+ * Every function here is pure and works on the owner map that `absorbPlacement` builds, with
+ * the target as owner 0. Absorb finds which commit owns each changed line and sends the change
+ * there. An amend already has its commit, so the question is the reverse: can the change be
+ * made in the target without rewriting anything that a later commit wrote? It can when it
+ * replaces only the target's own lines, and no later commit inserted or deleted a line inside
+ * it. `amendPlacement` refuses anything else and names the later commit, because that commit is
+ * usually the intended target.
  *
- * The refusal is the fix. Amend used to graft the whole working file into the target and skip any
- * descendant that had changed it. Given a target holding `feature` and a later commit adding
- * `later edit`, rewording that second line to `amended` put `feature amended` in the target, left
- * `feature later edit` in the later commit, and then checked HEAD out over the working file. The
- * edit ended up in the one commit where it did not belong, reverted by the next, and gone from
- * the working copy.
+ * The refusal fixes a bug. Amend used to graft the whole working file into the target and skip
+ * any descendant that had changed it. Take a target that held `feature` and a later commit
+ * that added `later edit`. Rewording that second line to `amended` put `feature amended` in
+ * the target, left `feature later edit` in the later commit, and then checked HEAD out over
+ * the working file. The edit ended up in the one commit where it did not belong, the next
+ * commit reverted it, and it was gone from the working copy.
  */
 import { Cell, Fixup, Hunk, OwnerMap } from "#history/absorbPlacement";
 
 /**
- * Every hunk as a fixup the target owns, or the stack index of the later commit in the way.
+ * Every hunk as a fixup that the target owns, or the stack index of the later commit that blocks
+ * the placement.
  * Fixups carry owner 0, so `applyFixups` writes them into the target and every commit above it.
  */
 export type Placement = { fixups: Fixup[] } | { blockedBy: number };
@@ -27,9 +29,10 @@ export type Placement = { fixups: Fixup[] } | { blockedBy: number };
 /**
  * Place hunks against the tip of `map` in its base commit, the target.
  *
- * A new line may sit next to a later commit's line, provided the target's own line is on its other
- * side: the target line anchors it, and the later line keeps its place above. With a later line on
- * both sides, the new line would land in the target between lines the target does not have.
+ * A new line may go next to a later commit's line when the target's own line is on its other
+ * side. The target line anchors the new line, and the later line keeps its place above. With a
+ * later line on both sides, the new line would land in the target between lines that the target
+ * does not have.
  */
 export function placeInTarget(map: OwnerMap, hunks: Hunk[]): Placement {
   const fixups: Fixup[] = [];
@@ -58,8 +61,9 @@ export function placeInTarget(map: OwnerMap, hunks: Hunk[]): Placement {
  * Carry hunks against the base of `map` up to its tip, for a commit on another branch above the
  * target, whose parent was rewritten.
  *
- * Stricter than `placeInTarget` about new lines, since nothing says which side of the child's own
- * lines they belong on: the two base lines around one must still be neighbours in the child.
+ * Stricter than `placeInTarget` about new lines, because nothing gives the side of the child's
+ * own lines that a new line belongs on. The two base lines around a new line must still be
+ * neighbours in the child.
  */
 export function carryOnto(map: OwnerMap, hunks: Hunk[]): Placement {
   const baseCells: number[] = [];
@@ -96,8 +100,8 @@ export function carryOnto(map: OwnerMap, hunks: Hunk[]): Placement {
 }
 
 /**
- * The later commit keeping `cells` from being replaced in the target: the owner of a line it did
- * not write, whoever deleted one, or whoever put a line between two of them.
+ * The later commit that keeps `cells` from being replaced in the target. That commit wrote one
+ * of the cells' lines, deleted one, or put a line between two of them.
  */
 function replacementBlocker(map: OwnerMap, cells: number[]): number | null {
   for (const [offset, index] of cells.entries()) {
@@ -114,12 +118,12 @@ function replacementBlocker(map: OwnerMap, cells: number[]): number | null {
 }
 
 /**
- * The later commit keeping a new line from going between the cells `left` and `right`, either of
- * which is absent at an end of the file.
+ * The later commit that keeps a new line from going between the cells `left` and `right`. Either
+ * cell is absent at an end of the file.
  *
  * Any line between them, even a deleted one, leaves the new line's place in the target ambiguous.
- * `laterNeighbour` allows one neighbour to be a later commit's line, which `placeInTarget` can
- * afford because it places against the tip, where the order is known.
+ * `laterNeighbour` allows one neighbour to be a later commit's line. `placeInTarget` can allow
+ * that because it places against the tip, where the order is known.
  */
 function insertionBlocker(
   map: OwnerMap,

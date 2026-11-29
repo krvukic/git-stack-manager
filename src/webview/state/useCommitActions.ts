@@ -3,10 +3,11 @@
  * copy its sha or a branch name off it, rebase it, fold it, split it, reword it, submit it, or
  * hand its stack to `gh stack`.
  *
- * The split panel's state lives here rather than in the component that draws it, because the
- * two halves of a split belong together: the preview is a read that only exists to be applied,
- * and applying it closes the panel. That also keeps the sha out of the render — `applySplit`
- * takes what the panel collected and reads the commit from the state it opened with.
+ * The split panel's state is here and not in the component that draws it, because the two
+ * halves of a split belong together: the preview is a read that exists only to be applied,
+ * and applying it closes the panel. That also keeps the sha out of the render. `applySplit`
+ * takes what the panel collected, and reads the commit from the state that the panel opened
+ * with.
  */
 import type { RebaseDestination } from "#history/rebase";
 import type { RenderModel, UICommit } from "#ui/renderModel";
@@ -33,13 +34,13 @@ export function useCommitActions(
   const [split, setSplit] = useState<SplitState>(null);
 
   /**
-   * `gotoTarget` decides both the destination and the refusal, so the button the reader
-   * clicked and this call cannot disagree. The refusal still has to be reported here: the
+   * `gotoTarget` returns both the destination and the refusal, so the button that the reader
+   * clicked and this call cannot disagree. This call still has to report the refusal: the
    * row disables its button, but the keyboard shortcut has no button to disable.
    *
-   * A detached HEAD is named rather than reported as a plain checkout. Nothing else on
-   * screen says so, and a reader who commits from there has put the work where no branch
-   * reaches it.
+   * The message names a detached HEAD and does not report a plain checkout. Nothing else on
+   * screen shows it, and a reader who commits from a detached HEAD has put the work where no
+   * branch reaches it.
    */
   const gotoCommit = useCallback(
     async (commit: UICommit) => {
@@ -69,16 +70,17 @@ export function useCommitActions(
   /**
    * Put `value` on the clipboard and report either outcome.
    *
-   * Written from the webview rather than through a host action, unlike *Open file* and its
-   * neighbours. Only one side can do this in both hosts: the extension has
-   * `vscode.env.clipboard`, but the web host is a Node server with no clipboard of its own, so
-   * routing it would mean the browser doing it anyway — through two code paths instead of one.
+   * The webview writes the clipboard itself and not through a host action, unlike *Open
+   * file* and its neighbours. Only the webview can do this in both hosts. The extension has
+   * `vscode.env.clipboard`, but the web host is a Node server with no clipboard of its own.
+   * A host action would still end with the browser writing the clipboard, through two code
+   * paths where one is enough.
    *
-   * A clipboard write needs a focused document and the browser's permission, and neither is
-   * this code's to guarantee. So a failure raises a message carrying the value, rather than
-   * returning silently and leaving the reader to paste whatever was there before. `noun` names
-   * the value in that sentence; `shown` is what the success message echoes, for a value too long
-   * to read back.
+   * A clipboard write needs a focused document and the browser's permission, and this code
+   * can guarantee neither. So a failure raises a message that holds the value. A silent
+   * return would leave the reader to paste whatever was on the clipboard before. `noun`
+   * names the value in that message. `shown` is what the success message prints, for a value
+   * too long to read back.
    *
    * The parameters are named, because three strings in a row read as interchangeable.
    */
@@ -105,8 +107,8 @@ export function useCommitActions(
 
   /**
    * The full sha, where the row prints eight characters. Eight is enough to read and to type
-   * at a prompt; the rest is what a reader cannot get off the screen and has to paste into a
-   * pull request body or a `git` command elsewhere.
+   * at a prompt. The rest is the part that a reader cannot get from the screen, and has to
+   * paste into a pull request body or a `git` command elsewhere.
    */
   const copySha = useCallback(
     (commit: UICommit) =>
@@ -148,7 +150,7 @@ export function useCommitActions(
           onSuccess: data => {
             if (data.conflict) {
               // Not an error to dismiss: the conflict banner stays for as long as the
-              // conflict does, and this only points at it.
+              // conflict does, and this message only points at the banner.
               showMessage(
                 "Rebase stopped on a conflict — resolve it below.",
                 false
@@ -170,7 +172,8 @@ export function useCommitActions(
 
   /**
    * Link the stack's pull requests on GitHub, in the tree's order. The host re-reads pull
-   * request status before it answers, so the model that comes back draws each one's new place.
+   * request status before it answers, so the model that comes back shows each pull request's
+   * new place.
    */
   const linkStack = useCallback(
     async (branch: string) => {
@@ -203,9 +206,9 @@ export function useCommitActions(
   );
 
   /**
-   * Point every layer of a stack at the commit that its remote holds, where GitHub's own restack
-   * left it once a lower pull request merged. The reload of pull request status follows the move,
-   * because the badges drew the divergence that the move clears.
+   * Point every layer of a stack at the commit that its remote holds. GitHub's own restack
+   * left the remote there once a lower pull request merged. The reload of pull request status
+   * follows the move, because the badges showed the divergence that the move clears.
    */
   const adoptRemote = useCallback(
     async (branch: string) => {
@@ -231,8 +234,9 @@ export function useCommitActions(
   );
 
   /**
-   * Remove one local branch. The message names the reflog when no other ref reaches the commit,
-   * because the undo checkpoints go when the window closes, and the reflog is what remains.
+   * Remove one local branch. The message names the reflog when no other ref reaches the
+   * commit, because the undo checkpoints are lost when the window closes, and only the reflog
+   * remains.
    */
   const deleteBranch = useCallback(
     (branch: string) =>
@@ -274,9 +278,9 @@ export function useCommitActions(
   /**
    * Push the commit's branch and open or update its pull request.
    *
-   * The branch is picked here rather than passed in, so the menu entry and the panel button
-   * cannot disagree about which pill Submit acts on. A commit with no branch is not
-   * submittable and neither of them offers it, so there is nothing to report.
+   * The branch is chosen here and not passed in, so the menu entry and the panel button
+   * cannot disagree about which pill Submit acts on. A commit with no branch cannot be
+   * submitted, and neither control offers Submit for it, so this call has nothing to report.
    *
    * `besideClosed` is Submit as new pull request, which opens one beside a closed pull request
    * that Submit otherwise refuses to replace.
@@ -304,10 +308,10 @@ export function useCommitActions(
               const done = data.created
                 ? `Opened ${named} onto ${data.base}`
                 : `Updated ${named} — code and message in sync`;
-              // A stale base is a warning, not a failure: the submit landed. GitHub diffs
+              // A stale base is a warning, not a failure: the submit succeeded. GitHub diffs
               // against the base as pushed, so the pull request also shows the layer below's
-              // changes. The two causes need opposite fixes, so name the right one rather
-              // than acting on a branch the user did not pick.
+              // changes. The two causes need opposite fixes, so name the right fix, and do
+              // not act on a branch that the user did not pick.
               if (data.staleBase) {
                 const fix =
                   data.staleBase.reason === "unsubmitted"
@@ -384,8 +388,8 @@ export function useCommitActions(
               const opened = outcomes.filter(outcome => outcome.created).length;
               const linked = submittedLinkNote(link);
               const done = `Submitted ${outcomes.length} branches — ${opened} opened, ${outcomes.length - opened} updated${linked.text}`;
-              // Bottom-up submission pushes every base first, so only a base rewritten out
-              // from under a layer is left to report.
+              // Bottom-up submission pushes every base first. So the only stale base left to
+              // report is one that was rewritten after a layer was built on it.
               const stale = outcomes.find(
                 outcome => outcome.staleBase
               )?.staleBase;

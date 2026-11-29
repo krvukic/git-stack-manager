@@ -1,11 +1,12 @@
 /**
- * Reading an image out of a commit — or out of the working copy — for the overlay to draw.
+ * How the preview reads an image from a commit, or from the working copy, for the overlay to
+ * draw.
  *
- * `git diff` says only "Binary files … differ" about a PNG, so the preview reads the blobs
- * instead — which puts every case the diff never had to answer here: a side that does not
- * exist, a path whose bytes went through no UTF-8 decode, and a format the viewer refuses.
- * Both refusals are asserted as carefully as the successes, because the overlay prints them
- * where the picture would have gone.
+ * `git diff` prints only "Binary files … differ" for a PNG, so the preview reads the blobs
+ * instead. A read of the blobs has cases that the diff never met: a side that does not exist,
+ * bytes that must not go through a UTF-8 decode, and a format that the viewer refuses. The
+ * tests assert both refusals as carefully as the successes, because the overlay prints a
+ * refusal where the picture would have gone.
  */
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
@@ -29,7 +30,7 @@ import { shaOf, trunkRepository } from "./repoFixture.mjs";
 const buildFixture = (t, prefix) => trunkRepository(t, prefix);
 
 /**
- * The bytes a `data:` URI carries, so a test can compare them with what it committed.
+ * The bytes that a `data:` URI carries, so a test can compare them with the bytes it committed.
  *
  * @param {string} dataUri
  */
@@ -47,9 +48,9 @@ test("a modified image reads as both versions, byte for byte", async t => {
   );
 
   assert.equal(preview.mediaType, "image/png");
-  // Byte-for-byte, because the whole point is that these bytes never went through the UTF-8
-  // decode `showFile` applies — a PNG does not survive one, and a preview built from the
-  // decoded string drew a broken image.
+  // Byte for byte, because these bytes must never go through the UTF-8 decode that `showFile`
+  // applies. The decode corrupts a PNG, and a preview built from the decoded string drew a
+  // broken image.
   assert.deepEqual(
     bytesOf(present(preview.before, "the parent's version").dataUri),
     TEAL_PNG
@@ -64,7 +65,7 @@ test("a modified image reads as both versions, byte for byte", async t => {
   );
 });
 
-test("an added image has no parent version, and says so with a null side", async t => {
+test("an added image has no parent version, so its before side is null", async t => {
   const { repo, repository } = buildFixture(t, "gsm-preview-add-");
   commitFile(repo, "logo.png", TEAL_PNG, "add the logo");
 
@@ -73,7 +74,7 @@ test("an added image has no parent version, and says so with a null side", async
     "logo.png"
   );
 
-  // Null rather than an empty side: the overlay draws one picture under "After" instead of
+  // Null and not an empty side, so the overlay draws one picture under "After" instead of
   // one picture beside a broken element.
   assert.equal(preview.before, null);
   assert.deepEqual(
@@ -112,8 +113,8 @@ test("a renamed image reads its parent version under the old path", async t => {
     "old.png"
   );
 
-  // Reading the parent under the new path would find nothing there, and a rename would draw
-  // as the addition of something that only moved.
+  // A read of the parent under the new path would find nothing, and the overlay would draw
+  // the rename as an added image.
   assert.deepEqual(
     bytesOf(present(preview.before, "the parent's version").dataUri),
     TEAL_PNG
@@ -124,7 +125,7 @@ test("a renamed image reads its parent version under the old path", async t => {
   );
 });
 
-test("a format the viewer cannot draw is refused by name", async t => {
+test("a format that the viewer cannot draw is refused by name", async t => {
   const { repo, repository } = buildFixture(t, "gsm-preview-refuse-");
   commitFile(repo, "blob.bin", Buffer.from([0, 1, 2, 0, 255]), "add a blob");
 
@@ -135,9 +136,9 @@ test("a format the viewer cannot draw is refused by name", async t => {
 });
 
 /**
- * The working copy's version of the same read. Its after side is the file on disk rather than any
- * commit's blob, which is the whole difference — and the case that breaks if the two are confused
- * is this one: the bytes on screen must be the edit, not the version HEAD still holds.
+ * The working copy's version of the same read. The only difference is that its after side is
+ * the file on disk and not a commit's blob. This test covers the case that breaks if the two
+ * are confused: the bytes on screen must be the edit, not the version that HEAD still holds.
  */
 test("an edited image reads HEAD's version before and the file on disk after", async t => {
   const { repo, repository } = buildFixture(t, "gsm-preview-wc-mod-");
@@ -156,7 +157,7 @@ test("an edited image reads HEAD's version before and the file on disk after", a
   );
 });
 
-test("an untracked image has no version at HEAD, and says so with a null side", async t => {
+test("an untracked image has no version at HEAD, so its before side is null", async t => {
   const { repo, repository } = buildFixture(t, "gsm-preview-wc-new-");
   writeFileSync(join(repo, "fresh.png"), TEAL_PNG);
 
@@ -186,8 +187,8 @@ test("an image deleted from the working copy keeps the version HEAD holds", asyn
 test("an image past the byte limit is refused with its size, not sent to the webview", async t => {
   const { repo, repository } = buildFixture(t, "gsm-preview-oversize-");
   // Zeros, so git stores four megabytes as a few hundred compressed bytes. The content is
-  // not a PNG at all, which costs nothing: the limit is checked before anything decodes it,
-  // and the extension is all that routes a path to this branch.
+  // not a PNG, and that does not matter. The limit is checked before any code decodes the
+  // bytes, and only the file extension routes a path to this branch.
   commitFile(
     repo,
     "huge.png",
@@ -195,8 +196,8 @@ test("an image past the byte limit is refused with its size, not sent to the web
     "add an oversized image"
   );
 
-  // The size is in the message because the refusal has to justify itself — a base64 `data:`
-  // URI costs a third again on top, and the webview has no other way to say how large it was.
+  // The message states the size, because the refusal has to give its reason. A base64 `data:`
+  // URI adds a third on top, and the webview has no other way to show how large the image was.
   await assert.rejects(
     () => repository.imagePreview(shaOf(repo, "HEAD"), "huge.png"),
     /huge\.png is 4096 KB — too large to preview/

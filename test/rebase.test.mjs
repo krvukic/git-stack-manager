@@ -1,14 +1,15 @@
 /**
  * Moving one commit and everything above it to a new parent.
  *
- * A rebase here replays commits by hand rather than calling `git rebase`, because git moves
- * one branch and leaves the rest of the stack pointing at the commits it replaced. So the
- * assertion in nearly every test below is about refs: which branches followed the rewrite,
- * where HEAD ended up, and whether the scratch `gsm-rebase` ref was cleaned up.
+ * A rebase here runs `git rebase --update-refs`, because a plain `git rebase` moves one
+ * branch and leaves the rest of the stack on the commits it replaced. So nearly every test
+ * below asserts on refs: which branches moved with the rewrite, where HEAD ended up, and
+ * whether rebase removed the temporary `gsm-rebase` ref.
  *
- * The tests share one repository and run in order, so a rebase sees whatever the previous
- * one left behind. Each reads the shape it needs from `repository.read()` instead of
- * assuming a sha, so what carries over is the topology, not a particular commit.
+ * The tests share one repository and run in order, so a rebase starts from the state that
+ * the previous test left. Each test reads the shape it needs from `repository.read()`
+ * instead of assuming a sha, so a test depends on the topology and not on a particular
+ * commit.
  */
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
@@ -26,11 +27,11 @@ import {
 const { repo, repository } = branchPerCommitStack({ after }, "gsm-rebase-");
 
 /**
- * Add a second stack that forks: `fork-base` with two leaves above it.
+ * Adds a second stack that forks: `fork-base` with two leaves above it.
  *
- * One bottom commit and two children is the shape that needs a marker ref. Rebasing the
- * bottom rewrites it once, and both leaves have to be relinked to the rewritten commit
- * rather than to the one it replaced.
+ * One bottom commit with two children is the shape that needs a marker ref. A rebase
+ * rewrites the bottom commit once, and must link both leaves to the rewritten commit and not
+ * to the commit it replaced.
  *
  * @param {string} repo
  */
@@ -48,11 +49,11 @@ function addForkedStack(repo) {
 }
 
 /**
- * Advance trunk by one pushed commit and report the new tip, leaving HEAD on `main`.
+ * Advances trunk by one pushed commit and returns the new tip, leaving HEAD on `main`.
  *
- * Every rebase-onto-trunk test needs somewhere new to land, and each has to make that
- * somewhere itself: the previous test's rebase already put its stack on the current tip,
- * where rebasing again would move nothing.
+ * Every test that rebases onto trunk needs a new trunk tip, and each test must create one.
+ * The previous test's rebase already put its stack on the current tip, so a second rebase
+ * onto that tip would move nothing.
  *
  * @param {string} file
  * @param {string} message
@@ -74,14 +75,14 @@ test("rebasing a bottom commit onto trunk carries every branch above it", async 
   const featureA = commitOn(before, "feature-a");
   const outcome = await repository.rebase(featureA.sha, { kind: "trunk" });
   assert.equal(outcome.conflict, false);
-  // The forked stack shares no ancestry with feature-a, so it stays put.
+  // The forked stack shares no ancestry with feature-a, so it does not move.
   assert.deepEqual(outcome.moved, ["feature-a", "feature-b", "feature-c"]);
 
   const after = await repository.read();
   const rebasedA = commitOn(after, "feature-a");
   const rebasedB = commitOn(after, "feature-b");
   const rebasedC = commitOn(after, "feature-c");
-  // Every branch in between followed the rewrite, not just the leaf.
+  // Every branch in between moved with the rewrite, not only the leaf.
   assert.equal(rebasedA.parents[0], trunkTip);
   assert.equal(rebasedB.parents[0], rebasedA.sha);
   assert.equal(rebasedC.parents[0], rebasedB.sha);
@@ -120,14 +121,14 @@ test("rebasing a shared bottom commit replays both chains of a forked stack", as
 });
 
 test("rebasing onto the stack base lands on the fork point, not the newer trunk tip", async () => {
-  // A branch that forked mid-stack, which the user wants beside the stack rather than
-  // dragged forward onto whatever trunk has merged since.
+  // A branch that forked mid-stack. The user wants it beside the stack, not moved forward
+  // onto the commits that trunk has merged since.
   run(repo, "git", ["switch", "-q", "fork-left"]);
   run(repo, "git", ["switch", "-qc", "side-branch"]);
   commitFile(repo, "side.txt", "side\n", "side: independent work");
 
   // The destination is this stack's own fork base: the first ancestor that is not local
-  // work, found by walking first parents. Picking an entry from `bases` would be
+  // work, found by walking first parents. An entry picked from `bases` would be
   // ambiguous as soon as two stacks exist.
   const before = await repository.read();
   const side = commitOn(before, "side-branch");
@@ -158,8 +159,8 @@ test("rebasing onto the stack base lands on the fork point, not the newer trunk 
 });
 
 test("a rebase from a detached HEAD leaves HEAD on the rewritten commit", async () => {
-  // Detached inside the moving set. Restoring HEAD by its original sha would leave the
-  // user reading history the rebase abandoned.
+  // HEAD is detached on a commit that the rebase moves. If rebase restored HEAD by its
+  // original sha, the user would be left on history that the rebase replaced.
   const trunkTip = advanceTrunk("main6.txt", "other work 6");
   run(repo, "git", ["switch", "-q", "fork-left"]);
   const detachedSha = shaOf(repo, "HEAD");
@@ -187,8 +188,8 @@ test("a rebase from a detached HEAD leaves HEAD on the rewritten commit", async 
 });
 
 test("rebase refuses a destination inside the moving set", async () => {
-  // Landing a commit on one of its own descendants has no meaning, and attempting it
-  // would drop everything between.
+  // A commit cannot move onto one of its own descendants, and an attempt would drop every
+  // commit between them.
   const snapshot = await repository.read();
   const bottom = commitOn(snapshot, "fork-base");
   const leaf = commitOn(snapshot, "fork-left");
@@ -210,7 +211,7 @@ test("rebase refuses while the working copy is dirty", async () => {
 });
 
 test("a conflicting rebase stops with its state readable, then finishes once resolved", async () => {
-  // Trunk and the branch rewrite the same line, so the replay cannot proceed on its own.
+  // Trunk and the branch rewrite the same line, so the replay conflicts.
   run(repo, "git", ["switch", "-q", "main"]);
   writeFileSync(join(repo, "shared.txt"), "trunk version\n");
   run(repo, "git", ["add", "-A"]);
@@ -229,13 +230,13 @@ test("a conflicting rebase stops with its state readable, then finishes once res
   const outcome = await repository.rebase(target.sha, { kind: "trunk" });
   assert.equal(outcome.conflict, true, "stops instead of throwing");
 
-  // A stopped rebase has to reach the model, or the panel cannot offer to resolve it.
+  // The model must report a stopped rebase, or the panel cannot offer to resolve it.
   const during = await repository.read();
   assert.ok(during.conflict, "conflict state reported");
   assert.equal(during.conflict.branch, "conflicting");
   assert.deepEqual(during.conflict.unmergedFiles, ["shared.txt"]);
 
-  // Continuing with the markers still in the file would commit them.
+  // If the markers were still in the file, Continue would commit them.
   await assert.rejects(() => repository.continueRebase(), /Conflict markers/);
 
   writeFileSync(join(repo, "shared.txt"), "resolved version\n");
@@ -303,7 +304,7 @@ test("rebasing onto a named commit of another stack carries every branch above t
   const after = await repository.read();
   const rebasedBottom = commitOn(after, "fork-base");
   assert.equal(rebasedBottom.parents[0], destination.sha);
-  // Both leaves of the fork followed their bottom.
+  // Both leaves of the fork moved with their bottom commit.
   assert.equal(commitOn(after, "fork-left").parents[0], rebasedBottom.sha);
   assert.equal(commitOn(after, "fork-right").parents[0], rebasedBottom.sha);
   assert.equal(
@@ -338,8 +339,8 @@ test("rebasing the checked-out commit onto a named commit keeps HEAD on its bran
 });
 
 test("rebasing onto an ancestor skips the commits between, which keep their branch", async () => {
-  // feature-c is on feature-b, which is on feature-a. Landing feature-c on feature-a
-  // leaves feature-b beside it rather than dropping it.
+  // feature-c is on feature-b, which is on feature-a. A rebase of feature-c onto feature-a
+  // leaves feature-b beside it and does not drop it.
   const before = await repository.read();
   const top = commitOn(before, "feature-c");
   const middle = commitOn(before, "feature-b");

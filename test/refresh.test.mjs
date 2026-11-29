@@ -1,14 +1,14 @@
 /**
  * When the panel re-reads, and how often at most.
  *
- * The bug these pin is the one a reader notices first: a file edited while the smartlog sat
- * in another tab stayed off the uncommitted list, because nothing but git's own writes ever
- * asked the panel to re-read. So the cases below are about which signals reach a read —
- * arriving back at the panel above all — and about the two ways a naive fix goes wrong: a
- * read per file of a forty-file save, and reads for a panel nobody is looking at.
+ * These tests guard against the bug that a reader notices first. A file edited while the
+ * smartlog was in another tab stayed off the uncommitted list, because only git's own writes
+ * asked the panel to re-read. So the cases below cover which signals lead to a read, above
+ * all a return to the panel. They also cover the two ways that a naive fix goes wrong: a read
+ * per file of a forty-file save, and reads for a panel that nobody is looking at.
  *
- * The clock and the timer are injected, which is what makes a quarter-second window
- * assertable without waiting one out.
+ * The tests inject the clock and the timer, so they can assert on a quarter-second window
+ * without waiting for one.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -19,11 +19,12 @@ import {
 } from "#app/refresh";
 
 /**
- * A coalescer over a clock the test moves by hand, counting its pokes.
+ * A coalescer over a clock that the test moves by hand. The harness counts the coalescer's
+ * pokes.
  *
- * The scheduler holds one pending task, which is all the coalescer ever asks for, and
- * `advance` runs it when its delay has elapsed — so a test says "a quarter of a second
- * passed" rather than sleeping.
+ * The scheduler holds one pending task, because the coalescer never asks for more. `advance`
+ * runs the task once its delay has elapsed, so a test states "a quarter of a second passed"
+ * instead of sleeping.
  */
 function harness({ windowMs = REFRESH_WINDOW_MS } = {}) {
   let now = 1000;
@@ -63,10 +64,10 @@ test("the first signal pokes immediately, so an edit shows without a wait", () =
 });
 
 /**
- * One `git commit` writes HEAD, the index, and a ref; one formatter run saves forty files.
- * Each of those is a burst, and a read per event would spawn git processes by the dozen.
+ * One `git commit` writes HEAD, the index, and a ref. One formatter run saves forty files.
+ * Each of those is a burst, and a read per event would spawn dozens of git processes.
  */
-test("a burst inside the window costs one further read, at its end", () => {
+test("a burst inside the window causes one further read, at the window's end", () => {
   const { coalescer, pokes, advance } = harness({ windowMs: 250 });
   coalescer.signal();
   for (let index = 0; index < 40; index++) {
@@ -82,8 +83,8 @@ test("a burst inside the window costs one further read, at its end", () => {
 });
 
 /**
- * The trailing read is not an optimisation, it is the correctness half: dropping it would
- * leave the panel showing the repository as it was one write into the burst.
+ * The trailing read is not an optimisation. Correctness depends on it: without it, the panel
+ * would show the repository as it was after the first write of the burst.
  */
 test("a signal during the window is answered even when nothing follows it", () => {
   const { coalescer, pokes, advance } = harness({ windowMs: 250 });
@@ -103,7 +104,7 @@ test("a signal after the window has passed pokes immediately again", () => {
   assert.equal(pokes(), 2);
 });
 
-test("a hidden panel is not read for", () => {
+test("a signal causes no read while the panel is hidden", () => {
   const { coalescer, pokes, pending } = harness();
   coalescer.observe({ visible: false, active: false });
   coalescer.signal();
@@ -113,7 +114,7 @@ test("a hidden panel is not read for", () => {
 });
 
 /** The reported flow, in full: edit a file in another tab, then come back to this one. */
-test("coming back into view reads, so an edit made elsewhere is on screen", () => {
+test("a panel that comes back into view reads, so an edit made elsewhere is on screen", () => {
   const { coalescer, pokes, advance } = harness();
   coalescer.observe({ visible: false, active: false });
   coalescer.signal();
@@ -124,10 +125,10 @@ test("coming back into view reads, so an edit made elsewhere is on screen", () =
 });
 
 /**
- * Nothing tells the panel a script rewrote files, so returning to it cannot depend on a
- * signal having arrived first.
+ * No signal tells the panel that a script rewrote files, so the read on return cannot depend
+ * on a signal that arrived first.
  */
-test("coming back into view reads even when no signal arrived while away", () => {
+test("a panel that comes back into view reads even when no signal arrived while it was away", () => {
   const { coalescer, pokes, advance } = harness();
   coalescer.observe({ visible: false, active: false });
   advance(REFRESH_WINDOW_MS);
@@ -136,10 +137,10 @@ test("coming back into view reads even when no signal arrived while away", () =>
 });
 
 /**
- * Visibility and focus flip together in one event when a tab is clicked, and the panel that
- * was already on screen must not be read twice for the same arrival.
+ * A click on a tab changes visibility and focus together in one event, and that one arrival
+ * must cause one read, not two.
  */
-test("becoming visible and focused at once reads once", () => {
+test("a panel that becomes visible and focused at once reads once", () => {
   const { coalescer, pokes, pending } = harness();
   coalescer.observe({ visible: false, active: false });
   coalescer.observe({ visible: true, active: true });
@@ -148,10 +149,10 @@ test("becoming visible and focused at once reads once", () => {
 });
 
 /**
- * The panel stays visible while the integrated terminal has focus, so focus returning is the
- * only event that says "you were typing somewhere else".
+ * The panel stays visible while the integrated terminal has focus, so the return of focus is
+ * the only event that shows the reader was typing somewhere else.
  */
-test("focus returning to a panel that stayed visible reads", () => {
+test("a panel that stayed visible reads when focus returns to it", () => {
   const { coalescer, pokes, advance } = harness();
   coalescer.observe({ visible: true, active: false });
   advance(REFRESH_WINDOW_MS);
@@ -159,7 +160,7 @@ test("focus returning to a panel that stayed visible reads", () => {
   assert.equal(pokes(), 1);
 });
 
-test("a panel that only loses focus is not read for again", () => {
+test("a panel that only loses focus does not read again", () => {
   const { coalescer, pokes } = harness();
   coalescer.observe({ visible: true, active: false });
   assert.equal(pokes(), 0);
@@ -196,10 +197,10 @@ test("a file in the working copy affects it", () => {
 });
 
 /**
- * A workspace holds files the repository knows nothing about — an editor setting, a scratch
- * note in the home directory — and saving one is not repository news.
+ * A workspace holds files that are not in the repository, such as an editor setting or a
+ * scratch note in the home directory. A save of one changes nothing in the repository.
  */
-test("a file outside the repository does not", () => {
+test("a file outside the repository does not affect the working copy", () => {
   assert.equal(affectsWorkingCopy(REPOSITORY, "/home/dev/notes.md"), false);
   assert.equal(
     affectsWorkingCopy(REPOSITORY, "/home/dev/project-two/a.ts"),
@@ -210,10 +211,10 @@ test("a file outside the repository does not", () => {
 
 /**
  * Source Control saves `.git/COMMIT_EDITMSG` while a message is being typed, and git writes
- * the index on every read it is asked to do. The ref watcher covers what matters under
- * `.git`; following the rest would be a read per keystroke-save.
+ * the index on every read. The ref watcher covers the paths under `.git` that matter.
+ * Watching the rest would cause a read for every save that follows a keystroke.
  */
-test("a path under .git does not, whatever it is", () => {
+test("a path under .git does not affect the working copy, whatever it is", () => {
   assert.equal(
     affectsWorkingCopy(REPOSITORY, `${REPOSITORY}/.git/COMMIT_EDITMSG`),
     false
@@ -222,7 +223,7 @@ test("a path under .git does not, whatever it is", () => {
     affectsWorkingCopy(REPOSITORY, `${REPOSITORY}/.git/index`),
     false
   );
-  // A file whose name merely starts with the same letters is not inside it.
+  // A file whose name only starts with the same letters is not inside `.git`.
   assert.equal(
     affectsWorkingCopy(REPOSITORY, `${REPOSITORY}/.gitignore`),
     true

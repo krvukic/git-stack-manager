@@ -1,8 +1,8 @@
 /**
  * The lines each commit added and removed, which the tree prints beside the hash on request.
  *
- * Git diffs a commit to count its lines, so the claim worth protecting is the cost as much as
- * the numbers: one process for any number of commits, and none at all for a commit already
+ * Git diffs a commit to count its lines, so these tests protect the cost as well as the
+ * numbers: one process for any number of commits, and no process for a commit that is already
  * counted.
  */
 import assert from "node:assert/strict";
@@ -35,7 +35,7 @@ test("a summary line gives each commit its two counts", () => {
   assert.deepEqual(counts.get(SECOND), { added: 1, removed: 1 });
 });
 
-test("a clause git leaves out counts as zero", () => {
+test("a clause that git leaves out counts as zero", () => {
   const counts = parseShortstat(
     [
       FIRST,
@@ -62,7 +62,7 @@ test("only a full sha is passed on to git", () => {
 });
 
 test("each commit reports the lines its own change added and removed", async () => {
-  // feature-a adds one line; this commit on top rewrites that line and adds two.
+  // feature-a adds one line. This commit on top rewrites that line and adds two.
   run(repo, "git", ["switch", "-q", "feature-c"]);
   commitFile(repo, "a.txt", "A, reworded\nB\nC\n", "feat: rewrite part A");
   const rewrite = shaOf(repo, "HEAD");
@@ -75,7 +75,7 @@ test("each commit reports the lines its own change added and removed", async () 
   });
 });
 
-test("a commit already counted costs no git command, and a new one costs one", async () => {
+test("a commit already counted runs no git command, and a new one runs one", async () => {
   const snapshot = await repository.read();
   const known = commitOn(snapshot, "feature-a").sha;
   const fresh = commitOn(snapshot, "feature-b").sha;
@@ -87,7 +87,8 @@ test("a commit already counted costs no git command, and a new one costs one", a
   assert.deepEqual(again.commands, []);
   assert.deepEqual(again.value, { [known]: { added: 1, removed: 0 } });
 
-  // Both asked for, one process, and that process names only the commit not yet counted.
+  // Both commits are requested. One process runs, and it names only the commit that is not
+  // yet counted.
   const mixed = await repository.git.withLog(() =>
     repository.lineCounts([known, fresh])
   );

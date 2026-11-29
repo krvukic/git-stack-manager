@@ -1,10 +1,10 @@
 /**
  * The commit panel: what a selection puts on screen, and the read-only views it opens.
  *
- * Nothing here rewrites history — every mutation the panel's buttons reach is in
- * `operations.spec.mjs`. What these cover is the panel arriving correctly filled, and the
- * two things about it a unit test cannot reach: the diff overlay, and gestures on the
- * description box that the browser also has its own meaning for.
+ * No test here rewrites history. `operations.spec.mjs` covers every rewrite that the panel's
+ * buttons start. These tests cover a panel that opens correctly filled, and two parts of it
+ * that a unit test cannot reach: the diff overlay, and gestures on the description box that
+ * the browser also handles in its own way.
  */
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -16,9 +16,9 @@ import { boxOf, selectCommit } from "./fixtures/interactions.mjs";
 /**
  * The demo commit with a body and a single modified file.
  *
- * Its diff therefore holds both an addition and a removal, and its body is longer than the
- * description box's 110px starting height — so the fit-to-content gesture has something to
- * do and the assertions are about real clipping rather than an arbitrary number.
+ * So its diff holds both an addition and a removal. Its body is taller than the description
+ * box's 110px starting height, so the fit-to-content gesture has something to do, and the
+ * assertions test real clipping and not an arbitrary number.
  */
 const COMMIT_WITH_BODY = "wip(case): note small-word handling TODO";
 
@@ -36,7 +36,7 @@ test("the commit panel divides its sections, and offers no rebase of its own", a
   await selectCommit(smartlog, "feat(pad): add padStart");
   // One line above each of the message, the submit buttons, and the files.
   await expect(smartlog.locator("#sidebar hr")).toHaveCount(3);
-  // Every rebase is in the right-click menu, where the destination reads next to the commit.
+  // Every rebase is in the right-click menu, which shows the destination next to the commit.
   await expect(smartlog.locator("#sidebar button:not(.iconbtn)")).toHaveText([
     "Amend message",
     "Goto",
@@ -58,13 +58,13 @@ test("a dirty working copy shows the uncommitted chip and its files", async ({
     "export const collapseWhitespace = (s) => s.replace(/\\s+/g, ' ').trim().normalize();\n"
   );
   await reopen(smartlog);
-  // No click first: the rows are on screen as soon as there is a selection to make, and the
-  // chip now opens the changes overlay, which `operations.spec.mjs` reads.
+  // No click first. The rows are on screen as soon as there is a file to select, and the
+  // chip opens the changes overlay, which `operations.spec.mjs` covers.
   await expect(smartlog.locator("#wc .files .file")).toBeVisible();
   await snapshot("uncommitted-changes");
 });
 
-test("keyboard navigation walks commit rows and skips bases", async ({
+test("keyboard navigation moves through commit rows and skips bases", async ({
   smartlog,
   snapshot,
 }) => {
@@ -97,7 +97,7 @@ test("double-clicking the description grip fits the box to the message, and back
 }) => {
   await selectCommit(smartlog, COMMIT_WITH_BODY);
 
-  // The body does not fit at the starting height — otherwise this proves nothing.
+  // The body does not fit at the starting height. Otherwise this test proves nothing.
   expect(await descriptionHeight(smartlog)).toBe(110);
   expect(
     await smartlog
@@ -108,15 +108,17 @@ test("double-clicking the description grip fits the box to the message, and back
   await dblclickGrip(smartlog);
   const fitted = await descriptionHeight(smartlog);
   expect(fitted).toBeGreaterThan(110);
-  // `scrollHeight` omits the border on a border-box element, so fitting to it exactly
-  // left the last line a border's width short — still scrollable. This is that check.
+  // `scrollHeight` omits the border on a border-box element, so fitting to it exactly left
+  // the box a border's width short, and the last line still scrolled. This assertion checks
+  // for that.
   expect(
     await smartlog
       .locator("#msg-body")
       .evaluate(box => box.scrollHeight > box.clientHeight + 1)
   ).toBe(false);
 
-  // A second double-click returns it, so the gesture toggles rather than only growing.
+  // A second double-click restores the starting height, so the gesture toggles and does not
+  // only grow the box.
   await dblclickGrip(smartlog);
   expect(await descriptionHeight(smartlog)).toBe(110);
 });
@@ -130,8 +132,8 @@ test("double-clicking inside the description still selects a word", async ({
   await smartlog.mouse.dblclick(box.x + 40, box.y + 14);
   await smartlog.waitForTimeout(150);
 
-  // Only the corner resizes: stealing word selection across the whole box would be worse
-  // than the problem it solves.
+  // Only the corner resizes. Taking word selection away across the whole box would be worse
+  // than the problem that the gesture solves.
   expect(await descriptionHeight(smartlog)).toBe(110);
   expect(
     await smartlog.locator("#msg-body").evaluate(element => {
@@ -153,20 +155,20 @@ test("View changes shows every file's diff for the commit, read-only", async ({
   // The heading names the commit, so it is clear which diff is on screen.
   await expect(smartlog.locator("#changes-title")).toContainText("Changes in");
   await expect(smartlog.locator("#changes .dffile")).toHaveCount(1);
-  // Both gutters are populated: a diff without them cannot answer "which line is this in
-  // the file now?", the question a reader has before going to edit it.
+  // Both gutters hold line numbers. Without them, a reader who wants to edit a line cannot
+  // tell which line of the current file it is.
   const firstContext = smartlog.locator("#changes .dfline.context").first();
   await expect(firstContext.locator(".ln").first()).not.toBeEmpty();
   await expect(firstContext.locator(".ln").nth(1)).not.toBeEmpty();
-  // An addition has no old number and a removal no new one, which is what marks a line as
-  // existing on only one side.
+  // An addition has no old number and a removal has no new one. The empty gutter marks a line
+  // that exists on one side only.
   await expect(
     smartlog.locator("#changes .dfline.add .ln").first()
   ).toBeEmpty();
   await expect(smartlog.locator("#changes .dfline.del .ln").nth(1)).toBeEmpty();
   await snapshot("changes-overlay", { locator: smartlog.locator("#changes") });
 
-  // Escape closes the diff and leaves the sidebar it was opened from alone.
+  // Escape closes the diff, and the sidebar that opened it stays open.
   await smartlog.keyboard.press("Escape");
   await expect(smartlog.locator("#changes.open")).toBeHidden();
   await expect(smartlog.locator("#sidebar.open")).toBeVisible();
@@ -186,10 +188,11 @@ test("an image in the overlay is drawn rather than noted as binary", async ({
   await smartlog.locator("#btn-view-changes").click();
   await expect(smartlog.locator("#changes .dfimage img")).toHaveCount(1);
 
-  // Decoded, not merely present. The overlay's content policy blocks every image source it
-  // does not name, and a blocked `data:` URI leaves an `<img>` reporting zero by zero — the
-  // one failure a DOM snapshot cannot tell apart from a working preview. The fixture is
-  // 64×48, so the numbers say the bytes arrived intact rather than only that something drew.
+  // The image is decoded, not merely present. The overlay's content policy blocks every image
+  // source that it does not name, and a blocked `data:` URI leaves an `<img>` that reports
+  // zero by zero. That is the one failure that a DOM snapshot cannot tell from a working
+  // preview. The fixture is 64×48, so the width proves that the bytes arrived intact, and not
+  // only that something drew.
   await expect
     .poll(() =>
       smartlog
@@ -197,33 +200,33 @@ test("an image in the overlay is drawn rather than noted as binary", async ({
         .evaluate(image => /** @type {HTMLImageElement} */ (image).naturalWidth)
     )
     .toBe(64);
-  // The prose the picture replaces, and the caption that says which side survived: an
-  // addition has no parent version, so "Before" would be a placeholder beside the picture.
+  // The picture replaces the "Binary file" note, and the caption names the side that exists.
+  // An addition has no parent version, so "Before" would be a placeholder beside the picture.
   await expect(smartlog.locator("#changes")).not.toContainText("Binary file");
   await expect(smartlog.locator("#changes .dfimage figcaption")).toContainText(
     "After — 140 B"
   );
 });
 
-test("each file row carries its own actions, revealed on hover", async ({
+test("each file row has its own actions, shown on hover", async ({
   smartlog,
 }) => {
   await selectCommit(smartlog, COMMIT_WITH_BODY);
   const row = smartlog.locator("#filelist .file").first();
 
-  // Hidden until the pointer is on the row, so the list stays a list of paths. They are
-  // on the row rather than in the header because a header button acting on a "selected"
-  // file meant one click to aim and another to fire — and the aiming click already opened
-  // a tab, which is the UX this replaced.
+  // The actions are hidden until the pointer is on the row, so the list stays a list of
+  // paths. They are on the row and not in the header. A header button that acted on a
+  // "selected" file took one click to select and another to act, and the selecting click
+  // already opened a tab. The row's actions replaced that design.
   await expect(row.locator(".iconbtn.diff")).toBeHidden();
   await row.hover();
   await expect(row.locator(".iconbtn.diff")).toBeVisible();
   await expect(row.locator(".iconbtn.file")).toBeVisible();
 
-  // One click opens the diff for that row's file — no selection step.
+  // One click opens the diff for that row's file, with no selection step.
   await row.locator(".iconbtn.diff").click();
   await expect(smartlog.locator("#changes.open")).toBeVisible();
-  // Scoped to the one file, unlike View changes: the title is the path, not the hash.
+  // The overlay shows the one file, unlike View changes. The title is the path, not the hash.
   await expect(smartlog.locator("#changes-title")).toContainText(
     "src/titlecase.js"
   );
@@ -235,8 +238,8 @@ test("clicking a file name opens its diff once the Config drawer asks for one", 
 }) => {
   await selectCommit(smartlog, COMMIT_WITH_BODY);
 
-  // Default: the click opens the file, which in web mode hands off to the system and
-  // leaves no overlay behind.
+  // By default the click opens the file. In web mode the system's opener takes the file, and
+  // no overlay opens.
   await smartlog.locator("#filelist .file .fp").first().click();
   await expect(smartlog.locator("#changes.open")).toBeHidden();
 
@@ -251,10 +254,10 @@ test("clicking a file name opens its diff once the Config drawer asks for one", 
 });
 
 /**
- * Whether the editor takes focus is the host's decision, so the request carrying that choice
- * is what a browser can check. Both hosts are stubbed here for a second reason: the web host
- * answers `openFile` by handing the path to the desktop's own opener, and a test that let it
- * through would launch whatever the machine associates with `.js`.
+ * The host controls whether the editor takes focus, so a browser test can only check the
+ * request that carries the choice. Both hosts are stubbed here for a second reason. The web
+ * host answers `openFile` by passing the path to the desktop's own opener, and a test that let
+ * the request through would launch whatever program the machine associates with `.js`.
  */
 test("holding the accelerator asks for a tab that leaves focus in the panel", async ({
   smartlog,
@@ -275,19 +278,20 @@ test("holding the accelerator asks for a tab that leaves focus in the panel", as
   await expect.poll(() => asked.length).toBe(1);
   expect(asked[0].background).toBe(false);
 
-  // `ControlOrMeta` is Command on a Mac and Control everywhere else, which is the same split
-  // the click handler reads — so this exercises the modifier this machine's reader would use.
+  // `ControlOrMeta` is Command on a Mac and Control everywhere else, and the click handler
+  // reads the same split. So this click uses the modifier that a reader on this machine would
+  // use.
   await row.click({ modifiers: ["ControlOrMeta"] });
   await expect.poll(() => asked.length).toBe(2);
   expect(asked[1].background).toBe(true);
 });
 
 /**
- * One request carrying every path, rather than one request per file: the host opens them in
- * sequence, and tabs land in the order the editors opened. Sending them separately would let
- * the responses race and scramble the strip against the list that was clicked.
+ * One request carries every path, and not one request per file. The host opens the files in
+ * sequence, and the tabs appear in the order that the editors opened. Separate requests would
+ * race, and the tab strip could end up in a different order from the list that was clicked.
  */
-test("Open all files sends every path the list shows, in the order it shows them", async ({
+test("Open all files sends every path that the list shows, in the order it shows them", async ({
   demoRepository,
   smartlog,
 }) => {
@@ -300,9 +304,9 @@ test("Open all files sends every path the list shows, in the order it shows them
       body: JSON.stringify({ ok: true }),
     });
   });
-  // Every commit the demo repository ships touches one file, and a list of one says nothing
-  // about order or about a count. The commit is made here rather than in the fixture because a
-  // new row there would rewrite every snapshot baseline in the suite.
+  // Every commit in the demo repository touches one file, and a list of one cannot test order
+  // or a count. The commit is made here and not in the fixture, because a new row there would
+  // change every snapshot baseline in the suite.
   await demoRepository.git(["checkout", "case-utils"]);
   await writeFile(
     join(demoRepository.path, "src", "zip.js"),
@@ -317,15 +321,15 @@ test("Open all files sends every path the list shows, in the order it shows them
   await reopen(smartlog);
 
   await selectCommit(smartlog, "feat(seq): zip and apex");
-  // `[data-path]` picks the rows alone: a row's own file icon carries the class `file` too, so
-  // the bare selector counts each row twice and the extra matches have no path.
+  // `[data-path]` matches the rows alone. A row's own file icon has the class `file` too, so
+  // the bare selector counts each row twice, and the extra matches have no path.
   const shown = await smartlog
     .locator("#filelist .file[data-path]")
     .evaluateAll(rows => rows.map(row => row.dataset.path));
   expect(shown).toEqual(["src/apex.js", "src/zip.js"]);
 
-  // The count is in the tooltip rather than the label, so the button's width does not move
-  // between commits — and a wrong count would mean the button and the list disagree.
+  // The count is in the tooltip and not in the label, so the button's width does not change
+  // between commits. A wrong count would mean that the button and the list disagree.
   await expect(smartlog.locator("#btn-open-all-files")).toHaveAttribute(
     "title",
     `Open all ${shown.length} files in tabs, leaving focus here.`

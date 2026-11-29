@@ -1,15 +1,15 @@
 /**
- * What discarding a change does to the file on disk, which is what the confirmation has to say
- * before someone presses the button.
+ * What a discard does to the file on disk. The confirmation has to say it before someone
+ * presses the button.
  *
- * The status letter picks between two outcomes. A file the commit you are on already holds goes
- * back to that version; a file only the working copy has ever held leaves the disk entirely.
- * The word "discard" covers both, which would be true and useless — the reader needs to know
- * whether they are about to lose an edit or a whole file.
+ * The status letter selects one of two outcomes. A file that the commit you are on already
+ * holds goes back to that version. A file that only the working copy has ever held is deleted
+ * from disk. The word "discard" covers both, so it is true and useless: the reader needs to
+ * know whether they are about to lose an edit or a whole file.
  *
- * `A` belongs with `?` rather than with the modifications, which is the one pairing worth reading
- * twice: git reports `A` for a *staged addition*, so HEAD has no version of it either, and
- * putting it back means having nothing to put.
+ * `A` belongs with `?` and not with the modifications, and that pairing is easy to misread.
+ * Git reports `A` for a *staged addition*, so HEAD has no version of the file either, and a
+ * discard has no version to restore.
  */
 
 /** True when a discard deletes the file rather than restoring an earlier version of it. */

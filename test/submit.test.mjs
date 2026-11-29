@@ -1,15 +1,15 @@
 /**
- * Submitting a branch: the push, and the pull request text that has to follow it.
+ * Submitting a branch: the push, and the pull request text that has to follow the push.
  *
- * The behaviour under test was established against a live pull request. Amending a commit
- * message and force-pushing moved the branch — `headRefOid` changed — while the pull
- * request kept its original `title` and `body`, because GitHub reads the commit only when
- * the pull request is created. So the assertion that matters here is not that a push happened,
- * but that a message-only amend still reaches the pull request.
+ * The behaviour under test was established against a live pull request. An amended commit
+ * message and a force-push moved the branch, so `headRefOid` changed. But the pull request
+ * kept its original `title` and `body`, because GitHub reads the commit only when the pull
+ * request is created. So the assertion that matters here is not that a push happened, but
+ * that a message-only amend still reaches the pull request.
  *
- * A script on PATH replaces `gh` and records its arguments and stdin, so the exact
- * command sequence is the assertion and no test touches GitHub. The pushes are real,
- * against a local bare repository, because the push flags are half of what is being tested.
+ * A script on PATH replaces `gh` and records its arguments and stdin, so the tests assert the
+ * exact command sequence and no test touches GitHub. The pushes are real, against a local
+ * bare repository, because the push flags are half of what these tests cover.
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -34,14 +34,15 @@ import {
 /**
  * Put a fake `gh` ahead of the real one on PATH, recording one JSON line per invocation.
  *
- * Which command submit makes next depends on the pull requests GitHub holds under each branch's
- * name, so that is the only answer a test needs to vary. The fake answers Submit's lookup, the
- * `l{index}` aliases that `#github/submit` builds, by reading the branch names back out of the
- * query. Pass an object to answer per branch, the way real GitHub does — a stacked branch's
- * recorded base is the point of several of these tests, and one shared answer cannot express it.
+ * The command that submit runs next depends on the pull requests that GitHub holds under each
+ * branch's name, so that answer is the only one a test needs to vary. The fake answers Submit's
+ * lookup, which uses the `l{index}` aliases that `#github/submit` builds, by reading the branch
+ * names back out of the query. Pass an object to answer per branch, as real GitHub does.
+ * Several of these tests are about a stacked branch's recorded base, and one shared answer
+ * cannot express that.
  *
- * Any other query, such as the badge fetch, gets no answer, which is what GitHub's search index
- * gives for a pull request opened a moment ago.
+ * The fake gives no answer to any other query, such as the badge fetch. GitHub's search index
+ * gives the same for a pull request opened a moment ago.
  *
  * @param {import("node:test").TestContext} t
  * @param {string} root
@@ -142,11 +143,11 @@ test("submitting a branch with no pull request opens one from the commit message
   assert.equal(outcome.created, true);
   assert.equal(outcome.number, 7);
   assert.equal(outcome.branch, "feature-a");
-  // Bottom of the stack, so it targets trunk rather than another branch.
+  // The branch is the bottom of the stack, so it targets trunk and not another branch.
   assert.equal(outcome.base, "main");
 
-  // The branch reached the remote, and tracks it — without an upstream the tree
-  // would keep reading "not submitted" right after a successful push.
+  // The branch reached the remote and tracks it. Without an upstream, the tree would keep
+  // reading "not submitted" right after a successful push.
   assert.equal(shaOf(repo, "origin/feature-a"), shaOf(repo, "feature-a"));
   assert.equal(
     run(repo, "git", [
@@ -174,8 +175,8 @@ test("submitting a branch with no pull request opens one from the commit message
   );
   const create = calls[1].args;
   assert.equal(create[1], "create");
-  // The subject becomes the title; the body arrives on stdin so a message with
-  // quotes or backticks cannot be reinterpreted, and has no length cap.
+  // The subject becomes the title. The body arrives on stdin, so a message with quotes or
+  // backticks cannot be reinterpreted, and the body has no length cap.
   assert.deepEqual(create.slice(2), [
     "--head",
     "feature-a",
@@ -190,7 +191,7 @@ test("submitting a branch with no pull request opens one from the commit message
 });
 
 test("a message-only amend still reaches the pull request", async t => {
-  // The whole point of the feature. Force-pushing an amended commit updates the
+  // This case is the reason the feature exists. A force-push of an amended commit updates the
   // branch but leaves the pull request's title and body stale, so submit must write them.
   const { repo, logPath, repository } = scratchRepository(t, {
     pullRequestsByName:
@@ -200,7 +201,8 @@ test("a message-only amend still reaches the pull request", async t => {
   await repository.submit("feature-a");
   const pushedFirst = shaOf(repo, "origin/feature-a");
 
-  // Reword only: same tree, new sha — exactly the case that silently desynced.
+  // Reword only: the tree is the same and the sha is new. This is the case that went out of
+  // sync without an error.
   const snapshot = await repository.read();
   const partA = present(
     snapshot.commits.find(commit => commit.subject === "feat: part A"),
@@ -232,9 +234,9 @@ test("a message-only amend still reaches the pull request", async t => {
   );
 
   const edits = ghCalls(logPath).filter(call => call.args[1] === "edit");
-  // One edit per submit: the first carried the original message, the second the
-  // reworded one. The second is the assertion — it is the push that used to leave
-  // the pull request stale.
+  // One edit per submit: the first carried the original message, and the second carried the
+  // reworded one. The second edit is the one under test, because its push used to leave the
+  // pull request stale.
   assert.equal(edits.length, 2);
   assert.deepEqual(edits[1].args, [
     "pr",
@@ -250,7 +252,8 @@ test("a message-only amend still reaches the pull request", async t => {
     "Rewritten body.",
     "the amended body is what the PR gets"
   );
-  // No create when one already exists — that would fail against real GitHub.
+  // Submit runs no create when a pull request already exists, because a create would fail
+  // against real GitHub.
   assert.equal(
     ghCalls(logPath).some(call => call.args[1] === "create"),
     false
@@ -259,8 +262,8 @@ test("a message-only amend still reaches the pull request", async t => {
 
 test("a stacked branch targets the layer below, not trunk", async t => {
   const { logPath, repository } = scratchRepository(t);
-  // feature-b sits on feature-a. Targeting trunk would show A's commit as part of
-  // B's pull request.
+  // feature-b is stacked on feature-a. A trunk target would show A's commit as part of B's
+  // pull request.
   await repository.submit("feature-a");
   const outcome = await repository.submit("feature-b");
   assert.equal(outcome.base, "feature-a");
@@ -279,9 +282,9 @@ test("a stacked branch targets the layer below, not trunk", async t => {
 });
 
 /**
- * GitHub answers `gh pr create --base` onto a branch it does not have with "Base ref must be
- * a branch", verified against a live repository: submitting the top of a new stack failed
- * while every layer below it was unsubmitted.
+ * GitHub refuses `gh pr create --base` onto a branch that it does not have, with "Base ref
+ * must be a branch". Verified against a live repository: submitting the top of a new stack
+ * failed while every layer below it was unsubmitted.
  */
 test("opening a pull request onto a base that was never pushed is refused before the push", async t => {
   const { origin, logPath, repository } = scratchRepository(t);
@@ -392,11 +395,11 @@ test("submitting a base with local work past its remote reports the inflated dif
   const afterBasePushed = await repository.submit("feature-b");
   assert.equal(afterBasePushed.staleBase, null);
 
-  // Rewording the lower layer desyncs it again, which is the everyday version of
-  // this. Reword rather than a bare `commit --amend`: it re-parents the layer
-  // above, so feature-b is still stacked on feature-a afterwards. A bare amend
-  // would instead strand feature-b on the abandoned commit, which is the separate
-  // "needs rebase" state.
+  // A reword of the lower layer puts that layer out of sync with its remote again, which is
+  // how this case arises day to day. The test uses reword and not a bare `commit --amend`,
+  // because reword re-parents the layer above, so feature-b is still stacked on feature-a
+  // afterwards. A bare amend would leave feature-b on the abandoned commit, which is the
+  // separate "needs rebase" state.
   const snapshot = await repository.read();
   const partA = present(
     snapshot.commits.find(commit => commit.subject === "feat: part A"),
@@ -415,15 +418,15 @@ test("submitting a base with local work past its remote reports the inflated dif
   });
 });
 
-test("a base that is current but rewritten out from under the branch still warns", async t => {
-  // The case a "is the base behind its own remote?" check misses. Here the base is
-  // in sync with its remote, yet the branch still points at the base's old commit,
-  // so GitHub's merge base falls below the base tip and the diff stays inflated.
-  // Seen exactly this way: a stacked pull request whose base reported 0/0 against
-  // its remote while the diff still listed the parent branch's file.
-  // feature-b's pull request targets feature-a on the server, which is the fact the
-  // check has to consult: once feature-a is rewritten alone, local shape no longer
-  // shows it as feature-b's parent at all.
+test("a base that matches its remote, but was rewritten without the branch above it, still warns", async t => {
+  // A check that asks "is the base behind its own remote?" misses this case. Here the base is
+  // in sync with its remote, but the branch still points at the base's old commit, so GitHub's
+  // merge base falls below the base tip and the diff stays inflated. Seen exactly this way: a
+  // stacked pull request whose base reported 0/0 against its remote while the diff still
+  // listed the parent branch's file.
+  // feature-b's pull request targets feature-a on the server, and the check has to consult
+  // that fact. Once feature-a is rewritten alone, the local shape no longer shows feature-a
+  // as feature-b's parent at all.
   const { repo, repository } = scratchRepository(t, {
     pullRequestsByName: {
       "feature-a":
@@ -458,14 +461,15 @@ test("a base that is current but rewritten out from under the branch still warns
     ]),
     "0\t0"
   );
-  // ...and feature-b still has to be told its diff is wrong.
+  // ...and Submit still has to report that feature-b's diff is wrong.
   const outcome = await repository.submit("feature-b");
   assert.equal(
     outcome.base,
     "feature-a",
     "the base GitHub records, not the one local shape implies"
   );
-  // Fully pushed but moved: rebasing this branch is the fix, not submitting the base.
+  // The base is fully pushed but moved, so the fix is to rebase this branch, not to submit
+  // the base.
   assert.deepEqual(outcome.staleBase, {
     branch: "feature-a",
     reason: "rewritten",
@@ -473,8 +477,8 @@ test("a base that is current but rewritten out from under the branch still warns
 });
 
 test("a branch based on trunk never reports a stale base", async t => {
-  // Being behind trunk is a rebase question, which a rebase onto trunk already answers; it is
-  // not something submitting should complain about.
+  // A branch behind trunk needs a rebase onto trunk. Submit should not report that as a stale
+  // base.
   const { repo, repository } = scratchRepository(t);
   commitFile(repo, "later.txt", "later\n", "trunk moved on", OTHER);
   run(repo, "git", ["switch", "-q", "main"]);
@@ -486,12 +490,12 @@ test("a branch based on trunk never reports a stale base", async t => {
   assert.equal(outcome.staleBase, null);
 });
 
-test("the push refuses to clobber a commit this checkout has never seen", async t => {
-  // `--force-with-lease` alone is not enough here: it compares against the
-  // remote-tracking ref, which this extension's own fetch (every rebase onto
-  // trunk does one) has already advanced past the teammate's commit. Reproduced
-  // against a live remote, that push reported "forced update" and destroyed the
-  // commit. Submit finds the commit before it pushes, and names it.
+test("the push refuses to overwrite a teammate's commit that the local branch does not hold", async t => {
+  // `--force-with-lease` alone is not enough here. It compares against the remote-tracking
+  // ref, and this extension's own fetch has already advanced that ref past the teammate's
+  // commit (every rebase onto trunk fetches). Reproduced against a live remote, that push
+  // reported "forced update" and destroyed the commit. Submit finds the commit before it
+  // pushes, and names it.
   const { root, repo, origin, repository } = scratchRepository(t);
   await repository.submit("feature-a");
 
@@ -502,15 +506,15 @@ test("the push refuses to clobber a commit this checkout has never seen", async 
   run(otherRepo, "git", ["push", "-q", "origin", "theirs:feature-a"]);
   const theirCommit = shaOf(otherRepo, "HEAD");
 
-  // Locally: amend, and fetch — which is what defeats a bare lease.
+  // Locally: amend, then fetch. The fetch is what defeats a bare lease.
   run(repo, "git", ["switch", "-q", "feature-a"]);
   writeFileSync(join(repo, "a.txt"), "A amended\n");
   run(repo, "git", ["add", "-A"]);
   run(repo, "git", ["commit", "-q", "--amend", "--no-edit"]);
   run(repo, "git", ["fetch", "-q", "origin"]);
 
-  // The refusal names their commit and nothing else: the original of the amended commit is in
-  // the reflog, so replacing it is the point of the amend.
+  // The refusal names their commit and nothing else. The original of the amended commit is
+  // in the reflog, and replacing it is the point of the amend.
   await assert.rejects(() => repository.submit("feature-a"), {
     message: `GitHub has 1 commit on feature-a that your branch does not: ${theirCommit.slice(0, 8)} “teammate work” by Other Dev. Take GitHub's version, or rebase feature-a onto origin/feature-a, then submit again.`,
   });
@@ -522,14 +526,14 @@ test("the push refuses to clobber a commit this checkout has never seen", async 
 /**
  * Restack `feature-a` and `feature-b` on the server, as GitHub does once a lower pull request
  * merges: trunk moves, then each branch is rebased onto it and force-pushed. The checkout
- * under test learns of none of it until it fetches.
+ * under test holds none of it until it fetches.
  *
  * GitHub commits the restack as someone else, so its copies never share a sha with a local
  * rebase of the same commits.
  *
  * @param {string} root
  * @param {string} origin
- * @returns {string} The clone that stands in for GitHub
+ * @returns {string} The clone that acts as GitHub
  */
 function restackOnServer(root, origin) {
   const github = teammateClone(root, origin, "github");
@@ -571,9 +575,9 @@ function amendBranch(repo, branch, file) {
 
 test("submitting a stack replaces the layers GitHub restacked after a merge", async t => {
   // Merging a lower pull request makes GitHub rebase the layers above it on the server, which
-  // moves each remote branch to a commit this checkout never held. A local rebase of the older
-  // commits then diverged, and `--force-if-includes` refused the push with "remote ref updated
-  // since checkout", although every commit it would delete was a copy of a local one.
+  // moves each remote branch to a commit that this checkout never held. A local rebase of the
+  // older commits then diverged, and `--force-if-includes` refused the push with "remote ref
+  // updated since checkout", although every commit it would delete was a copy of a local one.
   const { root, repo, origin, repository } = scratchRepository(t);
   await repository.submitStack("feature-b");
   const originalA = shaOf(repo, "feature-a");
@@ -610,7 +614,7 @@ test("submitting a stack replaces the layers GitHub restacked after a merge", as
   }
 });
 
-test("the stack status tells GitHub's restack from a commit that only GitHub has", async t => {
+test("the stack status distinguishes GitHub's restack from a commit that only GitHub has", async t => {
   const { root, repo, origin, repository } = scratchRepository(t);
   await repository.submitStack("feature-b");
   const github = restackOnServer(root, origin);
@@ -620,7 +624,7 @@ test("the stack status tells GitHub's restack from a commit that only GitHub has
   const controller = new Controller(repository);
   /**
    * The status that the stack's top branch carries in the model, once a pull request fetch has
-   * been tried. Until then the model answers `pending`.
+   * been tried. Until then the model reports `pending`.
    */
   const stackState = async () => {
     await controller.handle("pullRequests", { force: true });
@@ -679,7 +683,7 @@ test("Submit fetches a branch only when its pull request's head moved", async t 
   const { root, repo, origin, repository } = scratchRepository(t);
   await repository.submitStack("feature-b");
   const github = restackOnServer(root, origin);
-  // The top branch, so the stack stays one line of commits.
+  // Amend the top branch, so the stack stays one line of commits.
   amendBranch(repo, "feature-b", "b.txt");
   /** @param {Record<string, string>} heads */
   const answerWithHeads = heads =>
@@ -714,7 +718,7 @@ test("Submit fetches a branch only when its pull request's head moved", async t 
   const moved = await repository.git.withLog(() =>
     repository.submitStack("feature-b")
   );
-  // Trunk comes along, since the restack put both branches on its newest commit.
+  // The fetch includes trunk, because the restack put both branches on trunk's newest commit.
   assert.deepEqual(fetches(moved.commands), [
     "git fetch origin main feature-a feature-b",
   ]);
@@ -736,9 +740,9 @@ test("Submit fetches a branch only when its pull request's head moved", async t 
   assert.deepEqual(fetches(still.commands), []);
 });
 
-test("a push that GitHub's restack got ahead of is fetched and inspected once", async t => {
-  // No pull request head says that GitHub moved, so the first sign is the server's own
-  // rejection: the remote-tracking ref still holds the commit from before the restack.
+test("a push rejected after GitHub's restack makes Submit fetch and inspect the branch once", async t => {
+  // No pull request head shows that GitHub moved the branch, so the first sign is the server's
+  // own rejection. The remote-tracking ref still holds the commit from before the restack.
   const { root, repo, origin, repository } = scratchRepository(t);
   await repository.submitStack("feature-b");
   const github = restackOnServer(root, origin);
@@ -770,7 +774,7 @@ test("a commit that lands on GitHub during Submit stack still stops the push", a
   commitFile(otherRepo, "theirs.txt", "theirs\n", "teammate work", OTHER);
   const theirCommit = shaOf(otherRepo, "HEAD");
   // The teammate's push goes out from a hook, after Submit has inspected the remote commit and
-  // before git sends the push. That is the gap the lease on the inspected commit covers.
+  // before git sends the push. That is the gap that the lease on the inspected commit covers.
   const hooks = join(repo, ".git", "hooks");
   mkdirSync(hooks, { recursive: true });
   writeFileSync(
@@ -812,8 +816,8 @@ test("a commit with no body clears the pull request body rather than leaving it 
     "a `gh pr edit` call"
   );
   assert.equal(edit.args[4], "feat: part A, subject only");
-  // Sending an empty body is deliberate: leaving the old text behind would keep
-  // describing a body the commit no longer has.
+  // Submit sends an empty body on purpose. The old text would describe a body that the commit
+  // no longer has.
   assert.equal(edit.stdin, "");
 });
 
@@ -834,10 +838,10 @@ function pullRequestOn(model, branch) {
 }
 
 test("a submitted branch carries its pull request before the search index reports one", async t => {
-  // The fake `gh` answers the badge fetch with nothing, which is what GitHub's search
-  // index does for a pull request opened a second ago — so the badge can only come from
-  // what the submit itself read. Without it the button goes on saying "Submit as pull
-  // request" about a pull request that already exists.
+  // The fake `gh` answers the badge fetch with nothing, as GitHub's search index does for a
+  // pull request opened a second ago. So the badge can only come from what the submit itself
+  // read. Without that badge, the button would keep the label "Submit as pull request" for a
+  // pull request that already exists.
   const { repository } = scratchRepository(t);
   const controller = new Controller(repository);
 
@@ -849,8 +853,8 @@ test("a submitted branch carries its pull request before the search index report
   assert.equal(badge.state, "OPEN");
   assert.equal(badge.title, "feat: part A");
 
-  // The refresh the UI fires next must not take the badge away again. The search answers
-  // nothing here, which is the whole reason the submit had to supply it.
+  // The refresh that the UI fires next must not remove the badge. The search returns nothing
+  // here, which is why the submit had to supply the badge.
   const refreshed = await controller.handle("pullRequests", { force: true });
   assert.equal(refreshed.ok, true);
   assert.equal(
@@ -877,8 +881,8 @@ test("submit reports through the controller, with its commands on its operation"
     log.commands.some(command => command.includes("Body of A")),
     false
   );
-  // A fresh model rides along so the branch's sync badge updates without a
-  // second read.
+  // The reply includes a fresh model, so the branch's sync badge updates without a second
+  // read.
   const { model } = /** @type {{ model: RenderModel }} */ (result.data);
   assert.ok(Array.isArray(model.rows));
   assert.ok(ghCalls(logPath).length >= 2);
@@ -888,7 +892,7 @@ test("submit reports through the controller, with its commands on its operation"
   assert.match(missing.error, /"branch"/);
 });
 
-test("a failing gh reports its message instead of claiming success", async t => {
+test("a failing gh rejects with its message instead of reporting success", async t => {
   const { repo, binDirectory } = scratchRepository(t);
   // Overwrite the fake with one that fails the way an unauthenticated gh does.
   writeFileSync(
@@ -907,11 +911,11 @@ process.stdin.on("end", () => {
 });
 
 /**
- * The draft choice, which applies to the pull request a submit opens and to no other.
+ * The draft choice, which applies to the pull request that a submit opens and to no other.
  *
- * Two sources name the state, in this order: the branch's stored choice, and the *New pull
- * requests* setting the webview sends as `draftByDefault`. Each test reads the `gh` calls that
- * result, because the message reads the same whichever state the pull request opened in.
+ * Two sources supply the state, in this order: the branch's stored choice, and the *New pull
+ * requests* setting that the webview sends as `draftByDefault`. Each test reads the `gh` calls
+ * that result, because the message is the same whichever state the pull request opened in.
  */
 
 /**
@@ -979,8 +983,8 @@ test("a stored choice is used before the setting", async t => {
 });
 
 test("a pull request that is already open keeps its state, whatever the choice", async t => {
-  // The choice names the state a pull request opens in. Converting an open one would undo
-  // whatever a reviewer or the author did on GitHub since.
+  // The choice sets the state that a pull request opens in. Converting an open pull request
+  // would undo whatever a reviewer or the author did on GitHub since.
   for (const [onGitHub, chosen] of [
     [false, true],
     [true, false],
@@ -1023,7 +1027,7 @@ test("submitting a stack applies each branch's own choice", async t => {
 });
 
 /**
- * A pull request someone closed on GitHub, which Submit leaves closed.
+ * A pull request that someone closed on GitHub, which Submit leaves closed.
  *
  * `gh pr create` checks only for an open pull request on the branch, so without the refusal a
  * submit would force-push the branch and open a second pull request beside the closed one.
@@ -1127,7 +1131,7 @@ test("Submit stack submits the branches below a closed pull request and stops th
   );
 
   // feature-a's pull request opened a moment ago, so the search index does not list it yet.
-  // Submit stack still hands the pull request it opened to the badges.
+  // Submit stack still passes the pull request that it opened to the badges.
   const refreshed = await controller.handle("pullRequests", { force: true });
   assert.equal(refreshed.ok, true);
   assert.equal(
@@ -1150,8 +1154,8 @@ test("Submit stack pushes nothing when its bottom pull request is closed", async
 });
 
 test("base resolution walks past a commit that carries no branch", () => {
-  // Only branch tips anchor a pull request base. A mid-stack commit without a
-  // branch must not become one, so the walk continues to the next branch down.
+  // Only a branch tip can be a pull request base. A mid-stack commit without a branch must
+  // not become one, so the walk continues to the next branch down.
   const snapshot = /** @type {RawData} */ ({
     trunkRef: "origin/main",
     commits: [
@@ -1205,7 +1209,8 @@ test("a stack that forks ends at the fork when asked from below it", () => {
       { sha: "a", parents: ["trunk"], branches: ["bottom"] },
     ],
   });
-  // Two lines share the bottom, and nothing says which one a click on it meant.
+  // Two lines share the bottom, and a click on the bottom does not show which line the user
+  // meant.
   assert.deepEqual(stackChain(snapshot, "bottom"), ["bottom"]);
   // Asked from one line, the stack is that line down to the shared bottom.
   assert.deepEqual(stackChain(snapshot, "left"), ["bottom", "left"]);

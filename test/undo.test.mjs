@@ -1,7 +1,7 @@
 /**
- * Undo. Each test covers a property that would be expensive to get wrong: that a rewrite
- * is fully reversed, that files are never touched, that a concurrent ref change aborts
- * rather than clobbers, and that a failed mutation leaves nothing to undo.
+ * Undo. Each test covers a property that would be expensive to get wrong: Undo fully
+ * reverses a rewrite, never touches files, aborts when a ref changed concurrently and
+ * overwrites nothing, and has nothing to reverse after a failed mutation.
  */
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -60,8 +60,8 @@ test("undo restores every branch a mid-stack reword rewrote", async t => {
 
 test("undo leaves uncommitted work in place", async t => {
   const { repo, repository } = buildFixture(t);
-  // Undo is a ref operation; reverting someone's edits to restore history would
-  // be worse than the problem it solves.
+  // Undo is a ref operation. Reverting someone's edits to restore history would be worse
+  // than the problem that Undo solves.
   writeFileSync(join(repo, "scratch.txt"), "unsaved work\n");
   const snapshot = await repository.read();
   const target = commitOn(snapshot, "feature-a");
@@ -97,7 +97,7 @@ test("undo reverses a rebase, including the branches --update-refs moved", async
   );
 });
 
-test("undo refuses when a branch moved underneath, restoring nothing", async t => {
+test("undo refuses when a recorded branch moved since the checkpoint, and restores nothing", async t => {
   const { repo, repository } = buildFixture(t);
   const snapshot = await repository.read();
   const target = commitOn(snapshot, "feature-a");
@@ -106,8 +106,8 @@ test("undo refuses when a branch moved underneath, restoring nothing", async t =
   );
   const afterReword = branchShas(repo);
 
-  // Someone else moves a branch the checkpoint recorded. The restore is atomic,
-  // so it must abort rather than partially apply.
+  // Someone else moves a branch that the checkpoint recorded. The restore is atomic, so it
+  // must abort and not apply in part.
   run(repo, "git", ["branch", "-f", "feature-a", "main"]);
   await assert.rejects(
     () => repository.undo(),
@@ -119,7 +119,7 @@ test("undo refuses when a branch moved underneath, restoring nothing", async t =
     "feature-b untouched"
   );
 
-  // The checkpoint survives a failed restore, so it can be retried.
+  // Undo keeps the checkpoint after a failed restore, so the user can retry.
   run(repo, "git", [
     "branch",
     "-f",
@@ -135,8 +135,8 @@ test("a failed mutation leaves nothing to undo", async t => {
   const snapshot = await repository.read();
   const leaf = commitOn(snapshot, "feature-b");
 
-  // A dirty tree makes rebase refuse; the checkpoint must be discarded so Undo
-  // does not offer to reverse something that never happened.
+  // A dirty tree makes rebase refuse. The checkpoint must be discarded, so that Undo does
+  // not offer to reverse something that never happened.
   await assert.rejects(
     () =>
       repository.undoable("Rebase onto trunk", () =>
@@ -164,8 +164,8 @@ test("undo restores a detached HEAD to the commit it was on", async t => {
   await repository.undo();
 
   assert.equal(run(repo, "git", ["rev-parse", "HEAD"]), detachedSha);
-  // `symbolic-ref -q` exits non-zero on a detached HEAD, which `run` turns into
-  // a throw — so the throw itself is the assertion.
+  // `symbolic-ref -q` exits non-zero on a detached HEAD, which `run` turns into a throw, so
+  // the throw itself is the assertion.
   assert.throws(
     () => run(repo, "git", ["symbolic-ref", "-q", "HEAD"]),
     "still detached"

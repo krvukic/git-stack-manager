@@ -1,9 +1,11 @@
 /**
- * The inset panel a flow steps into: the split chooser and the changes viewer.
+ * The inset panel that a flow opens for one of its steps: the split chooser and the changes
+ * viewer.
  *
- * Inset from every edge rather than full-screen, so the tree behind it stays partly visible —
- * which is what says this is a step in a flow and not a new place. The drawers are the
- * contrast: they are consulted *beside* the tree, so they dock instead of covering it.
+ * The panel is inset from every edge and not full-screen, so the tree behind it stays partly
+ * visible. That shows the reader that the panel is a step in a flow and not a new place. The
+ * drawers are the contrast: the reader consults them *beside* the tree, so they dock instead of
+ * covering it.
  */
 import { classes } from "../classes";
 
@@ -16,16 +18,16 @@ export function Modal({
 }: {
   id: string;
   /**
-   * Rendered but hidden, for a panel the end-to-end suite waits on by class. `#changes.open`
-   * is that assertion: the element has to exist before it opens, so the changes viewer stays
-   * mounted and toggles instead of unmounting.
+   * Rendered but hidden, for a panel that the end-to-end suite waits on by class.
+   * `#changes.open` is that assertion. The element has to exist before it opens, so the changes
+   * viewer stays mounted and toggles instead of unmounting.
    */
   hidden?: boolean;
   /**
-   * A width the reader set, for a panel whose edges can be dragged. Centred on the window
-   * instead of inset from both sides, since a width and two insets cannot all three hold.
-   * Left off, the symmetric inset applies — which is what the split chooser wants, having no
-   * edges to drag.
+   * A width that the reader set, for a panel whose edges can be dragged. Such a panel is centred
+   * on the window instead of inset from both sides, because a width and two insets cannot all
+   * hold at once. Without a width, the symmetric inset applies. The split chooser uses that,
+   * because it has no edges to drag.
    */
   width?: number;
   className?: string;

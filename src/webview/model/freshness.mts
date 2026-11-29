@@ -1,17 +1,17 @@
 /**
  * The header's pull request freshness note.
  *
- * A failure keeps its age rather than replacing it, because the badges below are still on
- * screen: "the refresh failed, and what you are reading is twenty minutes old" is the
- * sentence a reader needs to judge them.
+ * A failed refresh keeps the age in the note and does not replace it, because the badges
+ * below are still on screen. To judge them, a reader needs the whole sentence: "the refresh
+ * failed, and what you are reading is twenty minutes old".
  *
- * `now` is a parameter rather than a call to `Date.now`, which is what makes this
- * testable: the age is the whole point of the element, so freezing the clock inside would
- * assert a constant that can never be wrong.
+ * `now` is a parameter and not a call to `Date.now`, which makes the note testable. The age
+ * is the whole point of the element, so a clock frozen inside would assert a constant that
+ * can never be wrong.
  */
 import type { PullRequestRefreshState } from "#github/pullRequests";
 
-/** Round a millisecond age down to whole units, coarsening as it grows. */
+/** Round a millisecond age down to whole units. The unit gets coarser as the age grows. */
 export function describeAge(milliseconds: number): string {
   const seconds = Math.floor(milliseconds / 1000);
   if (seconds < 10) {

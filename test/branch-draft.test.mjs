@@ -1,9 +1,9 @@
 /**
  * A branch's stored choice between a draft pull request and one ready for review.
  *
- * Git config stores the choice, so these read it back through the same repository read the
- * tree uses, and check the two claims that picking git config rests on: a renamed branch keeps
- * its choice, and a deleted one takes its choice with it.
+ * Git config stores the choice, so these tests read it back through the same repository read
+ * that the tree uses. They also check the two claims that justify git config as the store:
+ * git moves the choice with a renamed branch, and removes the choice with a deleted branch.
  */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
@@ -18,7 +18,7 @@ function entries(/** @type {Array<[string, string]>} */ pairs) {
   return pairs.map(([key, value]) => `${key}\n${value}\0`).join("");
 }
 
-test("the email and each branch's choice come out of one listing", () => {
+test("the parser reads the email and each branch's choice from one listing", () => {
   const config = parseConfigEntries(
     entries([
       ["user.email", "dev@example.com"],
@@ -37,7 +37,7 @@ test("the email and each branch's choice come out of one listing", () => {
   );
 });
 
-test("a key set in two scopes takes the later one, as git config itself answers", () => {
+test("a key set in two scopes takes the later value, as git config itself does", () => {
   const config = parseConfigEntries(
     entries([
       ["user.email", "global@example.com"],
@@ -47,7 +47,7 @@ test("a key set in two scopes takes the later one, as git config itself answers"
   assert.equal(config.userEmail, "local@example.com");
 });
 
-test("no matching key at all leaves the email empty and no branch chosen", () => {
+test("with no matching key, the email is empty and no branch has a choice", () => {
   assert.deepEqual(parseConfigEntries(""), {
     userEmail: "",
     branchDrafts: new Map(),
@@ -69,7 +69,7 @@ test("a repository read includes the stored choices, and still reads the email",
   assert.equal(snapshot.userEmail, ME.GIT_AUTHOR_EMAIL);
 });
 
-test("flipping the choice replaces it rather than adding a second value", async () => {
+test("a changed choice replaces the stored value, and does not add a second one", async () => {
   await repository.setBranchDraft("feature-a", false);
   assert.equal(
     run(repo, "git", ["config", "--get-all", "branch.feature-a.gsm-draft"]),
@@ -78,7 +78,7 @@ test("flipping the choice replaces it rather than adding a second value", async 
   assert.equal((await repository.read()).branchDrafts.get("feature-a"), false);
 });
 
-test("a choice for a branch that does not exist is refused, and writes nothing", async () => {
+test("a choice for a missing branch is refused, and nothing is written", async () => {
   await assert.rejects(
     () => repository.setBranchDraft("no-such-branch", true),
     /no-such-branch is not a local branch/
@@ -89,7 +89,7 @@ test("a choice for a branch that does not exist is refused, and writes nothing",
   );
 });
 
-test("a renamed branch keeps its choice, and a deleted branch takes it along", async () => {
+test("a renamed branch keeps its choice, and deleting a branch removes its choice", async () => {
   await repository.setBranchDraft("feature-c", true);
   run(repo, "git", ["branch", "-m", "feature-c", "feature-renamed"]);
   const renamed = (await repository.read()).branchDrafts;

@@ -1,17 +1,18 @@
 # git-stack-manager recipes. Run `just --list` for the full set.
 #
-# The two recipes that need the packaged filename read it from package.json themselves,
-# rather than from a top-level variable. Just evaluates a backtick assignment before running
-# any recipe, so a variable that reads the manifest makes every invocation depend on the
-# reader being installed: `just init-repo` used to need python3 to print its own help.
+# The two recipes that need the packaged filename read it from package.json themselves, and
+# not from a top-level variable. Just evaluates a backtick assignment before it runs any
+# recipe. So a variable that reads the manifest would make every recipe depend on the program
+# that reads it: `just init-repo` used to need python3 to print its own help.
 
 # Bun has no Fedora package, so a machine without Homebrew gets the upstream installer.
-# This recipe checks the floors, because a version too old fails much later and names a git
-# flag rather than a version: `for-each-ref --include-root-refs` is what git 2.44 rejects.
+# This recipe checks the version floors, because a version that is too old fails much later,
+# and the error names a git flag and not a version: git 2.44 rejects
+# `for-each-ref --include-root-refs`.
 #
 # The node version comes from `.nvmrc`, which fnm, nvm, and asdf all read. It is a floor, not a
-# preference: the unit suite imports `.mts` modules as source, and an older node answers
-# `ERR_UNKNOWN_FILE_EXTENSION` for one of those unless you pass it a flag.
+# preference. The unit suite imports `.mts` modules as source, and an older node fails on one of
+# those with `ERR_UNKNOWN_FILE_EXTENSION` unless you pass it a flag.
 [doc("Install bun and node, and check the git version floor")]
 init-repo:
     #!/usr/bin/env bash
@@ -28,7 +29,7 @@ init-repo:
     fi
 
     missing=0
-    # `sort -V` puts the older first, so a floor that sorts first is one the found version clears.
+    # `sort -V` puts the older version first, so the found version clears a floor that sorts first.
     at_least() {
         [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" = "$1" ]
     }
@@ -66,7 +67,7 @@ init-repo:
     fi
     echo "Ready. Next: just build"
 
-# Install deps and compile the extension + web server + webview bundle
+# Install dependencies and compile the extension, the web server, and the webview bundle
 build:
     bun install
     bun run compile
@@ -88,7 +89,7 @@ install: package
     code --install-extension "$vsix" --force
     printf '\nInstalled. Reload the VS Code window, because a running instance keeps the old copy.\n'
 
-# Launch a VS Code window with the extension loaded, needing no launch.json
+# Launch a VS Code window with the extension loaded, without a launch.json
 dev: build
     code --extensionDevelopmentPath="{{source_directory()}}" --new-window
 
@@ -102,9 +103,9 @@ watch:
 watch-webview:
     bun run watch:webview
 
-# The first pass emits rather than checking in place, because the third project, the tests
-# and scripts, reads the extension's types from the `.d.ts` files beside `out/`. Checking
-# the suite without them reports every `#git/*` import as untyped.
+# The first pass emits files and does not only check. The third project, the tests and
+# scripts, reads the extension's types from the `.d.ts` files beside `out/`. Without those
+# files, the check reports every `#git/*` import in the suite as untyped.
 [doc("Type-check the extension host, the webview, and the tooling")]
 typecheck:
     bun run typecheck
@@ -125,21 +126,22 @@ format:
 format-check:
     bun run format:check
 
-# Run the integration test suite (throwaway fixture repo)
+# Run the integration test suite against a throwaway fixture repository
 test: build
     bun run test
 
-# Install the browser the end-to-end suite drives. Run once per machine.
+# Install the browser that the end-to-end suite drives. Run once per machine.
 init-e2e:
     bunx playwright install chromium
 
-# Drive the real web UI against a generated demo repo, comparing DOM snapshots
+# Drive the real web UI against a generated demo repository, comparing snapshot pictures
 test-e2e *args: build
     bunx playwright test {{args}}
 
-# Re-record every end-to-end snapshot. Review the diff, because it is the assertion.
-# `=all` rather than the bare flag: see test/e2e/fixtures/snapshot.mjs on why "changed" leaves a
-# small drift in place.
+# The recipe passes `=all` and not the bare flag. test/e2e/fixtures/snapshot.mjs explains why
+# "changed" leaves a small drift in place.
+
+# Re-record every end-to-end snapshot. Review the diff, because nothing else checks it.
 test-e2e-update: build
     bunx playwright test --update-snapshots=all
 
@@ -157,13 +159,13 @@ check-ci: format-check typecheck lint test (test-e2e "--ignore-snapshots")
 screenshot: build
     node scripts/screenshot.mjs
 
-# Serve the smartlog web UI for a repo (default: this repo)
+# Serve the smartlog web UI for a repository (default: this one)
 web repo="." port="6175": build
     bun run web -- "{{repo}}" --port {{port}}
 
-# State goes under the per-user runtime directory rather than /tmp. A predictable name in a
-# world-writable directory lets any local account plant the pidfile that `web-bg-stop` reads
-# and then kills.
+# State goes under the per-user runtime directory and not /tmp. A predictable name in a
+# world-writable directory lets any local account plant a pidfile, and `web-bg-stop` kills the
+# process that the pidfile names.
 [doc("Serve the web UI in the background, surviving a terminal or SSH exit")]
 web-bg repo="." port="6175": build
     #!/usr/bin/env bash
@@ -185,7 +187,7 @@ web-bg repo="." port="6175": build
     echo "Git Stack Manager web UI: http://localhost:{{port}}/ (pid $(cat "$pidfile"))"
     echo "Logs: $logfile    Stop: just web-bg-stop {{port}}"
 
-# Stop a backgrounded web UI started with `just web-bg`
+# Stop a background web UI that `just web-bg` started
 web-bg-stop port="6175":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -203,12 +205,12 @@ web-bg-stop port="6175":
     fi
     rm -f "$pidfile"
 
-# A stand-in `gh` goes first on PATH, because the demo's origin is a local bare
-# repository: a real `gh pr list` there reports "no GitHub remote", so every pull
-# request badge would be invisible in the one place a person clicks through. The
-# canned answers are the end-to-end suite's own, so the demo cannot drift from what
-# the tests assert. The shim lives in a temp directory this recipe exports PATH for,
-# so nothing outside it, and no real repository, can see it.
+# A stand-in `gh` goes first on PATH, because the demo's origin is a local bare repository.
+# A real `gh pr list` there reports "no GitHub remote", so the demo would show no pull request
+# badge, and the demo is the one place where a person clicks through the UI. The stand-in gives
+# the end-to-end suite's own canned answers, so the demo cannot drift from what the tests
+# assert. The stand-in lives in a temporary directory, and only this recipe puts that directory
+# on PATH, so nothing outside the recipe, and no real repository, can see it.
 [doc("Generate the strkit demo repo in .demo-repo/ and serve its smartlog")]
 demo port="6175": build
     #!/usr/bin/env bash

@@ -8,10 +8,10 @@
  *
  * Cleanup is registered rather than called at the end of a test. A trailing
  * `rmSync(root)` never runs when an assertion above it fails, so every failure used to
- * strand a repository in the temp directory — and a suite debugged by re-running it left
- * one per attempt.
+ * leave a repository in the temp directory, and a suite debugged by re-running it left one
+ * per attempt.
  *
- * `scripts/git-fixture.mjs` holds the primitives the demo generator shares; this file
+ * `scripts/git-fixture.mjs` holds the primitives that the demo generator shares. This file
  * holds what only a test needs.
  */
 import assert from "node:assert/strict";
@@ -29,9 +29,9 @@ import {
 } from "../scripts/git-fixture.mjs";
 
 /**
- * Where to register cleanup. A test's own context builds and tears down per test; the
- * `after` hook imported from `node:test`, passed as `{ after }`, does it once for a
- * fixture every test in a file shares.
+ * Where to register cleanup. A test's own context builds and removes a fixture per test.
+ * The `after` hook imported from `node:test`, passed as `{ after }`, removes once a fixture
+ * that every test in a file shares.
  *
  * @typedef {{ after(callback: () => void): void }} CleanupScope
  */
@@ -50,12 +50,11 @@ export function scratchRoot(scope, prefix) {
 }
 
 /**
- * Remove `root` however the tests end, running `inspect` first.
+ * Removes `root` however the tests end, and runs `inspect` first.
  *
- * The order is the point: a sweep of what the operations left behind has to read the
- * repository while it is still there, and node runs `after` callbacks in the order they were
- * registered. One callback doing both settles that, rather than two whose order a reader has
- * to know.
+ * The order matters. A sweep of what the operations left behind has to read the repository
+ * while it still exists, and node runs `after` callbacks in the order they were registered.
+ * One callback does both, so no reader has to know the order of two.
  *
  * @param {CleanupScope} scope
  * @param {string} root
@@ -72,19 +71,19 @@ function removeAfterwards(scope, root, inspect) {
 }
 
 /**
- * Fail the test if the operations it drove left scratch state in the repository.
+ * Fails the test if the operations that it ran left scratch state in the repository.
  *
- * Every rewrite plants some: marker refs under `refs/heads/gsm-rebase`, a plan file and a
+ * Every rewrite creates some: marker refs under `refs/heads/gsm-rebase`, a plan file, and a
  * scratch index in the git directory. Each operation removes its own in a `finally`, and each
- * suite checks the result of the operation it drove — so a leak survives as long as the damage
- * it does lands in another test. A marker left on abandoned history sends the next rebase's
- * chains back onto it, and one left on live history draws a branch pill for a branch nobody
- * made. Sweeping every fixture turns all of them into detectors, on shapes no single suite
- * thought to check: forks, sibling stacks, a detached HEAD.
+ * suite checks the result of the operation that it ran. So a leak goes unnoticed as long as
+ * its damage shows up in another test. A marker left on abandoned history sends the next
+ * rebase's chains back onto that history, and a marker left on live history draws a branch
+ * pill for a branch that nobody made. A sweep of every fixture makes every suite detect
+ * leaks, on shapes that no single suite checks: forks, sibling stacks, a detached HEAD.
  *
- * A paused rebase keeps its scratch state, because the operation has not finished. Staged
- * files are nobody's business here — `commit` deliberately leaves a file the reader staged
- * alone, and the suites that check that end with one staged.
+ * A paused rebase keeps its scratch state, because the operation has not finished. The sweep
+ * ignores staged files: `commit` deliberately leaves alone a file that the reader staged, and
+ * the suites that check that end with one staged.
  *
  * @param {string} repo
  */
@@ -110,9 +109,9 @@ function assertNoScratchState(repo) {
 /**
  * A repository with a bare origin and one pushed trunk commit.
  *
- * The teammate identity authors the trunk commit by default, so it reads as
- * someone else's work — which is what a pushed trunk is, and what several suites
- * distinguish their own commits from.
+ * The teammate identity authors the trunk commit by default, so the commit reads as someone
+ * else's work. A pushed trunk is someone else's work, and several suites distinguish their
+ * own commits from it.
  *
  * @param {CleanupScope} scope
  * @param {string} prefix
@@ -137,9 +136,9 @@ export function trunkRepository(
 }
 
 /**
- * Add a branch per commit above the current HEAD, bottom layer first.
+ * Adds a branch per commit above the current HEAD, bottom layer first.
  *
- * The shape nearly every operation is tested against: one commit, one branch, stacked.
+ * The shape that nearly every operation is tested against: one commit, one branch, stacked.
  * A layer's content defaults to its own branch name, which is enough whenever no
  * assertion reads the file.
  *
@@ -155,14 +154,14 @@ export function stackBranches(repo, layers, identity = ME) {
 }
 
 /**
- * The workflow this extension exists for: one commit per branch, three layers deep, with
- * trunk advanced past the fork point by someone else and a fourth branch cut from the
+ * The workflow that this extension exists for: one commit per branch, three layers deep,
+ * with trunk advanced past the fork point by someone else and a fourth branch forked from the
  * newer tip.
  *
- * Building it costs about a second of git, so the suites that use it share one copy per
- * file and pass `{ after }` rather than a test context. The two trunk commits come back
- * named, because `forkPoint` (where the stack was cut) and `newTrunkTip` (three commits
- * later) are what the base and ellipsis assertions are about.
+ * The build takes about a second of git, so the suites that use it share one copy per file
+ * and pass `{ after }` instead of a test context. The fixture returns the two trunk commits
+ * by name, because the base and ellipsis assertions are about `forkPoint` (where the stack
+ * forked) and `newTrunkTip` (three commits later).
  *
  * @param {CleanupScope} scope
  * @param {string} prefix
@@ -197,7 +196,7 @@ export function branchPerCommitStack(scope, prefix) {
     },
   ]);
 
-  // Trunk moves on by three merged pull requests while the stack sits where it was.
+  // Trunk advances by three merged pull requests while the stack stays where it was.
   run(repo, "git", ["switch", "-q", "main"]);
   for (let index = 1; index <= 3; index++) {
     commitFile(
@@ -211,7 +210,7 @@ export function branchPerCommitStack(scope, prefix) {
   run(repo, "git", ["push", "origin", "main"]);
   const newTrunkTip = shaOf(repo, "HEAD");
 
-  // A second stack cut from the newer tip, so one repository holds both a stale fork
+  // A second stack forked from the newer tip, so one repository holds both a stale fork
   // point and a current one.
   run(repo, "git", ["switch", "-qc", "hotfix"]);
   commitFile(repo, "hotfix.txt", "fix\n", "fix: urgent thing");
@@ -228,10 +227,10 @@ export function branchPerCommitStack(scope, prefix) {
 }
 
 /**
- * Clone `origin` again under `root`, as the teammate.
+ * Clones `origin` again under `root`, as the teammate.
  *
- * A branch cannot fall behind a remote it is the only one pushing to, so a second clone
- * is what makes `origin/main` the newer ref.
+ * A clone cannot fall behind a remote that only it pushes to, so a second clone makes
+ * `origin/main` the newer ref.
  *
  * @param {string} root
  * @param {string} origin
@@ -246,7 +245,7 @@ export function teammateClone(root, origin, name = "other") {
 }
 
 /**
- * Commit a file in the teammate's clone and push it to trunk.
+ * Commits a file in the teammate's clone and pushes it to trunk.
  *
  * @param {string} clone
  * @param {string} file
@@ -267,7 +266,7 @@ export const shaOf = (repo, ref) => run(repo, "git", ["rev-parse", ref]);
 export const statusOf = repo => run(repo, "git", ["status", "--porcelain"]);
 
 /**
- * The paths a commit changed, sorted so an assertion does not depend on git's order.
+ * The paths that a commit changed, sorted so that an assertion does not depend on git's order.
  *
  * @param {string} repo
  * @param {string} ref
@@ -307,10 +306,10 @@ export const branchShas = repo =>
   );
 
 /**
- * The scratch refs a rebase creates, of which a finished one leaves none.
+ * The scratch refs that a rebase creates. A finished rebase leaves none.
  *
- * Empty is the passing answer. A surviving marker draws a branch pill for a branch
- * nobody made, so every rebase test ends by reading this.
+ * An empty list passes. A leftover marker draws a branch pill for a branch that nobody made,
+ * so every rebase test ends by reading this list.
  *
  * @param {string} repo
  */
@@ -322,9 +321,9 @@ export const markerRefs = repo =>
   ]);
 
 /**
- * A controller, and each operation it finished as the Activity panel keeps it: its title, the
- * commands it ran, and why it failed. A reply carries none of that, so this is how a test reads
- * what an action ran.
+ * A controller, and each operation that it finished, as the Activity panel keeps it: its
+ * title, the commands it ran, and why it failed. A reply carries none of that, so a test reads
+ * here what an action ran.
  *
  * @param {Repository} repository
  */

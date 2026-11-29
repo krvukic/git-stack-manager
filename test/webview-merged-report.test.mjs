@@ -1,8 +1,8 @@
 /**
  * Which merged branches the automatic removal asks for, and what it reports afterwards.
  *
- * These functions take the host's branch list as an argument, which is what makes the choice
- * and the sentence assertable without rendering a tree.
+ * These functions take the host's branch list as an argument, so the tests can assert the
+ * choice and the sentence without rendering a tree.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -30,7 +30,7 @@ test("only branches with no reason count as ready", () => {
   );
 });
 
-test("the message names each branch that went", () => {
+test("the message names each branch that was deleted", () => {
   assert.equal(
     describeMergedDeletion(["a", "b"]),
     "Deleted merged branches a, b ✓"

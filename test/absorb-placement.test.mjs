@@ -2,19 +2,19 @@
  * Absorb placement tests, ported from Sapling's behavioural specification:
  * https://github.com/facebook/sapling/blob/main/eden/scm/tests/test-absorb-filefixupstate.py
  *
- * The cases are reconstructed from that table rather than copied — Sapling is
- * GPL-2.0 and this project is MIT. Each line is encoded as a single character, so
- * a whole stack fits in a string like `"1"`/`"12"`/`"123"` and every edge case is
- * one short assertion. Passing this table is what makes an implementation
- * *behaviourally* absorb rather than merely absorb-shaped.
+ * The cases are reconstructed from that table and not copied, because Sapling is GPL-2.0 and
+ * this project is MIT. Each line is encoded as a single character, so a whole stack fits in a
+ * string like `"1"`/`"12"`/`"123"` and every edge case is one short assertion. An
+ * implementation that passes this table behaves like Sapling's absorb, and does not only
+ * resemble it.
  *
- * The cases that must be no-ops matter as much as the ones that absorb. A tool
- * that folds an ambiguous hunk into the newest commit — which is what most git
- * ports do — passes the positive cases and fails these.
+ * The cases that must be no-ops matter as much as the ones that absorb. Most git ports fold an
+ * ambiguous hunk into the newest commit. Such a tool passes the positive cases and fails
+ * these.
  *
- * If a case here starts failing after a change to `absorbPlacement`, the
- * behaviour has diverged from upstream; that module's header explains when
- * re-reading upstream is worthwhile.
+ * A case here that starts failing after a change to `absorbPlacement` means that the
+ * behaviour has diverged from upstream. That module's header explains when re-reading
+ * upstream is worthwhile.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -32,10 +32,10 @@ const lines = (/** @type {string} */ text) => [...text];
 const text = (/** @type {string[]} */ list) => list.join("");
 
 /**
- * Build stack contents from per-line revision membership, mirroring the Python
- * `buildcontents`: `[["1",[1,2,3]], ["2",[2,3]]]` means line "1" exists in revs
- * 1-3 and "2" in revs 2-3. Returns one content string per revision, revision 0
- * being the empty immutable base.
+ * Builds stack contents from per-line revision membership, as the Python `buildcontents`
+ * does. `[["1",[1,2,3]], ["2",[2,3]]]` means that line "1" exists in revisions 1-3 and "2" in
+ * revisions 2-3. Returns one content string per revision. Revision 0 is the empty immutable
+ * base.
  *
  * @param {Array<[string, number[]]>} spec
  * @returns {string[]}
@@ -56,8 +56,8 @@ function buildContents(spec) {
 }
 
 /**
- * Run absorb over `stack` with `workingCopy` as the edited tip, and assert the
- * resulting per-commit contents. `stack[0]` is the immutable base.
+ * Runs absorb over `stack` with `workingCopy` as the edited tip, and asserts the resulting
+ * contents of each commit. `stack[0]` is the immutable base.
  *
  * @param {string[]} stack
  * @param {string} workingCopy
@@ -75,7 +75,7 @@ function assertAbsorb(stack, workingCopy, expected, message = "") {
 }
 
 /**
- * The stack is unchanged: every hunk was declined.
+ * Asserts that the stack is unchanged, which means that absorb declined every hunk.
  *
  * @param {string[]} stack
  * @param {string} workingCopy
@@ -85,7 +85,7 @@ const assertNoOp = (stack, workingCopy, message) =>
   assertAbsorb(stack, workingCopy, stack, message);
 
 /** Upstream case 0: a single commit, so every line has the same owner. */
-test("a lone commit absorbs any replacement, whatever the line count", () => {
+test("absorb places any replacement in a lone commit, whatever the line count", () => {
   const case0 = ["", "11"];
   for (const workingCopy of ["", "2", "22", "222"]) {
     assertAbsorb(
@@ -104,26 +104,26 @@ const case1 = buildContents([
   ["3", [3]],
 ]);
 
-test("a 1:1 replacement sends each line to the commit that introduced it", () => {
+test("absorb places each line of a 1:1 replacement in the commit that introduced it", () => {
   assert.deepEqual(case1, ["", "1", "12", "123"]);
   assertAbsorb(case1, "abc", ["", "a", "ab", "abc"]);
   assertAbsorb(case1, "a2c", ["", "a", "a2", "a2c"], "middle line left alone");
   assertAbsorb(case1, "1b3", ["", "1", "1b", "1b3"]);
 });
 
-test("a replacement of a different size is declined", () => {
-  // Neither 1:1 nor a pure deletion, and it spans three owners.
+test("absorb declines a replacement of a different size", () => {
+  // The replacement is neither 1:1 nor a pure deletion, and it spans three owners.
   assertNoOp(case1, "abcd");
   assertNoOp(case1, "ab");
 });
 
-test("deletions split across the commits that own each line", () => {
+test("absorb splits a deletion across the commits that own its lines", () => {
   assertAbsorb(case1, "", ["", "", "", ""], "everything deleted");
   assertAbsorb(case1, "1", ["", "1", "1", "1"]);
   assertAbsorb(case1, "13", ["", "1", "1", "13"]);
 });
 
-test("an insertion at either boundary absorbs into its single neighbour", () => {
+test("an insertion at either end of the file goes to the commit that owns its neighbour", () => {
   assertAbsorb(
     case1,
     "123c",
@@ -145,22 +145,22 @@ const case2 = buildContents([
   ["33", [1, 2]],
 ]);
 
-test("a hunk spanning a mid-stack deletion is declined", () => {
+test("absorb declines a hunk that spans a mid-stack deletion", () => {
   assert.deepEqual(case2, ["", "112233", "1133"]);
-  // This is the case `git blame` cannot see: the two "1" lines and the two "3"
-  // lines look adjacent at the tip, but rev 2 deleted the "2"s between them.
-  // Absorbing across that seam would resurrect them.
+  // `git blame` cannot see this case. The two "1" lines and the two "3" lines look adjacent at
+  // the tip, but revision 2 deleted the "2" lines between them. An absorb across that seam
+  // would bring the deleted lines back.
   assertNoOp(case2, "aaa");
 });
 
-test("a 1:1 replacement across the deletion seam is still allowed", () => {
-  // Equal line counts means each line goes to its own owner, so no line crosses
-  // the seam and the gap check does not apply.
+test("absorb still places a 1:1 replacement across the deletion seam", () => {
+  // With equal line counts, each line goes to its own owner, so no line crosses the seam and
+  // the gap check does not apply.
   assertAbsorb(case2, "aaaa", ["", "aa22aa", "aaaa"]);
 });
 
 /**
- * Upstream case 3: revision 3 puts back the line revision 2 removed, so a line's owner is
+ * Upstream case 3: revision 3 removes the line that revision 2 added, so a line's owner is
  * not simply the newest commit that mentions it.
  */
 const case3 = buildContents([
@@ -174,25 +174,25 @@ test("a reverted line stays reverted in the commit that owned it", () => {
   assertAbsorb(case3, "ab", ["", "ab", "a2b", "ab"]);
 });
 
-test("edits that do not map onto the reverted stack are declined", () => {
+test("absorb declines edits that do not map onto the reverted stack", () => {
   assertNoOp(case3, "a");
   assertNoOp(case3, "abc");
 });
 
-test("lines owned by the base survive a delete-everything edit", () => {
+test("deleting the whole file keeps the lines that the base owns", () => {
   // Upstream case 4, the immutable base: element 0 is a real base commit rather than the
-  // empty file every case above starts from. Deleting the whole file can only remove what
+  // empty file that every case above starts from. Deleting the whole file can only remove what
   // the stack added, so the base's own lines stay and the base is never rewritten.
   const case4 = ["1357", "0125678"];
   assertAbsorb(case4, "", ["1357", "157"]);
 });
 
 /** Upstream case 5: an empty file, where there is no line to own. */
-test("an empty stack absorbs nothing", () => {
+test("absorb places nothing when the stack has no line to own", () => {
   assertNoOp([""], "1");
 });
 
-test("declined hunks are reported with a reason rather than applied silently", () => {
+test("absorb reports a declined hunk with its reason, and does not apply it", () => {
   const revisions = case2.map(lines);
   const map = buildOwnerMap(revisions, diffLines);
   const hunks = diffLines(
@@ -210,9 +210,9 @@ test("declined hunks are reported with a reason rather than applied silently", (
 });
 
 /**
- * Carrying an absorbed change into a commit above the stack, which holds its own copy of the file.
- * Each character is a line: `before` and `after` are the fork commit's copy either side of the
- * absorb, and the third argument is the later commit's copy.
+ * Carries an absorbed change into a commit above the stack, which holds its own copy of the
+ * file. Each character is a line. `before` and `after` are the fork commit's copy on either
+ * side of the absorb, and the third argument is the later commit's copy.
  *
  * @param {string} before
  * @param {string} after

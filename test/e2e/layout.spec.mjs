@@ -1,21 +1,21 @@
 /**
- * Geometry: every measurement a reader can drag, the row heights under them, and the Config
- * choices that move both.
+ * Geometry: every measurement that a reader can drag, the row heights under them, and the
+ * Config choices that move both.
  *
- * Measured rather than photographed, for two reasons. A resize is a number, and a
- * screenshot of a 480px panel and a 500px one differ by nothing a reviewer would trust
- * themselves to spot. More importantly the sign is the bug worth guarding: the panel sits on
- * the right, so leftward travel must WIDEN it, and an inverted subtract still produces a
- * plausible-looking panel. Every drag here asserts a direction, not just a change.
+ * These tests measure and do not photograph, for two reasons. A resize is a number, and a
+ * reviewer cannot reliably see the difference between a picture of a 480px panel and a picture
+ * of a 500px one. More importantly, the sign is the bug worth guarding against. The panel is
+ * on the right, so leftward travel must WIDEN it, and an inverted subtraction still produces a
+ * panel that looks plausible. Every drag here asserts a direction, not just a change.
  *
- * Each measurement is dragged, then looked for again somewhere it could have been lost:
- * after a reload, and after selecting another commit. The second is not a duplicate of the
- * first — the commit panel is keyed on the sha, so a click replaces the element a height or
- * width was applied to, and a value kept only in the DOM disappears there while surviving
- * every reload.
+ * Each test drags a measurement, then checks it again in a place where it could have been
+ * lost: after a reload, and after selecting another commit. The second check does not
+ * duplicate the first. The commit panel is keyed on the sha, so a click replaces the element
+ * that held a height or width. A value kept only in the DOM is lost on that click, although it
+ * holds across every reload.
  *
- * The pictures that remain are of layouts a number cannot describe — every subject on one
- * left edge, or a wrapped row that has grown instead of overprinting its neighbour.
+ * The pictures that remain show layouts that a number cannot describe: every subject on one
+ * left edge, or a wrapped row that grew and did not print over its neighbour.
  */
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -35,12 +35,12 @@ import {
 } from "./fixtures/interactions.mjs";
 
 /**
- * The bounds under test, declared in `media/app.html`, whose comment records how each was
- * measured.
+ * The bounds under test. `src/webview/model/sidebarWidth.mts` declares them, and its comment
+ * records how each was measured.
  *
- * Repeating the numbers here would let the two drift; the tests assert the behaviour at each
- * end instead — pinned, since a clamp is exactly the kind of value that gets loosened by
- * accident.
+ * Repeating the numbers here would let the two copies drift apart. The tests assert the
+ * behaviour at each end instead. Each end is pinned, because a clamp is the kind of value that
+ * someone loosens by accident.
  */
 const SIDEBAR_MIN_WIDTH = 340;
 const SIDEBAR_MAX_WIDTH = 640;
@@ -68,9 +68,9 @@ test("dragging the handle left widens the sidebar and right narrows it", async (
   const opened = await sidebarWidth(smartlog);
   expect(opened).toBe(SIDEBAR_DEFAULT_WIDTH);
 
-  // Left by 120 must land within a pixel of 120 wider. An inverted sign would give
-  // 260 — outside this window in the correct direction, so the assertion catches it
-  // rather than merely noticing that something moved.
+  // A drag left by 120 must end within a pixel of 120 wider. An inverted sign would give
+  // 260, which is outside that window. So the assertion catches a wrong direction, and does
+  // not merely notice that something moved.
   const widened = await dragHandle(smartlog, -120);
   expect(widened).toBeGreaterThan(opened);
   expect(Math.abs(widened - (opened + 120))).toBeLessThanOrEqual(1);
@@ -84,8 +84,8 @@ test("dragging far past either bound stops at the clamp", async ({
   smartlog,
 }) => {
   await selectCommit(smartlog, COMMIT_WITH_FILES);
-  // 1400px wide viewport, so the viewport term of the clamp is not the binding one
-  // here; a narrow window is covered below.
+  // The viewport is 1400px wide, so the viewport term of the clamp does not bind here. A
+  // test below covers a narrow window.
   expect(await dragHandle(smartlog, -1200, 8)).toBe(SIDEBAR_MAX_WIDTH);
   expect(await dragHandle(smartlog, 1200, 8)).toBe(SIDEBAR_MIN_WIDTH);
 });
@@ -97,23 +97,23 @@ test("a narrow window clamps the sidebar so the tree keeps room", async ({
   await dragHandle(smartlog, -1200, 8);
   expect(await sidebarWidth(smartlog)).toBe(SIDEBAR_MAX_WIDTH);
 
-  // 800px cannot hold a 640px panel and a readable tree, so the ceiling has to
-  // follow the window down — and the tree must keep its own floor. Polled, not read
-  // once: the renderer dispatches `resize` after the protocol call returns, so a
-  // single read races the handler and passes or fails by timing.
+  // 800px cannot hold a 640px panel and a readable tree, so the ceiling has to come down
+  // with the window, and the tree must keep its own floor. The width is polled, not read
+  // once. The renderer dispatches `resize` after the protocol call returns, so a single read
+  // races the handler and passes or fails by timing.
   await smartlog.setViewportSize({ width: 800, height: 1000 });
   await expect
     .poll(() => sidebarWidth(smartlog))
     .toBeLessThan(SIDEBAR_MAX_WIDTH);
   expect((await boxOf(smartlog, "#tree")).width).toBeGreaterThan(300);
 
-  // Widening again restores the choice: the narrow window clamped the applied
-  // width without overwriting what was asked for.
+  // Widening the window again restores the choice. The narrow window clamped the applied
+  // width and did not overwrite the width that the reader chose.
   await smartlog.setViewportSize({ width: 1400, height: 1000 });
   await expect.poll(() => sidebarWidth(smartlog)).toBe(SIDEBAR_MAX_WIDTH);
 });
 
-test("the sidebar width survives a reload", async ({ smartlog }) => {
+test("the sidebar width holds across a reload", async ({ smartlog }) => {
   await selectCommit(smartlog, COMMIT_WITH_FILES);
   const dragged = await dragHandle(smartlog, -140);
   expect(dragged).toBeGreaterThan(SIDEBAR_DEFAULT_WIDTH);
@@ -129,9 +129,9 @@ test("selecting another commit keeps the width the drag set", async ({
   await selectCommit(smartlog, COMMIT_WITH_FILES);
   const dragged = await dragHandle(smartlog, -100);
 
-  // `select()` rewrites `sidebar.innerHTML`, which replaces the children and leaves
-  // the element's own inline width alone. Asserted rather than assumed, because a
-  // future rewrite that replaced the element instead would silently reset it.
+  // `select()` rewrites `sidebar.innerHTML`, which replaces the children and leaves the
+  // element's own inline width alone. The test asserts that and does not assume it, because
+  // a later rewrite that replaced the element would reset the width with no error.
   await selectCommit(smartlog, "feat(pad): add padStart");
   expect(await sidebarWidth(smartlog)).toBe(dragged);
 });
@@ -154,8 +154,8 @@ test("arrow keys nudge the width while the handle has focus, and Home restores i
   await smartlog.keyboard.press("Home");
   expect(await sidebarWidth(smartlog)).toBe(SIDEBAR_DEFAULT_WIDTH);
 
-  // The same arrows still walk commit rows once focus is elsewhere: the handle's
-  // handler stops the event, so it must not be reachable from the tree.
+  // The same arrows still move the selection between commit rows once focus is elsewhere.
+  // The handle's handler stops the event, so a key pressed on the tree must not reach it.
   const beforeNavigation = present(
     await smartlog.locator("#sidebar h3").textContent(),
     "the sidebar heading before navigating"
@@ -176,13 +176,13 @@ test("dragging across the tree resizes without selecting commit text", async ({
   const y = handle.y + handle.height / 2;
   await smartlog.mouse.move(handle.x + handle.width / 2, y);
   await smartlog.mouse.down();
-  // Well past the handle and over the commit rows, which is where a missing
-  // `user-select` shows up as highlighted subjects.
+  // The pointer goes well past the handle and over the commit rows, where a missing
+  // `user-select` shows as highlighted subjects.
   for (const step of [80, 180, 280, 380]) {
     await smartlog.mouse.move(handle.x - step, y);
   }
-  // The capture keeps the drag alive off the handle; without it the width would
-  // have stopped following the pointer by now.
+  // Pointer capture keeps the drag going after the pointer leaves the handle. Without it,
+  // the width would have stopped following the pointer by now.
   expect(await sidebarWidth(smartlog)).toBeGreaterThan(SIDEBAR_DEFAULT_WIDTH);
   await smartlog.mouse.up();
 
@@ -190,13 +190,14 @@ test("dragging across the tree resizes without selecting commit text", async ({
 });
 
 /**
- * The changes overlay's width: the same gesture on a box that is centred rather than docked.
+ * The changes overlay's width: the same gesture on a box that is centred, not docked.
  *
- * Centring is what earns this its own set. Each edge carries the far one with it, so a drag
- * changes the width by twice its travel, and the two edges answer one arrow key in opposite
- * directions. An edge wired with the wrong sign still produces a plausible overlay — it just
- * grows when the reader meant to shrink it — so every gesture here asserts a direction and a
- * magnitude, and that the box stayed centred afterwards.
+ * The overlay has its own set of tests because it is centred. The far edge moves the same
+ * distance the other way, so a drag changes the width by twice its travel, and one arrow key
+ * changes the width in opposite directions on the two edges. An edge wired with the wrong
+ * sign still produces a plausible overlay, which grows when the reader meant to shrink it. So
+ * every gesture here asserts a direction, a magnitude, and that the box stayed centred
+ * afterwards.
  */
 const CHANGES_DEFAULT_WIDTH = 1064;
 const CHANGES_MIN_WIDTH = 520;
@@ -205,7 +206,7 @@ const CHANGES_MAX_WIDTH = 1304;
 const CHANGES_KEYBOARD_STEP = 32;
 
 /**
- * Open a commit's read-only diff, which is what carries the resize edges.
+ * Open a commit's read-only diff, which has the resize edges.
  *
  * @param {import("@playwright/test").Page} page
  * @param {string} [subject]
@@ -218,7 +219,7 @@ async function openChanges(page, subject = COMMIT_WITH_FILES) {
 }
 
 /**
- * Where the middle of the overlay sits, rounded to a pixel.
+ * The horizontal position of the overlay's middle, rounded to a pixel.
  *
  * @param {import("@playwright/test").Page} page
  */
@@ -234,15 +235,15 @@ test("dragging either edge resizes the overlay about its centre", async ({
   expect(await changesWidth(smartlog)).toBe(CHANGES_DEFAULT_WIDTH);
   expect(await changesCentre(smartlog)).toBe(700);
 
-  // 100px of travel on the left edge is 200px of width, not 100: the right edge moves the
+  // 100px of travel on the left edge is 200px of width, not 100. The right edge moves the
   // same distance the other way.
   expect(await dragChangesEdge(smartlog, "left", -100)).toBe(
     CHANGES_DEFAULT_WIDTH + 200
   );
   expect(await changesCentre(smartlog)).toBe(700);
 
-  // The same leftward travel on the right edge narrows it by the same amount. A shared sign
-  // would show up here as an overlay that only ever grows.
+  // The same leftward travel on the right edge narrows the overlay by the same amount. A
+  // shared sign would show here as an overlay that only ever grows.
   expect(await dragChangesEdge(smartlog, "right", -100)).toBe(
     CHANGES_DEFAULT_WIDTH
   );
@@ -253,28 +254,28 @@ test("dragging an edge far past a bound stops at the clamp", async ({
   smartlog,
 }) => {
   await openChanges(smartlog);
-  // 1200px of width each way from a 1064px start, so both bounds are overshot rather than
-  // merely reached.
+  // Each drag asks for 1200px of width from a 1064px start, so it overshoots the bound and
+  // does not merely reach it.
   expect(await dragChangesEdge(smartlog, "left", -600, 8)).toBe(
     CHANGES_MAX_WIDTH
   );
   expect(await dragChangesEdge(smartlog, "left", 600, 8)).toBe(
     CHANGES_MIN_WIDTH
   );
-  // The clamp still leaves the tree visible on both sides, which is the point of an inset
-  // overlay rather than a full-screen one.
+  // The clamp still leaves the tree visible on both sides, which is the reason for an inset
+  // overlay and not a full-screen one.
   expect(await changesCentre(smartlog)).toBe(700);
 });
 
-test("the overlay width carries across a reload and every later diff", async ({
+test("the overlay width holds across a reload and for every later diff", async ({
   smartlog,
 }) => {
   await openChanges(smartlog);
   const dragged = await dragChangesEdge(smartlog, "left", -80);
   expect(dragged).toBe(CHANGES_DEFAULT_WIDTH + 160);
 
-  // A fresh page and another commit's diff: the width is how wide the reader wants code, so
-  // neither the reload nor the sha may reset it.
+  // This is a new page and another commit's diff. The width is how wide the reader wants
+  // code to be, so neither the reload nor the sha may reset it.
   await reopen(smartlog);
   await openChanges(smartlog, "feat(pad): add padStart");
   expect(await changesWidth(smartlog)).toBe(dragged);
@@ -290,7 +291,7 @@ test("arrow keys move the focused edge, and Home restores the default width", as
     CHANGES_DEFAULT_WIDTH + CHANGES_KEYBOARD_STEP
   );
 
-  // ← moves whichever edge holds focus, so on the right edge it narrows.
+  // ← moves whichever edge holds focus, so on the right edge it narrows the overlay.
   await smartlog.locator("#changes-edge-right").focus();
   await smartlog.keyboard.press("ArrowLeft");
   expect(await changesWidth(smartlog)).toBe(CHANGES_DEFAULT_WIDTH);
@@ -300,23 +301,24 @@ test("arrow keys move the focused edge, and Home restores the default width", as
   await smartlog.keyboard.press("Home");
   expect(await changesWidth(smartlog)).toBe(CHANGES_DEFAULT_WIDTH);
 
-  // Escape still closes the diff: the edge stops the arrows it handles, not every key.
+  // Escape still closes the diff. The edge stops the arrow keys that it handles, not every key.
   await smartlog.keyboard.press("Escape");
   await expect(smartlog.locator("#changes.open")).toBeHidden();
 });
 
 /**
- * A message box's height — the one measurement whose gesture belongs to the browser.
+ * A message box's height, the one measurement whose gesture the browser handles.
  *
- * The grip is a textarea's own, so nothing the app listens to fires: the height arrives as an
- * inline style the browser writes, and a `ResizeObserver` is what notices. That makes the
- * restore the interesting half. Each height is dragged once and then looked for in the places
- * it could be lost — another commit, a reload, and a form that measures zero while closed.
+ * The grip is the textarea's own, so the drag fires no event that the app listens to. The
+ * browser writes the height as an inline style, and a `ResizeObserver` notices it. So the
+ * restore is the part worth testing. Each test drags a height once, then checks it in the
+ * places where it could be lost: another commit, a reload, and a form that measures zero
+ * while closed.
  */
 const DESCRIPTION_MIN_HEIGHT = 110;
 const COMMIT_BODY_MIN_HEIGHT = 64;
 
-test("a dragged description height outlives the commit it was dragged on", async ({
+test("a dragged description height holds on another commit and across a reload", async ({
   smartlog,
 }) => {
   await selectCommit(smartlog, COMMIT_WITH_FILES);
@@ -325,10 +327,10 @@ test("a dragged description height outlives the commit it was dragged on", async
   const dragged = await dragGrip(smartlog, "#msg-body", 90);
   expect(dragged).toBeGreaterThan(DESCRIPTION_MIN_HEIGHT + 60);
 
-  // The panel is keyed on the sha, so this click replaces the textarea the drag resized. A
-  // height held only on that element goes back to 110 here, which is what the reader reported.
-  // The click also unmounts the observer, whose cleanup writes the pending height — so the
-  // reload below reads a value that is already stored rather than racing the debounce.
+  // The panel is keyed on the sha, so this click replaces the textarea that the drag resized.
+  // A height held only on that element goes back to 110 here, which is what the reader
+  // reported. The click also unmounts the observer, whose cleanup writes the pending height.
+  // So the reload below reads a value that is already stored, and does not race the debounce.
   await selectCommit(smartlog, "feat(pad): add padStart");
   expect(await heightOf(smartlog, "#msg-body")).toBe(dragged);
 
@@ -348,15 +350,16 @@ test("the draft description keeps its height through a closed commit form", asyn
   );
   await reopen(smartlog);
   await smartlog.locator("#btn-commit").click();
-  // Its own floor, lower than the commit panel's: a draft body is often left empty.
+  // The draft body has its own floor, lower than the commit panel's, because a draft body is
+  // often left empty.
   expect(await heightOf(smartlog, "#commit-body")).toBe(COMMIT_BODY_MIN_HEIGHT);
 
   const dragged = await dragGrip(smartlog, "#commit-body", 60);
   expect(dragged).toBeGreaterThan(COMMIT_BODY_MIN_HEIGHT + 40);
 
   // Cancel hides the form and leaves it mounted, so the box now measures zero. Storing that
-  // zero would restore a collapsed box on the next visit, and the wait gives the debounce
-  // every chance to do it before the reload proves it did not.
+  // zero would restore a collapsed box on the next visit. The wait gives the debounce time
+  // to store it, and the reload then proves that it did not.
   await smartlog.locator("#btn-commit-cancel").click();
   await expect(smartlog.locator("#commit-body")).toBeHidden();
   await smartlog.waitForTimeout(250);
@@ -369,10 +372,10 @@ test("the draft description keeps its height through a closed commit form", asyn
 /**
  * Config settings and the legend, driven through the real UI.
  *
- * The unit tests already assert the custom properties and the body class. What only a
- * browser can show is that the choices survive a reload and that the layout they produce is
- * legible — hence a picture of each, and a measurement that the pills-right mode really does
- * put every subject on one left edge, which is the point of it.
+ * The unit tests already assert the custom properties and the body class. Only a browser can
+ * show that the choices hold across a reload, and that the layout they produce is legible. So
+ * these tests take a picture of each layout. They also measure that the pills-right mode puts
+ * every subject on one left edge, which is its purpose.
  */
 test("the legend explains the badges the tree is drawing", async ({
   smartlog,
@@ -381,17 +384,18 @@ test("the legend explains the badges the tree is drawing", async ({
   await smartlog.locator("#btn-help").click();
   await expect(smartlog.locator("#help")).toHaveClass(/open/);
   await expect(smartlog.locator("#btn-help")).toHaveText("Hide help");
-  // The drawer, not the legend's own box: the drawer scrolls, so the legend's box runs on
-  // behind the tree below it. The shortcuts beside the legend are in the same picture.
+  // The picture is of the drawer, not the legend's own box. The drawer scrolls, so the
+  // legend's box continues behind the tree below it. The shortcuts beside the legend are in
+  // the same picture.
   await snapshot("help", { locator: smartlog.locator("#help") });
 
-  // Opening the Config drawer has to close this one: both drop from the same edge.
+  // Opening the Config drawer has to close this one, because both open from the same edge.
   await smartlog.locator("#btn-config").click();
   await expect(smartlog.locator("#help")).not.toHaveClass(/open/);
   await expect(smartlog.locator("#config")).toHaveClass(/open/);
 });
 
-test("pills after the subject line every commit message up on one edge", async ({
+test("pills placed after the subject put every commit subject on one left edge", async ({
   smartlog,
   snapshot,
 }) => {
@@ -405,8 +409,8 @@ test("pills after the subject line every commit message up on one edge", async (
       ),
     ]);
 
-  // By default each row is indented to hug its own dot, so the subjects start at as
-  // many offsets as the graph has lanes. That is the thing this mode removes.
+  // By default each row is indented up to its own dot, so the subjects start at as many
+  // offsets as the graph has lanes. This mode removes those offsets.
   expect((await subjectLeftEdges()).length).toBeGreaterThan(1);
 
   await smartlog.locator("#btn-config").click();
@@ -417,7 +421,7 @@ test("pills after the subject line every commit message up on one edge", async (
   await snapshot("pills-after-subject");
 });
 
-test("a Config choice survives a reload", async ({ smartlog }) => {
+test("a Config choice holds across a reload", async ({ smartlog }) => {
   await smartlog.locator("#btn-config").click();
   await smartlog.locator('#seg-pillside button[data-side="right"]').click();
   await smartlog.locator("#rng-text").fill("17");
@@ -426,15 +430,15 @@ test("a Config choice survives a reload", async ({ smartlog }) => {
   await smartlog.reload();
   await smartlog.waitForSelector(".row");
 
-  // localStorage is the one store both hosts share, and the tree is rebuilt on every
-  // refresh — a per-session choice would be gone within seconds of being made.
+  // localStorage is the one store that both hosts share. The tree is rebuilt on every
+  // refresh, so a choice kept only for the session would be gone within seconds.
   await expect(smartlog.locator("body")).toHaveClass(/pills-right/);
   expect(
     await smartlog.evaluate(() =>
       document.documentElement.style.getPropertyValue("--text-font")
     )
   ).toBe("17px");
-  // The row grew with the text: the rail SVG is drawn to exactly this height.
+  // The row grew with the text. The rail SVG is drawn to exactly this height.
   expect(
     await smartlog.evaluate(() =>
       document.documentElement.style.getPropertyValue("--row-height")
@@ -446,8 +450,8 @@ test("a Config choice survives a reload", async ({ smartlog }) => {
  * Dimming other authors' commits, which the web host could not turn on while the choice was a
  * VS Code setting.
  *
- * The demo's `wrap-lines` branch has its one commit by a teammate, and the count is the
- * assertion: every row dimmed would read the same in a picture of that one row.
+ * The demo's `wrap-lines` branch has one commit, written by a teammate. The test asserts the
+ * count, because a picture of that one row would look the same if every row were dimmed.
  */
 test("the other-authors setting dims exactly the commits somebody else wrote", async ({
   smartlog,
@@ -473,8 +477,8 @@ test("the other-authors setting dims exactly the commits somebody else wrote", a
 /**
  * Lines changed, which git counts by diffing each commit.
  *
- * The request count is half of what this protects. A count that arrived with every model would
- * read the same on screen, and would run a diff of every commit on each file save.
+ * The request count is half of what this test protects. Counts that arrived with every model
+ * would look the same on screen, but would run a diff of every commit on each file save.
  */
 test("the lines-changed setting prints each commit's counts, from one request", async ({
   demoRepository,
@@ -503,7 +507,7 @@ test("the lines-changed setting prints each commit's counts, from one request", 
   );
   expect(requests).toBe(1);
 
-  // Against git's own summary of the same commit, so the pair cannot both be wrong.
+  // Checked against git's own summary of the same commit, so the pair cannot both be wrong.
   const summary = await demoRepository.git([
     "show",
     "--shortstat",
@@ -560,7 +564,8 @@ test("the date setting prints each commit's date beside its hash", async ({
     "the date's box"
   );
   expect(date.x).toBeGreaterThan(sha.x + sha.width);
-  // Beside it rather than under it, which a wrapped row would otherwise satisfy.
+  // On the same line as the hash, not under it. A wrapped row would otherwise satisfy the
+  // check above.
   expect(Math.abs(date.y - sha.y)).toBeLessThan(2);
   await snapshot("commit-dates");
 });
@@ -569,8 +574,8 @@ test("the date setting prints each commit's date beside its hash", async ({
  * The other half of the format, which the fixture's own commits can never show.
  *
  * A commit made during the test is the only way to reach the relative form end to end. The
- * assertion allows either wording a commit under a minute old can carry, so the machine's own
- * speed cannot fail it. It still pins the behaviour: recent work reads as an age, not as
+ * assertion allows either wording that a commit under a minute old can have, so a slow machine
+ * cannot fail it. The assertion still fixes the behaviour: recent work reads as an age, not as
  * today's date.
  */
 test("a commit made moments ago reads as an age, not a date", async ({
@@ -584,10 +589,10 @@ test("a commit made moments ago reads as an age, not a date", async ({
   await demoRepository.git(["checkout", "trim-utils"]);
   await writeFile(join(demoRepository.path, "NOW.md"), "fresh\n");
   await demoRepository.git(["add", "NOW.md"]);
-  // `--date=now` against the fixture's pinned `GIT_AUTHOR_DATE`, which every other git call
-  // here uses: a wall-clock date changes the sha, and a baseline that recorded one drifted
-  // until it failed. This test records no snapshot, and a pinned date is the one thing it
-  // cannot use, because the row reads the author date and an age needs a current one.
+  // `--date=now` overrides the fixture's pinned `GIT_AUTHOR_DATE`, which every other git call
+  // here uses. A wall-clock date changes the sha, and a baseline that recorded one drifted
+  // until it failed. This test records no snapshot, and it cannot use a pinned date, because
+  // the row reads the author date and an age needs a current one.
   await demoRepository.git([
     "commit",
     "--date=now",
@@ -604,7 +609,7 @@ test("a commit made moments ago reads as an age, not a date", async ({
   );
 });
 
-test("the date setting survives a reload", async ({ smartlog }) => {
+test("the date setting holds across a reload", async ({ smartlog }) => {
   await smartlog.locator("#btn-config").click();
   await smartlog.locator('#seg-showdate button[data-showdate="on"]').click();
   await expect(smartlog.locator("#tree .commitdate").first()).toBeVisible();
@@ -618,11 +623,11 @@ test("the date setting survives a reload", async ({ smartlog }) => {
 /**
  * Rows that overlap their neighbour, or whose content spills out of their own box.
  *
- * The bug behind this measurement is invisible to a unit test and easy to miss in a
- * screenshot: with the row height pinned, a wrapped second line rendered *outside* its own
- * box and printed straight over the row below, so pills crossed the next subject and both
- * became illegible. Hence a geometric assertion — no row may extend past its own box, and no
- * row may start before the previous one ends.
+ * A unit test cannot see the bug behind this measurement, and a screenshot makes it easy to
+ * miss. With the row height pinned, a wrapped second line rendered *outside* its own box and
+ * printed over the row below, so pills crossed the next subject and both became illegible. So
+ * the assertion is geometric: no row may extend past its own box, and no row may start before
+ * the previous one ends.
  *
  * @param {import("@playwright/test").Page} page
  */
@@ -630,8 +635,8 @@ async function rowGeometry(page) {
   return page.evaluate(() => {
     const rows = Array.from(document.querySelectorAll("#tree .row"), row => {
       const box = row.getBoundingClientRect();
-      // A row always carries a `.content`; an empty rect fails the overlap assertions
-      // below rather than the property read, which keeps the failure legible.
+      // A row always carries a `.content`. An empty rect fails the overlap assertions below
+      // and not the property read, which keeps the failure legible.
       const content = (
         row.querySelector(".content") ?? row
       ).getBoundingClientRect();
@@ -672,27 +677,27 @@ test("a starved tree keeps one row per line by default", async ({
   const { rows, overlaps, spilling } = await rowGeometry(smartlog);
   expect(overlaps).toBe(0);
   expect(spilling).toBe(0);
-  // Every row is the same height, which is what makes the column scannable: a subject
-  // that will not fit is truncated rather than reflowing the graph.
+  // Every row is the same height, which makes the column easy to scan. A subject that does
+  // not fit is truncated and does not reflow the graph.
   expect(new Set(rows.map(row => row.height)).size).toBe(1);
 
-  // Height alone does not prove it: a row can hold a fixed height while its children wrap
+  // Height alone does not prove it. A row can keep a fixed height while its children wrap
   // *inside* it and draw over the row below, which is exactly the bug. So this checks that
-  // every laid-out item shares one line.
+  // every laid-out item is on one line.
   //
-  // Items are compared against each other rather than against the row's top edge. The row
-  // centres them, so each one sits at its own offset from that edge — a smaller box further
-  // down — and a fixed tolerance from the top would have to be as large as the tallest item
-  // to pass, by which point it no longer detects a second line. Against each other the
-  // spread is the leading difference alone, a couple of pixels, while a wrapped row puts a
+  // The items are compared against each other, not against the row's top edge. The row
+  // centres them, so each one has its own offset from that edge, and a smaller box is further
+  // down. A fixed tolerance from the top would have to be as large as the tallest item to
+  // pass, and a tolerance that large no longer detects a second line. Against each other, the
+  // spread is only the difference in leading, a couple of pixels, while a wrapped row puts a
   // whole row-height between the two lines.
   //
-  // `.pillgroup` is skipped because it is `display: contents` in this mode — it has no box
-  // of its own, and the union of its children reads as a second line whether or not one
-  // exists. Measuring it was the trap here; its children are measured instead. An *empty*
-  // group contributes nothing either way, and has to be dropped rather than flattened: a
-  // box of zero height at the origin otherwise reads as an item hundreds of pixels above
-  // the row, which is a spread no threshold can tell from a real second line.
+  // `.pillgroup` is skipped because it is `display: contents` in this mode. It has no box of
+  // its own, and the union of its children reads as a second line whether or not one exists.
+  // Measuring the group was the mistake here, so the test measures its children. An *empty*
+  // group contributes nothing either way, and it has to be dropped, not flattened. A box of
+  // zero height at the origin otherwise reads as an item hundreds of pixels above the row,
+  // and no threshold can tell that spread from a real second line.
   const belowFirstLine = await smartlog.evaluate(
     () =>
       Array.from(document.querySelectorAll("#tree .row .content")).filter(
@@ -712,7 +717,7 @@ test("a starved tree keeps one row per line by default", async ({
   );
   expect(belowFirstLine).toBe(0);
 
-  // And the tree really is too narrow for its content, or none of the above means anything:
+  // The tree must also be too narrow for its content, or the checks above prove nothing. So
   // at least one subject has to be truncated.
   const truncated = await smartlog.evaluate(
     () =>
@@ -734,15 +739,16 @@ test("wrapping a starved tree grows the rows instead of overprinting the next on
   await smartlog.waitForTimeout(200);
 
   const { rows, overlaps, spilling } = await rowGeometry(smartlog);
-  // The whole point: content stays inside its own row, and rows still stack in order.
+  // The purpose of the mode: content stays inside its own row, and the rows still stack in
+  // order.
   expect(spilling).toBe(0);
   expect(overlaps).toBe(0);
-  // At least one row took a second line — otherwise this proves nothing about wrapping.
+  // At least one row took a second line. Otherwise this proves nothing about wrapping.
   expect(new Set(rows.map(row => row.height)).size).toBeGreaterThan(1);
   await snapshot("wrapped-rows");
 });
 
-test("the wrap choice survives a reload", async ({ smartlog }) => {
+test("the wrap choice holds across a reload", async ({ smartlog }) => {
   await smartlog.locator("#btn-config").click();
   await smartlog.locator('#seg-wraprows button[data-wrap="on"]').click();
   await expect(smartlog.locator("body")).toHaveClass(/wrap-rows/);
@@ -757,11 +763,11 @@ test("the wrap choice survives a reload", async ({ smartlog }) => {
 const LONG_BRANCH = "feature/a-branch-name-this-long";
 
 /**
- * The narrowest tree there is, holding a branch long enough to fill a row on its own.
+ * The narrowest possible tree, with a branch name long enough to fill a row on its own.
  *
- * 1080px of window is what leaves the tree at its 440px floor once the panel takes its 640px
- * maximum — the half-screen case. The default viewport cannot reach it: at 1400px the same
- * clamp stops the tree at 760px, which is wide enough that nothing here ever overflows.
+ * A 1080px window leaves the tree at its 440px floor once the panel takes its 640px maximum.
+ * That is the half-screen case. The default viewport cannot reach it. At 1400px the same clamp
+ * stops the tree at 760px, which is wide enough that nothing here overflows.
  *
  * @param {import("@playwright/test").Page} page
  * @param {{ git: (args: string[]) => Promise<string> }} repository
@@ -779,8 +785,8 @@ async function starveTreeWithLongBranch(page, repository) {
  * Rows whose content overflows the width the row gives it.
  *
  * Every assertion below is about what a *starved* row does, so each test calls
- * `starvedRowCount` first. On a tree with room to spare every one of them passes regardless,
- * and the default viewport is that tree.
+ * `starvedRowCount` first. On a tree with spare room, every one of those assertions passes
+ * whatever the code does, and the default viewport gives such a tree.
  *
  * @param {import("@playwright/test").Page} page
  */
@@ -796,10 +802,10 @@ function starvedRowCount(page) {
 /**
  * Goto on a starved row.
  *
- * It was the last item inside the clipped content, behind pills that cannot shrink, so a
- * narrow tree pushed it past the clip edge and there was no way left to check a branch out —
- * on 7 rows of 21 at this width. It now has a slot outside that content, which is also what
- * stops the wrapping mode giving it a line of its own.
+ * Goto was the last item inside the clipped content, after pills that cannot shrink. So a
+ * narrow tree pushed it past the clip edge, and the reader had no way left to check a branch
+ * out. That happened on 7 rows of 21 at this width. Goto now has a slot outside that content,
+ * which also stops the wrapping mode from giving it a line of its own.
  */
 test("a starved tree keeps every Goto inside its own row", async ({
   demoRepository,
@@ -817,7 +823,7 @@ test("a starved tree keeps every Goto inside its own row", async ({
         }
         const button = goto.getBoundingClientRect();
         const box = row.getBoundingClientRect();
-        // Past the row's right edge, or clipped to nothing — either way unclickable.
+        // Past the row's right edge, or clipped to nothing. Either way it cannot be clicked.
         return (
           Math.round(button.right) > Math.round(box.right) + 1 ||
           Math.round(button.width) === 0
@@ -830,11 +836,12 @@ test("a starved tree keeps every Goto inside its own row", async ({
 /**
  * Where a wrapped row's extra height came from.
  *
- * The Goto button is invisible until the row is hovered, and laid out either way. As the last
- * item inside the wrapping content it took a flex line to itself on 12 rows of 21, growing
- * each by one row-height of empty space. This test counts lines holding no visible item, which
- * needs no tolerance. A row's own height is a bad proxy, because a subject wrapping inside one
- * flex line makes that line legitimately taller than a row.
+ * The Goto button is invisible until the row is hovered, but it is laid out either way. As the
+ * last item inside the wrapping content, it took a flex line to itself on 12 rows of 21, and
+ * each of those rows grew by one row-height of empty space. This test counts the lines that
+ * hold no visible item, which needs no tolerance. A row's own height is a poor measure,
+ * because a subject that wraps inside one flex line makes that line correctly taller than a
+ * row.
  */
 test("wrapping gives no row a line that holds nothing visible", async ({
   demoRepository,
@@ -913,18 +920,18 @@ test("a wrapped row keeps its dot on the line its pills are on", async ({
       })
       .filter(offset => offset !== null);
   });
-  // Every row with a pill, or the measurement is of nothing.
+  // The test must have measured rows with a pill, or it measured nothing.
   expect(offsets.length).toBeGreaterThan(5);
   expect([...new Set(offsets)]).toEqual([0]);
 });
 
 /**
- * The character cap, which is the only thing that keeps a long branch name from taking the
- * row its commit message needed.
+ * The character cap, which is the only thing that stops a long branch name from taking the
+ * room that its commit message needs.
  *
- * Checked both ways round, because the row's own overflow clips a pill too. This measures the
- * same pill twice: unclipped with the cap off, clipped at the default. The cap is doing it, not
- * the width.
+ * The test checks both directions, because the row's own overflow clips a pill too. It
+ * measures the same pill twice: clipped at the default, and unclipped with the cap off. So the
+ * cap does the clipping, not the width.
  */
 test("the character cap clips a long branch pill, and the top of its range does not", async ({
   demoRepository,
@@ -936,7 +943,7 @@ test("the character cap clips a long branch pill, and the top of its range does 
   const clipped = () =>
     pill.evaluate(element => element.scrollWidth > element.clientWidth + 1);
   expect(await clipped()).toBe(true);
-  // The whole name is still one hover away, which is what makes clipping acceptable.
+  // A hover still shows the whole name, which makes the clipping acceptable.
   await expect(pill).toHaveAttribute("title", LONG_BRANCH);
 
   await smartlog.locator("#btn-config").click();

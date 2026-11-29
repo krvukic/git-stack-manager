@@ -1,9 +1,9 @@
 /**
  * One file in a list: its status letter, its path, and what you can do with it.
  *
- * Two shapes. A `pickable` row carries the checkbox that decides whether the change goes into
- * the next commit or amend; a plain row is a link to the file, which is the shape every commit's
- * file list takes.
+ * A row has one of two shapes. A `pickable` row carries the checkbox that sets whether the
+ * change goes into the next commit or amend. A plain row is a link to the file, and every
+ * commit's file list uses that shape.
  */
 import type { FileChange } from "#git/snapshot";
 import { classes } from "../classes";
@@ -16,21 +16,22 @@ import { Checkbox } from "./Checkbox";
 /**
  * The key that opens a file in a background tab, named once per load.
  *
- * `navigator` cannot change while the page lives, so the tooltips below hold the name rather
- * than recomputing it per row — a commit touching two hundred files renders two hundred of them.
+ * `navigator` cannot change while the page is loaded, so the tooltips below hold the name and
+ * do not recompute it per row. A commit that touches two hundred files renders two hundred
+ * tooltips.
  */
 const BACKGROUND_KEY = backgroundModifierName(navigator.userAgent);
 
-/** The shell every file row shares. `group/file` is what the hover actions watch. */
+/** The shell that every file row shares. The hover actions depend on `group/file`. */
 const FILE_ROW =
   "file group/file flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-0.75 hover:bg-card";
 
 /**
  * The status letter, coloured by what happened to the file.
  *
- * git's own vocabulary, in the colours the editor uses for it in its own Source Control view,
- * so a reader who knows one knows the other. `?` is an untracked file, which git reports
- * separately but which reads as an addition here.
+ * The letters are git's own, in the colours that the editor uses for them in its own Source
+ * Control view, so a reader who knows one knows the other. `?` is an untracked file, which git
+ * reports separately but which is coloured as an addition here.
  */
 const STATUS_COLOURS: Record<string, string> = {
   M: "text-mod",
@@ -66,9 +67,9 @@ function StatusLetter({
 /**
  * The path, truncated from the *left*.
  *
- * `direction: rtl` is what does that: a path that will not fit loses its leading directories
- * rather than its filename, which is the part a reader is looking for. `text-left` puts it back
- * against the left edge, which `rtl` would otherwise give up.
+ * `direction: rtl` does that. A path that does not fit loses its leading directories and keeps
+ * its filename, which is the part that a reader looks for. `text-left` aligns the path to the
+ * left edge again, because `rtl` alone would align it to the right.
  */
 function FilePath({ path, className }: { path: string; className?: string }) {
   return (
@@ -82,23 +83,25 @@ function FilePath({ path, className }: { path: string; className?: string }) {
 }
 
 /**
- * A working-copy row: the checkbox that decides whether the change goes into the next commit or
- * amend, then what to do with the change — choose some of its lines, read it, or throw it away.
+ * A working-copy row. It starts with the checkbox that sets whether the change goes into the
+ * next commit or amend. The actions on the change follow: choose some of its lines, read it, or
+ * discard it.
  *
  * Clicking the row selects nothing and opens nothing. The whole row used to be one target for
- * ticking, which made a diff icon beside it a click the pointer had to land on precisely; keeping
- * the toggles on the box and the status letter is what leaves the rest of the row free.
+ * ticking, so a click on the diff icon beside it had to be precise. Only the box and the status
+ * letter toggle the tick, which leaves the rest of the row free.
  *
  * The icons stay on screen, unlike a commit's row, where hovering reveals them. A commit's row
- * opens its own diff on a plain click, so its icons are a shortcut to something already reachable;
- * here the icon is the only way in, and a control that appears only under the pointer is one a
- * reader has to sweep the rows to find.
+ * opens its own diff on a plain click, so its icons are a shortcut to something already
+ * reachable. Here the icon is the only way to open the diff, and a reader would have to move the
+ * pointer over the rows to find a control that appears only on hover.
  *
  * ± opens the changes overlay even where ⇄ opens the editor's diff, because the editor's diff has
  * no boxes to tick.
  *
- * The icons follow the path rather than sitting at the panel's far edge, and are a size up from a
- * commit row's: on a wide panel the edge was too far from the name to read as the file's controls.
+ * The icons follow the path and are not at the panel's far edge, and they are one size larger
+ * than a commit row's. On a wide panel the edge was too far from the name for the icons to read
+ * as the file's controls.
  */
 export function PickableFileRow({
   file,
@@ -168,17 +171,17 @@ export function PickableFileRow({
 }
 
 /**
- * Throw one change away — the icon Source Control puts in the same place, for the same reason: a
- * change you did not mean to make is per-file, and the alternative was a terminal.
+ * Discards one change. Source Control puts the same icon in the same place, for the same reason:
+ * a change that you did not mean to make is per-file, and the alternative was a terminal.
  *
- * Its own component rather than a third `kind` on `FileAction`, because the two openers read the
- * modifier and this must not. There is no quieter variant of deleting someone's work, so the
- * click always goes through the confirmation the caller opens.
+ * This is a component of its own and not a third `kind` on `FileAction`, because the two openers
+ * read the modifier and this button must not. Deleting someone's work has no quieter variant,
+ * so the click always goes through the confirmation that the caller opens.
  *
- * Shown without hovering, unlike the openers. Hidden, it was a control a reader had to find by
- * sweeping the pointer across rows, which is not how anyone looks for a way to undo an edit. The
- * ✕ and the deletion colour on hover carry the warning the hiding was standing in for, and the
- * confirmation dialog is what actually guards the click.
+ * The button shows without hovering, unlike the openers. While it was hidden, a reader had to
+ * find it by moving the pointer across the rows, and nobody looks for a way to undo an edit
+ * that way. The ✕ and the deletion colour on hover give the warning that hiding the button was
+ * meant to give, and the confirmation dialog is the actual guard on the click.
  */
 function DiscardAction({ onDiscard }: { onDiscard: () => void }) {
   const description = "Discard this change, restoring the file";
@@ -201,14 +204,15 @@ function DiscardAction({ onDiscard }: { onDiscard: () => void }) {
 }
 
 /**
- * Per-file actions live on the row, revealed on hover — the way Sapling puts "open diff" beside
- * each file and Source Control puts its icons in the row's gutter. A header button acting on a
- * "selected" file meant clicking one thing to aim and another to fire, and the aiming click
- * already opened a tab.
+ * The per-file actions are on the row and appear on hover, the way Sapling puts "open diff"
+ * beside each file and Source Control puts its icons in the row's gutter. A header button that
+ * acted on a "selected" file took two clicks, one to select the file and one to act, and the
+ * first click already opened a tab.
  *
- * All three openings — the row, the diff icon, the file icon — read the modifier, so holding it
- * leaves the new tab behind this panel: reading three files means three clicks, and an editor that
- * takes focus on each one sends the reader back here between them.
+ * All three ways to open a file read the modifier: the row, the diff icon, and the file icon.
+ * Holding the modifier opens the new tab behind this panel. Reading three files takes three
+ * clicks, and an editor that took focus on each click would make the reader return here between
+ * them.
  */
 export function CommitFileRow({
   file,
@@ -225,8 +229,8 @@ export function CommitFileRow({
     <div
       className={classes(FILE_ROW, "relative")}
       data-path={file.path}
-      // The row itself runs whichever shortcut the Config drawer chose, so a plain click keeps
-      // working for anyone who does not go looking for the icons.
+      // The row itself runs the shortcut chosen in the Config drawer, so a plain click still
+      // works for a reader who does not look for the icons.
       onClick={event => {
         const background = opensInBackground(event, navigator.userAgent);
         if (fileClick === "diff") {
@@ -253,11 +257,11 @@ export function CommitFileRow({
 }
 
 /**
- * One of a row's actions, revealed on hover unless the caller keeps it on screen.
+ * One of a row's actions, shown on hover unless `alwaysVisible` keeps it on screen.
  *
- * Glyphs rather than words because the row is a file path first: a pair of labelled buttons per
- * row would take more width than the paths they belong to. Each still carries its own
- * description, which the tooltip layer shows on hover.
+ * The actions are glyphs and not words, because the row is mainly a file path. A pair of
+ * labelled buttons per row would take more width than the paths they belong to. Each glyph still
+ * carries its own description, which the tooltip layer shows on hover.
  */
 function FileAction({
   kind,
@@ -280,12 +284,12 @@ function FileAction({
       aria-label={description}
       data-tip={description}
       onClick={(event: React.MouseEvent) => {
-        // The row has its own click, and it would fire straight after this one.
+        // The row has its own click handler, which would run straight after this one.
         event.stopPropagation();
         onRun(opensInBackground(event, navigator.userAgent));
       }}
     >
-      {/* ⇄ for a diff — two sides compared — and a document glyph for the file itself. */}
+      {/* ⇄ for a diff, as two sides compared, and a document glyph for the file itself. */}
       {kind === "diff" ? "⇄" : "🗎"}
     </IconButton>
   );

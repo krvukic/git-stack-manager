@@ -1,18 +1,18 @@
 /**
  * Every key this view responds to, in one table.
  *
- * The keydown handler dispatches from this list rather than from a parallel `switch`, so
- * a key that works but goes unlisted — or a listed key that stopped working — cannot
- * happen. The inline version claimed that and did not do it: `SHORTCUTS` fed only the
- * drawer, and the handler was hand-written beside it. `action` is what closes the gap.
+ * The keydown handler dispatches from this list and not from a parallel `switch`. So a key
+ * cannot work while it is unlisted, and a listed key cannot stop working. The inline version
+ * claimed that and did not do it: `SHORTCUTS` fed only the drawer, and the handler was
+ * hand-written beside it. The `action` field joins the two.
  *
- * Grouped the way a reader looks for them: moving about, then acting, then what is on
- * screen. `keys` holds every key that runs the action, including the display forms —
- * `↑` is what the drawer shows and `ArrowUp` is what the browser reports, so both are
- * listed and `keyEvents` filters to the ones a keyboard can actually produce.
+ * The groups follow the order in which a reader looks for a key: moving about, then acting,
+ * then what is on screen. `keys` holds every key that runs the action, including the display
+ * forms. The drawer shows `↑` and the browser reports `ArrowUp`, so both are listed, and
+ * `eventKeys` holds the ones that a keyboard can actually produce.
  */
 
-/** Named actions the handler implements. Adding one here forces a case there. */
+/** The named actions that the handler implements. A new action here forces a new case there. */
 export type ShortcutAction =
   | "selectAbove"
   | "selectBelow"
@@ -27,7 +27,7 @@ export type ShortcutAction =
 export type Shortcut = {
   /** Keys that trigger it. A display-only glyph is paired with its `event.key`. */
   keys: string[];
-  /** Keys the browser reports, when they differ from what the drawer shows. */
+  /** The keys that the browser reports, when they differ from what the drawer shows. */
   eventKeys?: string[];
   what: string;
   action: ShortcutAction;
@@ -37,10 +37,11 @@ export type ShortcutGroup = {
   heading: string;
   keys: Shortcut[];
   /**
-   * Rows the drawer shows in place of `keys`, for keys an element owns while it holds focus.
+   * Rows that the drawer shows in place of `keys`, for keys that an element handles while it
+   * has focus.
    *
-   * They never reach the document handler, so they have no action to dispatch — and they are
-   * still listed, because a reader looking for "how do I resize this" looks in the drawer.
+   * These keys never reach the document handler, so they have no action to dispatch. They
+   * are still listed, because a reader who asks "how do I resize this" looks in the drawer.
    */
   rows?: { keys: string[]; what: string }[];
 };
@@ -145,11 +146,11 @@ export const SHORTCUTS: ShortcutGroup[] = [
 ];
 
 /**
- * `event.key` to action, built from the table above.
+ * A map from `event.key` to action, built from the table above.
  *
- * One map rather than a `switch`, so the handler cannot answer a key the drawer does not
- * list. `eventKeys` wins where a row has one, since a display glyph like `↑` is never
- * what the browser reports.
+ * The handler reads one map and no `switch`, so it cannot respond to a key that the drawer
+ * does not list. Where a row has `eventKeys`, the map takes those keys, because the browser
+ * never reports a display glyph like `↑`.
  */
 export function shortcutActionsByKey(): Map<string, ShortcutAction> {
   const byKey = new Map<string, ShortcutAction>();

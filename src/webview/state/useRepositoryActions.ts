@@ -1,16 +1,16 @@
 /**
- * The actions that move the whole repository: the top bar's Pull and Undo, the Goto
- * on the trunk row and on the row the trunk branch was left on, and the controls the banner
- * shows while a rebase is stopped on a conflict.
+ * The actions that move the whole repository: the top bar's Pull and Undo, the Goto on the
+ * trunk row and on the row that the trunk branch was left on, and the controls that the
+ * banner shows while a rebase is stopped on a conflict.
  *
- * Grouped by what they act on rather than by which button runs them, which is what separates
- * them from `useCommitActions` — nothing here needs a commit to be selected. Both Gotos belong
- * here for that reason: trunk is the repository's own branch, and neither row names a commit
- * the reader picked.
+ * The actions are grouped by what they act on, not by which button runs them. That separates
+ * them from `useCommitActions`: no action here needs a selected commit. Both Gotos belong
+ * here for that reason. Trunk is the repository's own branch, and neither row names a commit
+ * that the reader picked.
  *
- * Every one that can leave a conflict behind re-reads on failure (`reloadOnError`): a rebase
- * that stopped has already moved refs, so the model on screen is stale whether it succeeded
- * or not.
+ * Every action that can leave a conflict re-reads on failure (`reloadOnError`). A rebase
+ * that stopped has already moved refs, so the model on screen is stale whether the action
+ * succeeded or not.
  */
 import type { RenderModel } from "#ui/renderModel";
 import { useCallback } from "react";
@@ -35,8 +35,8 @@ export function useRepositoryActions(smartlog: Smartlog) {
           {
             modelFrom: data => data.model,
             onSuccess: data =>
-              // "Already up to date" is worth saying: the button ran a fetch, so silence
-              // would leave it unclear whether anything happened.
+              // "Already up to date" is worth saying. The button ran a fetch, so without a
+              // message the reader could not tell whether anything happened.
               showMessage(
                 data.commits
                   ? `Pulled ${data.commits} commit${data.commits > 1 ? "s" : ""} into ${data.branch} ✓`
@@ -50,9 +50,9 @@ export function useRepositoryActions(smartlog: Smartlog) {
   );
 
   /**
-   * The trunk row's Goto. It reports the fast-forward when there was one, because the row
-   * carried a badge saying the branch was behind and silence would leave that badge's
-   * disappearance unexplained.
+   * The trunk row's Goto. It reports the fast-forward when there was one. The row had a
+   * badge that said the branch was behind, and without the message nothing would explain why
+   * the badge is gone.
    */
   const gotoTrunk = useCallback(
     () =>
@@ -111,8 +111,8 @@ export function useRepositoryActions(smartlog: Smartlog) {
   );
 
   /**
-   * The merge tool is interactive and can outlive this call, so refresh afterwards rather
-   * than trusting the returned model.
+   * The merge tool is interactive and can outlive this call, so refresh afterwards and do
+   * not trust the returned model.
    */
   const openMergeTool = useCallback(async () => {
     await runAction("mergetool", {});
@@ -120,9 +120,9 @@ export function useRepositoryActions(smartlog: Smartlog) {
   }, [loadModel, runAction]);
 
   /**
-   * `whileBusy` rather than a flag in the banner: continuing is the one conflict action that
-   * routinely fails and leaves the banner up. Git refuses while a resolved file still carries
-   * conflict markers, so the button has to come back for a second attempt.
+   * `whileBusy` and not a flag in the banner, because Continue rebase is the one conflict
+   * action that routinely fails and leaves the banner up. Git refuses while a resolved file
+   * still has conflict markers, so the button has to be enabled again for a second attempt.
    */
   const continueRebase = useCallback(
     () =>

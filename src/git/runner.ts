@@ -1,7 +1,7 @@
 /**
- * GitRunner — process spawning, and what the running action reports: its commands and its
- * steps. Pure Node, no vscode imports, so both the VS Code extension and the standalone web
- * server use it.
+ * `GitRunner` spawns git processes, and collects what the running action reports: its
+ * commands and its steps. The module is pure Node with no `vscode` imports, so both the
+ * VS Code extension and the standalone web server use it.
  */
 import { AsyncLocalStorage } from "async_hooks";
 import { execFile } from "child_process";
@@ -20,7 +20,7 @@ export class GitError extends Error {
   }
 }
 
-/** Where a running action has got to: `push b`, and optionally 3 of 8. */
+/** The step that a running action has reached: `push b`, and optionally 3 of 8. */
 export type ActionStep = {
   label: string;
   done: number | null;
@@ -34,14 +34,14 @@ type ActionReport = {
 };
 
 export type GitOptions = {
-  /** Bytes for stdin; a Buffer for content that need not be UTF-8, such as a rebuilt blob. */
+  /** Bytes for stdin. A Buffer carries content that need not be UTF-8, such as a rebuilt blob. */
   input?: string | Buffer;
   env?: NodeJS.ProcessEnv;
   /**
-   * Keep the command out of the action log. For probes about git itself rather
-   * than the repository: `git version` runs once per session, so it would land in
-   * whichever action happened to read first and make that action's log differ
-   * between the first refresh and every later one.
+   * Keep the command out of the action log. Meant for probes about git itself, not about the
+   * repository. `git version` runs once per session, so it would be logged under whichever
+   * action read first. That action's log would then differ between the first refresh and
+   * every later one.
    */
   silent?: boolean;
 };
@@ -61,23 +61,22 @@ export class GitRunner {
   constructor(readonly cwd: string) {}
 
   /**
-   * The buffer collecting commands for the action currently running, so the
-   * controller can report exactly what that action executed.
+   * The buffer that collects commands for the action currently running, so the controller
+   * can report exactly what that action executed.
    *
-   * Async-local rather than a field or a set of active buffers: the UI polls on a
-   * timer while the user acts, so a read and a mutation are routinely in flight
-   * together. Recording into every open buffer put the poll's `git log` and
-   * `rev-list` calls into the mutation's log, in whatever order the two happened
-   * to interleave — an entry that claimed a rebase ran a history walk it
-   * never ran. `AsyncLocalStorage` follows the await chain instead, so each
-   * command lands only in the log of the action that issued it.
+   * The buffer is async-local, not a field or a set of active buffers. The UI polls on a
+   * timer while the user acts, so a read and a mutation often run at the same time.
+   * Recording into every open buffer put the poll's `git log` and `rev-list` calls into the
+   * mutation's log, in whatever order the two interleaved. An entry then claimed that a
+   * rebase ran a history walk that it never ran. `AsyncLocalStorage` follows the await chain
+   * instead, so each command is logged only under the action that issued it.
    */
   private readonly activeLog = new AsyncLocalStorage<ActionReport>();
 
   /**
    * Run `action`, collecting the git commands it issues.
    *
-   * `report.onStep` hears each step that the action reports. `report.commands` is the array
+   * `report.onStep` receives each step that the action reports. `report.commands` is the array
    * to collect into, for a caller that wants the commands of an action that throws.
    */
   async withLog<T>(
@@ -96,11 +95,11 @@ export class GitRunner {
   }
 
   /**
-   * Report where the running action has got to. Does nothing outside `withLog`.
+   * Report the step that the running action has reached. Does nothing outside `withLog`.
    *
-   * On the runner for the reason `record` is: every operation already holds one, and the
-   * report follows the await chain to the action that issued it, with no callback to thread
-   * through each function in between.
+   * `step` lives on the runner, as `record` does, because every operation already holds a
+   * runner. The report follows the await chain to the action that issued it, so no function
+   * in between has to pass a callback along.
    */
   step(label: string, progress?: { done: number; total: number }): void {
     this.activeLog.getStore()?.onStep?.({
@@ -113,18 +112,17 @@ export class GitRunner {
   /**
    * Add a command to the running action's log.
    *
-   * Public because not every command an action runs is a git one: submitting also
-   * shells out to `gh`, and the panel should show the whole action rather than only
-   * its git half.
+   * Public because not every command that an action runs is a git command. Submit also runs
+   * `gh`, and the panel should show the whole action, not only its git commands.
    */
   record(command: string): void {
     this.activeLog.getStore()?.commands.push(command);
   }
 
   run(args: string[], options: GitOptions = {}): Promise<string> {
-    // Record the command form only — never `options.input`, so a reword's piped
-    // message stays out of the log (the `git commit-tree …` line shows, its
-    // stdin does not). Recorded before running so failed commands appear too.
+    // Record the command line only, and never `options.input`. A reword's piped message
+    // then stays out of the log: the `git commit-tree …` line shows, and its stdin does not.
+    // The command is recorded before it runs, so a failed command appears too.
     const command = `git ${args.join(" ")}`;
     if (!options.silent) {
       this.record(command);
@@ -155,8 +153,8 @@ export class GitRunner {
   }
 
   /**
-   * Run a command whose output is not text — `cat-file --batch` interleaves
-   * headers with raw blob bytes, so decoding as UTF-8 up front would corrupt it.
+   * Run a command whose output is not text. `cat-file --batch` interleaves headers with raw
+   * blob bytes, so decoding the output as UTF-8 first would corrupt it.
    */
   runBinary(args: string[], input?: string): Promise<Buffer> {
     const command = `git ${args.join(" ")}`;
@@ -208,8 +206,8 @@ export class GitRunner {
   /**
    * The mode `git add` would record for a working-tree path, or null when it is absent.
    *
-   * `lstat` rather than `stat`, since a symbolic link is recorded as the link, not as what it
-   * points at.
+   * Uses `lstat` and not `stat`, because git records a symbolic link as the link, not as the
+   * file that it points at.
    */
   async worktreeMode(relativePath: string): Promise<string | null> {
     try {
@@ -223,7 +221,7 @@ export class GitRunner {
     }
   }
 
-  /** Run for its exit status only, swallowing output. */
+  /** Run for the exit status only, and discard the output. */
   async succeeds(args: string[]): Promise<boolean> {
     try {
       await this.run(args);
@@ -233,7 +231,7 @@ export class GitRunner {
     }
   }
 
-  /** Run, returning null instead of throwing — for reads whose absence is normal. */
+  /** Run, and return null instead of throwing. For reads where a missing result is normal. */
   async tryRun(
     args: string[],
     options: GitOptions = {}

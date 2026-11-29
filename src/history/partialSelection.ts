@@ -1,17 +1,18 @@
 /**
- * partialSelection — commit some of a file's changed lines and leave the rest uncommitted.
+ * `partialSelection` commits some of a file's changed lines and leaves the rest uncommitted.
  *
- * Sapling's model: every changed line starts chosen, and the reader unticks what stays behind. A
- * selection therefore records the lines left out, which keeps the common case — a file taken
- * whole — empty.
+ * The model is Sapling's: every changed line starts chosen, and the reader unticks the lines
+ * that stay behind. So a selection records the lines left out, and the common case, a file
+ * taken whole, is an empty selection.
  *
- * Pure: no git and no I/O. The rebuilt content comes from the two blobs, not from the diff's
- * text, because the diff has lost bytes on the way: it was decoded as UTF-8, and its lines have
- * no endings. The diff only says which line goes where. This module compares its text with the
- * blobs and refuses a diff that no longer describes them rather than applying it.
+ * Every function here is pure: no git and no I/O. The rebuilt content comes from the two
+ * blobs, not from the diff's text, because the diff has lost bytes. It was decoded as UTF-8,
+ * and its lines have no endings. The diff only gives which line goes where. This module
+ * compares the diff's text with the blobs. It refuses a diff that no longer describes the
+ * blobs, and applies nothing from it.
  *
- * Blobs arrive as latin1 strings, one character per byte, so a file that is not UTF-8 comes out
- * with the bytes it went in with.
+ * Blobs arrive as latin1 strings, one character per byte, so a file that is not UTF-8 keeps
+ * its bytes.
  */
 import { createHash } from "crypto";
 import type { DiffLine, FileDiff } from "#git/diff";
@@ -19,7 +20,7 @@ import type { DiffLine, FileDiff } from "#git/diff";
 /** The lines left out of one file, as the webview sends them. */
 export type LineSelection = {
   path: string;
-  /** `fingerprintOf` the diff the lines were chosen from. */
+  /** `fingerprintOf` the diff that the lines were chosen from. */
   fingerprint: string;
   /** Old-side numbers of removed lines left out, which the file keeps. */
   excludedRemovals: number[];
@@ -35,12 +36,12 @@ export type WorkingFileDiff = FileDiff & {
 };
 
 /**
- * A digest of everything a selection depends on, so a file edited after its lines were chosen
- * is noticed instead of committed.
+ * A digest of everything that a selection depends on, so a file that was edited after its
+ * lines were chosen is detected and not committed.
  *
- * The parsed diff rather than the file's bytes, because the diff is what the reader chose from.
- * It covers the line numbers, the texts, and the end-of-file markers, which is everything
- * `buildSelectedContent` reads.
+ * The digest covers the parsed diff and not the file's bytes, because the reader chose from
+ * the diff. It covers the line numbers, the texts, and the end-of-file markers, which is
+ * everything that `buildSelectedContent` reads.
  */
 export function fingerprintOf(file: FileDiff): string {
   return createHash("sha1")
@@ -59,8 +60,9 @@ export function fingerprintOf(file: FileDiff): string {
 /**
  * Attach the fingerprint and the whole-file reason to each file.
  *
- * A path listed twice is a type change — git diffs a file that became a symbolic link as a
- * deletion and an addition — and neither half alone describes it, so it goes in whole.
+ * A path listed twice is a type change: git diffs a file that became a symbolic link as a
+ * deletion and an addition. Neither half alone describes the change, so the file goes in
+ * whole.
  */
 export function describeWorkingFiles(files: FileDiff[]): WorkingFileDiff[] {
   const listings = new Map<string, number>();
@@ -80,9 +82,9 @@ export function describeWorkingFiles(files: FileDiff[]): WorkingFileDiff[] {
 /**
  * Why a file's lines cannot be chosen, or null when they can.
  *
- * Each refusal is a file whose change is not a list of lines. A deletion or a rename is one
- * event, a symbolic link and a submodule diff as text that is not their content, and a file
- * with no hunks has nothing to choose from.
+ * Each refusal is for a file whose change is not a list of lines. A deletion or a rename is
+ * one event. Git diffs a symbolic link and a submodule as text that is not their content. A
+ * file with no hunks has nothing to choose from.
  */
 export function wholeFileReason(file: FileDiff): string | null {
   if (file.status === "D") {
@@ -109,10 +111,10 @@ export function wholeFileReason(file: FileDiff): string | null {
 /**
  * The file as it would read with only the chosen lines applied to HEAD's version.
  *
- * Git's hunks decide every line: a chosen addition comes from the working file, an unchosen
- * removal stays from HEAD's, and everything outside the hunks is HEAD's. `head` and `working` are
- * the two blobs as latin1, `working` after git's clean filters, since those are the bytes the diff
- * numbered.
+ * Git's hunks settle every line. A chosen addition comes from the working file, an unchosen
+ * removal keeps HEAD's line, and every line outside the hunks is HEAD's. `head` and `working`
+ * are the two blobs as latin1. `working` is the blob after git's clean filters, because those
+ * are the bytes that the diff numbered.
  */
 export function buildSelectedContent(options: {
   file: FileDiff;
@@ -139,7 +141,8 @@ export function buildSelectedContent(options: {
   };
 
   for (const hunk of file.hunks) {
-    // A hunk with no old lines names the line it follows; any other names its first line.
+    // A hunk with no old lines names the line that it follows. Any other hunk names its
+    // first line.
     const touchesOld = hunk.lines.some(line => line.kind !== "add");
     copyThrough(touchesOld ? hunk.oldStart - 1 : hunk.oldStart);
     for (const line of hunk.lines) {
@@ -170,10 +173,10 @@ export function splitKeepingEnds(content: string): string[] {
 }
 
 /**
- * Join kept lines, giving a line without an ending one when another follows it.
+ * Join kept lines, and add an ending to a line that lacks one when another line follows it.
  *
- * Only a file's last line can lack an ending. Keeping HEAD's unterminated last line and then a
- * line added after it would otherwise fuse the two into one.
+ * Only a file's last line can lack an ending. Without the added ending, HEAD's unterminated
+ * last line and a line added after it would join into one line.
  */
 function joinLines(lines: string[]): string {
   const last = lines.length - 1;
@@ -184,7 +187,10 @@ function joinLines(lines: string[]): string {
     .join("");
 }
 
-/** Every excluded number names a line the diff changed, or the selection is for another diff. */
+/**
+ * Requires every excluded number to name a line that the diff changed. A number that names no
+ * such line means that the selection was made against another diff.
+ */
 function requireListed(
   file: FileDiff,
   excludedRemovals: Set<number>,
@@ -209,7 +215,7 @@ function requireListed(
   }
 }
 
-/** The blob line a diff line names, refused when its text is not the one the diff shows. */
+/** The blob line that a diff line names. Throws when its text is not the text the diff shows. */
 function lineAt(
   lines: string[],
   number: number | null,
@@ -224,12 +230,12 @@ function lineAt(
 }
 
 /**
- * Whether a latin1 blob line holds the text a diff line shows.
+ * Whether a latin1 blob line holds the text that a diff line shows.
  *
- * The blob line is decoded the way the diff was, so an invalid UTF-8 byte turns into the same
- * replacement character on both sides. A trailing carriage return is ignored, because a clean
- * filter that converts line endings leaves the blob without one that an untracked file's diff,
- * read from disk, still has.
+ * `sameText` decodes the blob line the way the diff was decoded, so an invalid UTF-8 byte
+ * becomes the same replacement character on both sides. `sameText` ignores a trailing carriage
+ * return. A clean filter that converts line endings removes it from the blob, but the diff of
+ * an untracked file is read from disk and still has it.
  */
 function sameText(raw: string, text: string): boolean {
   const content = raw.endsWith("\n") ? raw.slice(0, -1) : raw;

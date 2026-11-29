@@ -1,19 +1,20 @@
 /**
- * createBranch — start a branch at HEAD, and decide when a new commit needs one.
+ * `createBranch` starts a branch at HEAD, and works out when a new commit needs one.
  *
- * The counterpart to `deleteBranch`, and it owns the same two things: the sentence saying why
- * an operation cannot go ahead, and the ref change itself. `renderModel` carries the sentence
- * to the commit form so the form and the refusal cannot word the rule differently.
+ * `createBranch` is the counterpart to `deleteBranch`, and owns the same two things: the
+ * sentence that explains why an operation cannot go ahead, and the ref change itself.
+ * `renderModel` carries the sentence to the commit form, so the form and the refusal cannot
+ * word the rule differently.
  *
  * The rule exists because a commit advances whatever branch HEAD is on. On trunk, `main`
  * moves, and a remote that protects `main` then refuses the push. Moving the commit off
  * afterwards needs a reset, and this extension offers no button for one. A detached HEAD is
- * worse still: the commit belongs to no branch, and nothing but the reflog reaches it.
+ * worse still: the commit belongs to no branch, and only the reflog reaches it.
  *
- * `switch --create` is what runs, before the commit rather than after. It moves no file and
- * leaves the index exactly as it was, so the pathspec commit and the scratch-index one both
- * work unchanged against a dirty working copy. Creating the branch afterwards would mean
- * moving the trunk branch back off the new commit, which is the rewrite this avoids.
+ * `switch --create` runs before the commit, not after. It moves no file and leaves the index
+ * exactly as it was, so the pathspec commit and the scratch-index commit both work unchanged
+ * against a dirty working copy. Creating the branch after the commit would mean moving the
+ * trunk branch back off the new commit, and that rewrite is what `switch --create` avoids.
  */
 import { GitError, GitRunner } from "#git/runner";
 import { RawData } from "#git/snapshot";
@@ -23,8 +24,8 @@ const COMMAND = "create branch";
 /**
  * Why a new commit needs a branch of its own, or null when HEAD's branch can take it.
  *
- * A clause rather than a sentence, so the caller frames it: both the refusal and the commit
- * form open with "Name a branch for this commit".
+ * Returns a clause, not a sentence, because the caller supplies the opening. The refusal and
+ * the commit form both open with "Name a branch for this commit".
  */
 export function commitBranchRefusal(snapshot: RawData): string | null {
   if (!snapshot.headBranch) {
@@ -39,10 +40,11 @@ export function commitBranchRefusal(snapshot: RawData): string | null {
 /**
  * Why `name` cannot be created, or null when it can.
  *
- * Checked here rather than left to git for the reason every refusal in this codebase is: git
- * reports `fatal: a branch named 'x' already exists`, which does not say that the commit was
- * abandoned. A leading dash is rejected separately from the format check, because
- * `check-ref-format` accepts `-f` as a ref component while `switch` reads it as a flag.
+ * `branchNameRefusal` checks the name and does not leave the check to git, as every refusal
+ * in this codebase does. Git reports `fatal: a branch named 'x' already exists`, which does
+ * not tell the reader that the commit was abandoned. A leading dash gets its own check, apart
+ * from the format check, because `check-ref-format` accepts `-f` as a ref component while
+ * `switch` reads it as a flag.
  */
 async function branchNameRefusal(
   git: GitRunner,
@@ -71,16 +73,16 @@ async function branchNameRefusal(
 }
 
 /**
- * Run `work` on a new branch at HEAD, and take the branch away again if it fails.
+ * Run `work` on a new branch at HEAD, and delete the branch again if `work` fails.
  *
- * Shaped like `withScratchIndex`, and for the same reason: the cleanup has to run however the
- * work ends. A `pre-commit` hook that exits non-zero is the ordinary way to reach it, and
- * without the rollback that leaves the reader checked out on an empty branch, with the trunk
- * they started on nowhere on screen and no message naming the cause. `branchNameRefusal` and
- * `commitPaths` both refuse before the branch exists.
+ * `withNewBranch` has the shape of `withScratchIndex`, because here too the cleanup has to run
+ * however the work ends. The ordinary cause of a failure is a `pre-commit` hook that exits
+ * non-zero. Without the rollback, that failure leaves the reader checked out on an empty
+ * branch, with the trunk they started on nowhere on screen and no message that names the
+ * cause. `branchNameRefusal` and `commitPaths` both refuse before the branch exists.
  *
- * Both steps back are `tryRun`: the original failure is the one worth reporting, and a
- * rollback that cannot finish must not replace it.
+ * Both rollback steps use `tryRun`. The original failure is the one to report, and a rollback
+ * that cannot finish must not replace it.
  */
 export async function withNewBranch<T>(
   git: GitRunner,

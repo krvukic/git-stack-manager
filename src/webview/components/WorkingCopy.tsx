@@ -1,7 +1,7 @@
 /**
- * Uncommitted changes: what is dirty, which of it goes in, and the actions it can become.
+ * Uncommitted changes: the dirty files, which of them go in, and the actions that take them.
  *
- * `CommitForm` renders the form below the file list, and says why it belongs here.
+ * `CommitForm` renders the form below the file list, and explains why the form belongs here.
  */
 import type { FileChange } from "#git/snapshot";
 import type { RenderModel, UICommit } from "#ui/renderModel";
@@ -24,23 +24,23 @@ export type WorkingCopyProps = {
   pickedPaths: Set<string>;
   /** The lines left out of each partly chosen path. */
   choices: ReadonlyMap<string, LineChoice>;
-  /** The commit *Amend into…* would write to, defaulting to HEAD. */
+  /** The commit that *Amend into…* would write to, HEAD by default. */
   amendTarget: UICommit | null;
   commitDraft: CommitDraft;
   commitFormOpen: boolean;
   committing: boolean;
   absorbPlan: AbsorbPlan | null;
   absorbing: boolean;
-  /** The change a discard is waiting to be confirmed for, or null when none is. */
+  /** The change whose discard is waiting for confirmation, or null when none is. */
   discardTarget: FileChange | null;
   discarding: boolean;
   onPick: (path: string, picked: boolean) => void;
   onToggleAll: () => void;
-  /** Every uncommitted change at once, in the overlay the commit rows open. */
+  /** Opens every uncommitted change at once, in the overlay that the commit rows open. */
   onViewChanges: () => void;
-  /** One change in that overlay, where its lines are chosen. */
+  /** Opens one change in that overlay, where the reader chooses its lines. */
   onChooseLines: (path: string) => void;
-  /** One change in the diff editor, or the overlay when the host has none. */
+  /** Opens one change in the diff editor, or in the overlay when the host has no diff editor. */
   onOpenDiff: (file: FileChange, background: boolean) => void;
   onRequestDiscard: (file: FileChange) => void;
   onConfirmDiscard: () => void;
@@ -97,13 +97,13 @@ export function WorkingCopy({
     <div id="wc" className="mb-2">
       <div className="flex flex-wrap items-center gap-2">
         {/*
-          Dashed rather than solid: these changes are not committed to anything yet, and the
-          border says so before the label is read.
+          Dashed and not solid. These changes are not committed to anything yet, and the border
+          shows that before the reader reads the label.
 
-          A button, because it opens every uncommitted change in the overlay — the same reading
-          a commit's *View changes* gives, for the changes no commit holds. It kept `cursor-pointer`
-          through several versions without a click behind it, so the pointer was already promising
-          this.
+          A button, because it opens every uncommitted change in the overlay. That is the view
+          that a commit's *View changes* gives, for the changes that no commit holds. The chip
+          kept `cursor-pointer` through several versions without a click handler, so the
+          pointer already suggested a click.
         */}
         <button
           type="button"
@@ -135,10 +135,10 @@ export function WorkingCopy({
           Commit…
         </Button>
         {/*
-          Naming the destination matters: without it the target is invisible until the
-          message reports it, and the one invalid case — a commit on a branch the working
-          copy does not descend from — is only discoverable by clicking and reading an
-          error.
+          The label names the destination. Without the name, the reader cannot see the target
+          until the message reports it. The one invalid case, a commit on a branch that the
+          working copy does not descend from, could then be found only by clicking and reading
+          an error.
         */}
         <Button
           size="small"
@@ -159,9 +159,9 @@ export function WorkingCopy({
             : "Amend into HEAD…"}
         </Button>
         {/*
-          Absorb ignores the checkboxes — it attributes every change by the lines it touches —
-          so `nothingPicked` is not part of its guard, unlike its two neighbours. `canAbsorb`
-          is shared with the `a` shortcut.
+          Absorb ignores the checkboxes, because it places every change by the lines it touches.
+          So `nothingPicked` is not part of its guard, unlike the two buttons before it. The `a`
+          shortcut shares `canAbsorb`.
         */}
         <Button
           size="small"
@@ -200,9 +200,9 @@ export function WorkingCopy({
         onConfirm={onConfirmDiscard}
         onCancel={onCancelDiscard}
       />
-      {/* Always visible once there is a selection to make: hiding the checkboxes behind the
-          chip would mean clicking twice to answer "what goes in?", which is the question this
-          row exists to ask. */}
+      {/* The list is always visible once there is a selection to make. With the checkboxes
+          hidden behind the chip, the reader would click twice to choose what goes in, and this
+          row exists for that choice. */}
       <div className="files mt-1.5 ml-2">
         {uncommitted.map(file => {
           const choice = choices.get(file.path);

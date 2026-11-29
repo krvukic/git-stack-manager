@@ -1,13 +1,14 @@
 /**
- * What needs attention now, floating over the bottom of the panel: every error until its ✕ is
- * clicked, and above them the newest success or info message, which a timer clears.
+ * The messages that need attention now, drawn over the bottom of the panel. Every error stays
+ * until its ✕ is clicked. Above the errors is the newest success or info message, which a timer
+ * clears.
  *
  * The two regions stay mounted while empty. A screen reader announces a change inside a live
- * region that it already knows, and one that appears together with its text is not reliably
- * read.
+ * region that it already knows, but does not reliably read a region that appears together with
+ * its text.
  *
  * `messages` and `tip` are the two elements whose presence in a frame depends on timing, so
- * the end-to-end suite takes both out of each picture by setting `display` on them.
+ * the end-to-end suite removes both from each picture by setting `display` on them.
  */
 import { useState } from "react";
 import { classes } from "../classes";
@@ -22,9 +23,9 @@ const CARD =
   "flex max-w-full items-start gap-2 rounded-card border bg-card px-3 py-2";
 
 /**
- * Copy one message's whole text, and say so on the button, since the clipboard itself shows
- * nothing. A clipboard write needs a focused document and the browser's permission, so a
- * failure is reported through `onFailed`.
+ * Copies one message's whole text, and confirms the copy on the button, because the clipboard
+ * itself shows nothing. A clipboard write needs a focused document and the browser's
+ * permission, so a failure is reported through `onFailed`.
  */
 function CopyButton({
   message,

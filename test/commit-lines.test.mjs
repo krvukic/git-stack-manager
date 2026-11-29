@@ -1,11 +1,13 @@
 /**
  * Committing and amending some of a file's lines.
  *
- * Neighbour to `commit.test.mjs`, which covers whole files. What is new here is the remainder:
- * the lines left out have to stay in the working copy, exactly as they were, as an unstaged
- * change, while every file outside the selection keeps its index state. The refusals matter as
- * much as the commits: a file edited after its lines were chosen has to be refused with nothing
- * changed, since committing it would put in lines the reader never saw.
+ * `commit.test.mjs` is the neighbour, and it covers whole files. These tests add the
+ * remainder: the lines that the reader left out must stay in the working copy exactly as they
+ * were, as an unstaged change. Every file outside the selection must keep its index state.
+ *
+ * The refusals matter as much as the commits. A file that was edited after its lines were
+ * chosen must be refused with nothing changed, because committing it would include lines that
+ * the reader never saw.
  */
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -40,8 +42,8 @@ function buildFixture(t, prefix) {
 }
 
 /**
- * The selection the webview would send for `path` with the lines whose text is in `texts` left
- * out, read from the same diff the overlay shows.
+ * The selection that the webview would send for `path` when the lines whose text is in
+ * `texts` are left out. `leaveOut` reads it from the same diff that the overlay shows.
  *
  * @param {import("#app/repository").Repository} repository
  * @param {string} path
@@ -75,7 +77,7 @@ const stagedPaths = repo =>
 /** @param {string} repo */
 const unstagedPaths = repo => run(repo, "git", ["diff", "--name-only"]);
 
-test("committing chosen lines leaves the rest as an unstaged change", async t => {
+test("a commit of chosen lines leaves the rest as an unstaged change", async t => {
   const { repo, repository } = buildFixture(t, "gsm-lines-commit-");
   const edited = NUMBERS.replace("two", "TWO").replace("nine", "NINE");
   writeFileSync(join(repo, "numbers.txt"), edited);
@@ -87,8 +89,8 @@ test("committing chosen lines leaves the rest as an unstaged change", async t =>
     run(repo, "git", ["show", "HEAD:numbers.txt"]),
     NUMBERS.replace("two", "TWO").trim()
   );
-  // The working file is untouched, and what was left out is now the only change: unstaged,
-  // since the index was brought in line with the new commit.
+  // The working file is untouched, and the lines left out are now the only change. That
+  // change is unstaged, because the index now matches the new commit.
   assert.equal(readFileSync(join(repo, "numbers.txt"), "utf8"), edited);
   assert.equal(stagedPaths(repo), "");
   assert.equal(unstagedPaths(repo), "numbers.txt");
@@ -100,7 +102,7 @@ test("committing chosen lines leaves the rest as an unstaged change", async t =>
   );
 });
 
-test("a new file commits only its chosen lines and keeps the rest", async t => {
+test("a commit takes only the chosen lines of a new file, and the file keeps the rest", async t => {
   const { repo, repository } = buildFixture(t, "gsm-lines-new-");
   writeFileSync(join(repo, "new.txt"), "first\nsecond\nthird\n");
   const lines = await leaveOut(repository, "new.txt", ["second"]);
@@ -115,7 +117,7 @@ test("a new file commits only its chosen lines and keeps the rest", async t => {
   assert.equal(unstagedPaths(repo), "new.txt");
 });
 
-test("whole files and chosen lines go in together, and unselected staging stays", async t => {
+test("a commit takes whole files and chosen lines, and other staged files stay staged", async t => {
   const { repo, repository } = buildFixture(t, "gsm-lines-mixed-");
   writeFileSync(
     join(repo, "numbers.txt"),
@@ -138,7 +140,7 @@ test("whole files and chosen lines go in together, and unselected staging stays"
   assert.equal(unstagedPaths(repo), "numbers.txt");
 });
 
-test("amending chosen lines into HEAD keeps its message and parent", async t => {
+test("an amend of chosen lines into HEAD keeps HEAD's message and parent", async t => {
   const { repo, repository } = buildFixture(t, "gsm-lines-amend-");
   const parent = shaOf(repo, "HEAD^");
   writeFileSync(join(repo, "top.txt"), "top\nkept\nleft\n");
@@ -153,7 +155,7 @@ test("amending chosen lines into HEAD keeps its message and parent", async t => 
   assert.equal(unstagedPaths(repo), "top.txt");
 });
 
-test("amending chosen lines into a commit below HEAD leaves the rest unstaged", async t => {
+test("an amend of chosen lines into a commit below HEAD leaves the rest unstaged", async t => {
   const { repo, repository } = trunkRepository(t, "gsm-lines-ancestor-", {
     file: "numbers.txt",
     content: NUMBERS,
@@ -209,7 +211,7 @@ test("a file edited after its lines were chosen is refused with nothing changed"
   assert.equal(unstagedPaths(repo), "numbers.txt");
 });
 
-test("a rejecting hook leaves the index as it was", async t => {
+test("the index is as it was after a hook rejects the commit", async t => {
   const { repo, repository } = buildFixture(t, "gsm-lines-hook-");
   const before = shaOf(repo, "HEAD");
   writeFileSync(join(repo, ".git/hooks/pre-commit"), "#!/bin/sh\nexit 1\n", {
@@ -230,7 +232,7 @@ test("a rejecting hook leaves the index as it was", async t => {
   assert.equal(statusOf(repo), "M numbers.txt");
 });
 
-test("chosen lines are refused while a merge is in progress", async t => {
+test("commit refuses chosen lines while a merge is in progress", async t => {
   // A commit from a scratch index would record the merge's second parent over a tree that
   // holds none of the merge.
   const { repo, repository } = buildFixture(t, "gsm-lines-merge-");
@@ -247,7 +249,7 @@ test("chosen lines are refused while a merge is in progress", async t => {
   );
 });
 
-test("chosen lines for a file outside the selection are refused", async t => {
+test("commit refuses chosen lines for a file outside the selection", async t => {
   const { repo, repository } = buildFixture(t, "gsm-lines-unselected-");
   writeFileSync(join(repo, "numbers.txt"), NUMBERS.replace("two", "TWO"));
   writeFileSync(join(repo, "top.txt"), "top\nmore\n");

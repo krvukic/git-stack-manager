@@ -1,10 +1,10 @@
 /**
  * Render-model rows trimmed to the fields the graph reads.
  *
- * Lane assignment needs a commit's sha and first parent, plus the row type, which is what
- * puts a row on the trunk spine. Everything else `buildModel` emits — subjects,
- * badges, branch details — the graph never looks at, so building it would only obscure the
- * topology each test is about.
+ * Lane assignment needs a commit's sha and first parent, plus the row type, which puts a row
+ * on the trunk spine. The graph reads nothing else that `buildModel` emits, such as subjects,
+ * badges, and branch details. Building those fields would only hide the topology that each
+ * test is about.
  */
 
 /** @typedef {import("#ui/renderModel").Row} Row */

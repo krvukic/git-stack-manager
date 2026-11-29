@@ -1,9 +1,9 @@
 /**
  * The note in the top bar that says how old the pull request badges are.
  *
- * The badges keep showing after a refresh fails, so the note is the only thing telling the
- * reader whether to trust them. `describeFreshness` takes the current time as an argument
- * rather than reading the clock, which is what makes exact wording assertable here.
+ * The badges stay on screen after a refresh fails, so the note is the only thing that tells
+ * the reader whether to trust them. `describeFreshness` takes the current time as an argument
+ * and does not read the clock, so these tests can assert exact wording.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -14,7 +14,7 @@ import {
 
 /** @typedef {import("#github/pullRequests").PullRequestRefreshState} PullRequestRefreshState */
 
-test("an age coarsens as it grows", () => {
+test("an older age is reported in coarser units", () => {
   assert.equal(describeAge(0), "just now");
   assert.equal(describeAge(9_000), "just now");
   assert.equal(describeAge(30_000), "30s ago");
@@ -44,8 +44,8 @@ test("a successful refresh reports its age", () => {
 });
 
 /**
- * The reason a failure keeps the age rather than replacing it: the badges are still on
- * screen, and how old they are is what tells the reader whether to trust them.
+ * A failure keeps the age and does not replace it, because the badges are still on screen,
+ * and their age tells the reader whether to trust them.
  */
 test("a failed refresh keeps the age of the last success and carries the error", () => {
   const note = describeFreshness(

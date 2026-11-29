@@ -1,23 +1,23 @@
 /**
- * Loading, and what happens when a read goes wrong.
+ * Loading, and what the UI does when a read goes wrong.
  *
- * These came from unit tests that drove the old imperative renderer through a hand-written
- * DOM shim. They live here rather than in a new harness because each is about a *response*
- * the UI has to survive, and forging one needs a transport, which `page.route` already
- * provides in the browser. Nothing else in the suite covers them: the fixture always answers
- * well-formed, so the degraded paths would otherwise ship untested.
+ * These tests came from unit tests that drove the old imperative renderer through a
+ * hand-written DOM shim. They are here and not in a new harness because each one tests a
+ * *response* that the UI has to handle. Forging a response needs a transport, and `page.route`
+ * already provides one in the browser. No other test covers these paths: the fixture always
+ * sends a well-formed response, so the failure paths would otherwise go untested.
  */
 import { expect, reopen, test } from "./fixtures/demoRepo.mjs";
 
 /**
- * Pull request status costs a ~1s `gh` round trip, so the first paint uses whatever is cached
- * and the fetch happens once, out of band, afterwards. A second one doubles the cost of
- * opening the panel.
+ * Pull request status costs a `gh` round trip of about one second. So the first paint uses the
+ * cached status, and the UI fetches once afterwards, in a separate request. A second fetch
+ * doubles the cost of opening the panel.
  *
- * Counted at the endpoint rather than by the stand-in `gh`'s own call log, which cannot see
- * this: the server caches the result for a minute, so a duplicate request is served from that
- * cache and spawns no subprocess. Counting `gh` reported one call either way — it measures the
- * cache, not the UI.
+ * The test counts requests at the endpoint, because the stand-in `gh`'s own call log cannot
+ * show a duplicate. The server caches the result for a minute, so it serves a duplicate request
+ * from that cache and spawns no subprocess. Counting `gh` calls reported one call either way,
+ * so that count measures the cache and not the UI.
  */
 test("pull request status is fetched once per load, and once more per Refresh", async ({
   smartlog,
@@ -29,15 +29,16 @@ test("pull request status is fetched once per load, and once more per Refresh", 
     }
   });
   await reopen(smartlog);
-  // The poll is stubbed out by the fixture, so nothing else can drive a fetch; give the
-  // out-of-band one time to land before counting.
+  // The fixture stubs the poll out, so nothing else can start a fetch. Give the separate
+  // request time to arrive before counting.
   await smartlog.waitForTimeout(500);
   expect(fetches).toBe(1);
 
-  // The load-bearing half. *Refresh* re-reads local git state, which adopts a new model, and
-  // then asks for pull request status itself. A fetch hung off model adoption rather than off
-  // the first one fires as well, spending a second round trip on every refresh. Counting only
-  // the first load cannot see that: there is one load either way.
+  // This half is the one that catches the bug. *Refresh* reads local git state again, which
+  // adopts a new model, and then asks for pull request status itself. A UI that fetched on
+  // every model adoption, and not only on the first one, would fetch here as well and spend a
+  // second round trip on every refresh. Counting only the first load cannot show that, because
+  // the first load fetches once either way.
   await smartlog.locator("#btn-refresh").click();
   await expect(smartlog.locator("#btn-refresh")).toHaveText("Refresh");
   await smartlog.waitForTimeout(500);
@@ -45,9 +46,9 @@ test("pull request status is fetched once per load, and once more per Refresh", 
 });
 
 /**
- * Pull request status is an enrichment, so a malformed response has to leave what is on
- * screen alone. Adopting it unchecked blanks the tree — every row replaced by nothing,
- * seconds after a correct first paint, with no error to explain it.
+ * Pull request status only adds to the tree, so a malformed response has to leave the screen
+ * as it is. A UI that adopted the response unchecked would blank the tree: every row would
+ * disappear seconds after a correct first paint, with no error to explain why.
  */
 test("a malformed pull request response leaves the rendered tree intact", async ({
   smartlog,
@@ -58,10 +59,10 @@ test("a malformed pull request response leaves the rendered tree intact", async 
   await smartlog.route("**/api/pullRequests", async route => {
     await route.fulfill({
       contentType: "application/json",
-      // Only `rows` is wrong. `uncommitted` has to be a real array: the selection
-      // reconcile reads it *before* the model is adopted, so a payload missing it throws
-      // there and the tree survives for the wrong reason — which is what this asserted at
-      // first, passing with the guard deleted.
+      // Only `rows` is wrong. `uncommitted` has to be a real array, because the selection
+      // reconcile reads it *before* the UI adopts the model. A payload without it throws
+      // there, and the tree stays for the wrong reason. This test asserted exactly that at
+      // first, and passed with the guard deleted.
       body: JSON.stringify({
         ok: true,
         data: { uncommitted: [], rows: "not an array" },
@@ -75,9 +76,9 @@ test("a malformed pull request response leaves the rendered tree intact", async 
 });
 
 /**
- * A first-load failure has to explain itself where the rows would be. The placeholder says
- * "Loading…", so a silent failure is indistinguishable from a read that is merely slow —
- * and the reader waits instead of fixing the cause the message would have named.
+ * A failed first load has to show its error where the rows would be. The placeholder reads
+ * "Loading…", so a failure with no message looks the same as a slow read. The reader then
+ * waits instead of fixing the cause that the message would have named.
  */
 test("a failed first load reports the error instead of staying on Loading…", async ({
   smartlog,

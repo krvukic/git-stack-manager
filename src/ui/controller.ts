@@ -1,11 +1,10 @@
 /**
- * Controller — one dispatcher for UI actions, shared by the VS Code extension
- * (webview messages) and the web server (HTTP endpoints).
+ * One dispatcher for UI actions, shared by the VS Code extension (webview messages) and the
+ * web server (HTTP endpoints).
  *
- * Actions live in a table rather than a switch so each one stays small enough to
- * read on its own, and so adding one cannot accidentally fall through into a
- * neighbour. Host-specific actions ("openFile", "openUrl") are handled by each host
- * before it reaches here.
+ * The actions are in a table and not in a `switch`. So each action stays small enough to read
+ * on its own, and a new action cannot fall through into its neighbour. Each host handles its
+ * own actions ("openFile", "openUrl") before a message reaches this dispatcher.
  */
 import { AsyncLocalStorage } from "async_hooks";
 import { branchTips, Repository } from "#app/repository";
@@ -31,8 +30,8 @@ export type ActionResult =
       ok: false;
       error: string;
       /**
-       * The `git` or `gh` command whose failure `error` is the output of. Absent for a refusal
-       * that the extension worded, where no command failed.
+       * The `git` or `gh` command that failed, with `error` as its output. Absent for a
+       * refusal that the extension worded, because no command failed.
        */
       command?: string;
       activity?: number;
@@ -45,8 +44,9 @@ type ActionHandler = (
 ) => Promise<ActionResult>;
 
 /**
- * The reads that the Activity panel does not list, each with the title the top bar's slot
- * shows for one that runs long. Every other action names itself, through `Controller.logged`.
+ * The reads that the Activity panel does not list. Each has the title that the top bar's slot
+ * shows when the read runs long. Every other action passes its own title to
+ * `Controller.logged`.
  */
 const READ_TITLES: Record<string, string> = {
   model: "Read repository",
@@ -63,28 +63,29 @@ const READ_TITLES: Record<string, string> = {
 export class Controller {
   private readonly activity: ActivityRegistry;
   /**
-   * The action being handled, so its reply can name the operation it ran. The webview files
-   * the message it shows for the reply under that operation in the Activity panel.
+   * The action being handled, so that its reply can name the operation that it ran. The
+   * webview puts the message that it shows for the reply under that operation in the Activity
+   * panel.
    */
   private readonly handling = new AsyncLocalStorage<{ activity?: number }>();
 
   constructor(
     readonly repository: Repository,
-    /** Hears each operation start, step, and end. `#ui/activity` says what for. */
+    /** Called when an operation starts, steps, and ends. `#ui/activity` says what for. */
     onActivity: (event: ActivityEvent) => void = () => {}
   ) {
     this.activity = new ActivityRegistry(repository.git, onActivity);
   }
 
-  /** How many reads have started, which numbers each one. */
+  /** How many reads have started. Each read takes the next number. */
   private lastRead = 0;
 
   /**
-   * Read the repository, with the read's place in the order they started.
+   * Read the repository, and return the read's place in the order in which the reads started.
    *
-   * Numbered at the start, not at the end: a read that began before a write can finish after
-   * it, and its number is what lets the webview drop the older picture. See
-   * `RenderModel.sequence`.
+   * The read is numbered at its start, not at its end. A read that began before a write can
+   * finish after the write, and the number lets the webview drop the older model.
+   * `RenderModel.sequence` describes the rule.
    */
   async read(): Promise<{ snapshot: RawData; sequence: number }> {
     const sequence = ++this.lastRead;
@@ -92,8 +93,8 @@ export class Controller {
   }
 
   /**
-   * The render model. Pull request badges come from the cache only — fetching is
-   * a separate action, so a ~1s `gh` round trip never delays a paint.
+   * The render model. Pull request badges come from the cache only. The fetch is a separate
+   * action, so a ~1s `gh` round trip never delays a paint.
    */
   async model(): Promise<RenderModel> {
     const { snapshot, sequence } = await this.read();
@@ -115,10 +116,10 @@ export class Controller {
 
   /**
    * Run `run` as an operation named `title`, which the Activity panel lists with the commands
-   * it executes. A `write` unless the caller says that it only reads.
+   * it executes. The operation is a `write` unless the caller says that it only reads.
    *
-   * Only the mutation's own commands are recorded, not the model rebuild that follows it, so
-   * the entry reads like what a user would type by hand.
+   * Records only the commands of the mutation itself, and not the model rebuild that follows.
+   * So the entry lists what a user would type by hand.
    */
   async logged<T>(
     title: string,
@@ -136,7 +137,7 @@ export class Controller {
   ): Promise<{ value: T }> {
     const handled = this.handling.getStore();
     const running = this.activity.run(title, kind, run, listed);
-    // Named before it ends, so a reply to a failure carries the operation too.
+    // The reply takes the operation's id before the operation ends, so a failure carries it too.
     if (handled) {
       handled.activity ??= this.activity.newestId;
     }
@@ -168,7 +169,7 @@ export class Controller {
       const payload = toActionPayload(rawPayload);
       const title = READ_TITLES[action];
       const result = await this.handling.run(handled, () =>
-        // An explicit Refresh names itself, as a write does.
+        // An explicit Refresh passes its own title, as a write does.
         title === undefined ||
         (action === "model" && readFlag(payload, "refresh"))
           ? handler(this, payload)
@@ -192,7 +193,7 @@ export class Controller {
 }
 
 /**
- * The command behind a failure, when one ran. A `GitError` also carries a plain label, such as
+ * The command that failed, when one ran. A `GitError` can also carry a plain label, such as
  * `pull`, for a refusal that this extension worded before any command ran.
  */
 function failedCommand(error: unknown): { command?: string } {
@@ -202,14 +203,14 @@ function failedCommand(error: unknown): { command?: string } {
 }
 
 /**
- * The action table. Reads come first, then history edits, then the `gh`
- * delegations — the same order the UI presents them.
+ * The action table. Reads come first, then history edits, then the `gh` delegations, which
+ * is the order in which the UI presents them.
  */
 const ACTIONS: Record<string, ActionHandler> = {
   /**
-   * Polling and the refresh signals also call this; only an explicit *Refresh* sets `refresh`,
-   * so the Activity panel is not flooded by background reads. The entry's title repeats the
-   * button's own label, so a reader can trace an entry back to what they pressed.
+   * Polling and the refresh signals also call this action. Only an explicit *Refresh* sets
+   * `refresh`, so background reads do not fill the Activity panel. The entry's title repeats
+   * the button's label, so a reader can match an entry to the button that they pressed.
    */
   async model(controller, payload) {
     if (!readFlag(payload, "refresh")) {
@@ -230,13 +231,12 @@ const ACTIONS: Record<string, ActionHandler> = {
    * Requested by the UI after first paint, and on demand from the toolbar.
    * `force` bypasses the cache age for a manual refresh.
    *
-   * The snapshot is read first so the query can name the branches on screen. Those
-   * are the only ones that can carry a badge, and scoping the query to them is what
-   * keeps it inside GitHub's time budget.
+   * Reads the snapshot first, so that the query can name the branches on screen. Only those
+   * branches can carry a badge, and a query limited to them stays inside GitHub's time budget.
    */
   async pullRequests(controller, payload) {
     const { snapshot, sequence } = await controller.read();
-    // Listed without the read above, so the entry holds the `gh` calls and nothing else.
+    // The listed operation excludes the read above, so the entry holds only the `gh` calls.
     await controller.logged(
       "Pull requests",
       () =>
@@ -257,8 +257,8 @@ const ACTIONS: Record<string, ActionHandler> = {
   },
 
   /**
-   * Asked for only while the Config drawer's *Lines changed* is on, and only for commits the
-   * webview has no count for yet.
+   * Asked for only while the Config drawer's *Lines changed* is on, and only for commits that
+   * the webview has no count for yet.
    */
   async lineCounts(controller, payload) {
     return {
@@ -283,8 +283,8 @@ const ACTIONS: Record<string, ActionHandler> = {
   },
 
   /**
-   * Every change in a commit, for the changes overlay and the per-file diff. A read, so
-   * no log entry and no undo checkpoint.
+   * Every change in a commit, for the changes overlay and the per-file diff. A read, so it
+   * gets no entry in the Activity panel and no undo checkpoint.
    */
   async commitDiff(controller, payload) {
     const diff = await controller.repository.diffForCommit(
@@ -294,9 +294,10 @@ const ACTIONS: Record<string, ActionHandler> = {
   },
 
   /**
-   * The same read for changes no commit holds: the working copy against HEAD, staged changes
-   * included. `path` narrows it to one row of the working-copy list, since reading every
-   * untracked file to show one of them is waste the commit reader never has to consider.
+   * The same read for changes that no commit holds: the working copy against HEAD, with
+   * staged changes included. `path` narrows the read to one row of the working-copy list.
+   * Reading every untracked file to show one of them would be waste, and the commit reader has
+   * no such cost.
    */
   async workingCopyDiff(controller, payload) {
     const diff = await controller.repository.diffForWorkingCopy(
@@ -306,8 +307,9 @@ const ACTIONS: Record<string, ActionHandler> = {
   },
 
   /**
-   * The current fingerprint of each partly chosen file, which the webview compares with the one
-   * its lines were chosen from after every refresh. A read, like the diff it is taken from.
+   * The current fingerprint of each partly chosen file. After every refresh, the webview
+   * compares it with the fingerprint that the lines were chosen from. A read, like the diff
+   * that the fingerprint comes from.
    */
   async workingCopyFingerprints(controller, payload) {
     const fingerprints = await controller.repository.workingCopyFingerprints(
@@ -317,13 +319,14 @@ const ACTIONS: Record<string, ActionHandler> = {
   },
 
   /**
-   * Both versions of one image, which neither diff can carry. `sha` names the commit; without
-   * one the subject is the working copy, where the right-hand side is the file on disk.
+   * Both versions of one image, which neither diff can carry. `sha` names the commit. Without
+   * a `sha`, the image comes from the working copy, and the right-hand side is the file on
+   * disk.
    *
-   * Separate from the diff readers and asked for per file, because a commit that adds forty
-   * icons would otherwise put forty base64 blobs into one reply the overlay needs before it
-   * can draw a single line of text. The overlay asks only for the file a reader has scrolled
-   * to, so a preview costs its own read and nothing else does.
+   * Separate from the diff readers, and asked for per file. Otherwise a commit that adds forty
+   * icons would put forty base64 blobs into one reply, and the overlay needs that reply before
+   * it can draw a single line of text. The overlay asks only for the file that a reader has
+   * scrolled to, so only that preview costs a read.
    */
   async imagePreview(controller, payload) {
     const path = requireString(payload, "path");
@@ -343,9 +346,9 @@ const ACTIONS: Record<string, ActionHandler> = {
   },
 
   /**
-   * Fast-forward the checked-out branch. Not wrapped in `edit`: an undo checkpoint
-   * restores refs, and reversing a pull would put the branch back behind its remote —
-   * which is a `git reset`, not an undo of anything the user did here.
+   * Fast-forward the checked-out branch. Not wrapped in `edit`. An undo checkpoint restores
+   * refs, so reversing a pull would put the branch back behind its remote. That is a
+   * `git reset`, not an undo of something that the user did here.
    */
   async pull(controller) {
     const { value } = await controller.logged("Pull", () =>
@@ -366,10 +369,10 @@ const ACTIONS: Record<string, ActionHandler> = {
   },
 
   /**
-   * The trunk row's own Goto, which takes no payload: the row draws one ref, and the branch
-   * that reaches it is the reader's answer rather than the click's. Not wrapped in `edit`,
-   * for the reason Pull is not — the fast-forward only collects commits that already exist
-   * upstream, and reversing it is a `git reset`.
+   * The trunk row's own Goto, which takes no payload. The row draws one ref, and the host's
+   * read of the repository finds the branch that reaches it, not the click. Not wrapped in
+   * `edit`, for the reason that `pull` gives: the fast-forward only collects commits that
+   * already exist upstream, and reversing it is a `git reset`.
    */
   async gotoTrunk(controller) {
     const { value } = await controller.logged("Goto trunk", () =>
@@ -384,8 +387,8 @@ const ACTIONS: Record<string, ActionHandler> = {
   async amendMessage(controller, payload) {
     const sha = requireString(payload, "sha");
     const message = requireString(payload, "message");
-    // Read once and hand the snapshot to the reword, so the rewrite does not walk
-    // the history the render already covered.
+    // Reads once and passes the snapshot to the reword, so the rewrite does not walk the
+    // history again.
     const snapshot = await controller.repository.read();
     const { value, model } = await controller.edit("Amend message", () =>
       controller.repository.reword(snapshot, sha, message)
@@ -401,8 +404,9 @@ const ACTIONS: Record<string, ActionHandler> = {
   },
 
   /**
-   * `lines` names what was left out of each partly chosen file; absent, every path goes whole.
-   * `branch` starts a branch for the commit, which trunk and a detached HEAD require.
+   * `lines` names the lines left out of each partly chosen file. Without `lines`, every path
+   * is committed whole. `branch` starts a branch for the commit, which a commit on trunk or on
+   * a detached HEAD requires.
    */
   async commit(controller, payload) {
     const paths = readStringList(payload, "paths");
@@ -424,9 +428,9 @@ const ACTIONS: Record<string, ActionHandler> = {
   },
 
   /**
-   * Fold the selected changes into a commit that already exists. `sha` is optional
-   * and defaults to HEAD, so the common case needs no argument; passing one deeper
-   * in the stack rewrites its descendants.
+   * Fold the selected changes into a commit that already exists. `sha` is optional and
+   * defaults to HEAD, so the common case needs no argument. A `sha` deeper in the stack also
+   * rewrites that commit's descendants.
    */
   async amendIntoCommit(controller, payload) {
     const paths = readStringList(payload, "paths");
@@ -442,9 +446,9 @@ const ACTIONS: Record<string, ActionHandler> = {
   },
 
   /**
-   * Throw working-copy changes away. Not wrapped in `edit`, and not because it is harmless:
-   * undo restores refs, a discard moves none, and no checkpoint can bring back content that
-   * only ever existed in the working tree. The UI confirms instead.
+   * Throw working-copy changes away. Not wrapped in `edit`, although a discard is not
+   * harmless. Undo restores refs, a discard moves no ref, and no checkpoint can bring back
+   * content that existed only in the working tree. The UI asks for confirmation instead.
    */
   async discard(controller, payload) {
     const paths = readStringList(payload, "paths");
@@ -550,8 +554,8 @@ const ACTIONS: Record<string, ActionHandler> = {
 
   /**
    * Sent by the webview while the setting is on and the model lists a deletable merged branch.
-   * Undoable, like any edit that moves refs: the deleted branch comes back at the commit it
-   * held.
+   * Undoable, like any edit that moves refs: the deleted branch comes back at the commit that
+   * it pointed to.
    */
   async deleteMergedBranches(controller, payload) {
     const branches = readStringList(payload, "branches");
@@ -573,11 +577,11 @@ const ACTIONS: Record<string, ActionHandler> = {
   },
 
   /**
-   * Push a branch and reconcile its pull request with the commit message.
+   * Push a branch and make its pull request match the commit message.
    *
-   * Not undoable, like the `gh stack` actions below: the refs it moves are on the
-   * server, and an undo that reversed the local side only would leave the two
-   * disagreeing.
+   * Not undoable, like the `gh stack` actions `linkStack` and `unstack`. The refs that it
+   * moves are on the server, and an undo that reversed only the local side would leave the
+   * local and remote refs different.
    */
   async submit(controller, payload) {
     const branch = requireString(payload, "branch");
@@ -587,8 +591,8 @@ const ACTIONS: Record<string, ActionHandler> = {
         besideClosed: readFlag(payload, "besideClosed"),
       })
     );
-    // The push changes what the branch's sync badge should say, so the caller gets
-    // a model read after it rather than the one from before.
+    // The push changes what the branch's sync badge shows, so the caller gets a model that
+    // was read after the push.
     return {
       ok: true,
       data: { ...value, model: await controller.model() },
@@ -596,9 +600,8 @@ const ACTIONS: Record<string, ActionHandler> = {
   },
 
   /**
-   * The commit panel's Draft toggle. It touches only the repository's git config, so nothing
-   * reaches GitHub until Submit opens the pull request, and no history moves for Undo to
-   * restore.
+   * The commit panel's Draft toggle. It changes only the repository's git config. So nothing
+   * reaches GitHub until Submit opens the pull request, and Undo has no history to restore.
    */
   async setDraft(controller, payload) {
     const branch = requireString(payload, "branch");
@@ -632,8 +635,8 @@ const ACTIONS: Record<string, ActionHandler> = {
   },
 
   /**
-   * The two `gh stack` entries. Neither is undoable: both change GitHub alone, and no local ref
-   * moves for Undo to restore.
+   * The two `gh stack` entries. Neither is undoable: both change only GitHub, so no local ref
+   * moves and Undo has nothing to restore.
    */
   async linkStack(controller, payload) {
     const branch = requireString(payload, "branch");
@@ -659,8 +662,9 @@ const ACTIONS: Record<string, ActionHandler> = {
 };
 
 /**
- * Name the discarded path in the Activity panel when there is one, since that is what the reader
- * will want to recognise afterwards; a count carries a bulk discard, which no single path can.
+ * Name the discarded path in the Activity panel when the discard has one path, because the
+ * reader will look for that name afterwards. A discard of several paths gets a count, because
+ * no single path describes it.
  */
 function discardTitle(paths: string[]): string {
   return paths.length === 1
@@ -669,8 +673,8 @@ function discardTitle(paths: string[]): string {
 }
 
 /**
- * The destinations the menu offers: trunk, the stack base, and a named commit, which is how a
- * rebase onto or from the checked-out commit arrives.
+ * The destinations that the menu offers: trunk, the stack base, and a named commit. A rebase
+ * onto or from the checked-out commit arrives as a named commit.
  */
 function parseDestination(payload: ActionPayload): RebaseDestination {
   const destination = payload.destination;

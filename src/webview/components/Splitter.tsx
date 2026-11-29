@@ -1,8 +1,8 @@
 /**
  * The divider between the tree and the commit panel.
  *
- * The drag itself lives in `useWidthDrag`, shared with the changes overlay's edges. The
- * panel is on the right, so leftward travel widens it one pixel per pixel — a gain of 1,
+ * `useWidthDrag` handles the drag itself, and the changes overlay's edges share it. The panel
+ * is on the right, so a drag to the left widens it one pixel per pixel. That is a gain of 1,
  * against the overlay's 2.
  */
 import { useCallback, useRef } from "react";
@@ -22,7 +22,7 @@ export function Splitter({
   onResize,
 }: {
   isOpen: boolean;
-  /** The width actually applied, which a narrow window can hold below the request. */
+  /** The width actually applied. A narrow window can keep it below the requested width. */
   width: number;
   onResize: (width: number, persist: boolean) => void;
 }) {
@@ -41,13 +41,14 @@ export function Splitter({
   });
 
   /**
-   * Arrows and Home on the focused separator, the WAI-ARIA window splitter pattern and the
-   * only way to resize without a pointer. Handled here rather than in the global keydown so
-   * the tree's own arrow navigation is untouched: this stops the event before that one sees
-   * it, and only while the separator itself holds focus.
+   * Handles the arrows and Home on the focused separator. This is the WAI-ARIA window splitter
+   * pattern, and the only way to resize without a pointer. The keys are handled here and not
+   * in the global keydown handler, so the tree's own arrow navigation is unaffected. This
+   * handler stops the event before the global handler receives it, and only while the
+   * separator itself has focus.
    *
-   * Page Up/Down and Enter-to-collapse are left out — Escape already closes the panel, and
-   * a second collapse gesture would need a restore gesture to match.
+   * Page Up/Down and Enter-to-collapse are left out. Escape already closes the panel, and a
+   * second collapse gesture would need a restore gesture to match.
    */
   const onKeyDown = (event: React.KeyboardEvent) => {
     const step =
@@ -61,9 +62,9 @@ export function Splitter({
     }
     event.preventDefault();
     event.stopPropagation();
-    // Nudge from the applied width rather than the requested one, so a key press in a
-    // narrow window moves by one step instead of first jumping back to a width this window
-    // already refused.
+    // The step starts from the applied width and not the requested width. A key press in a
+    // narrow window then moves by one step, and does not first jump back to a width that this
+    // window already refused.
     onResize(step === null ? SIDEBAR_DEFAULT_WIDTH : width + step, true);
   };
 
@@ -80,15 +81,15 @@ export function Splitter({
       aria-valuemax={SIDEBAR_MAX_WIDTH}
       title="Drag to resize. Focused: ← → nudge, Home restores the default width."
       /*
-       * The divider IS the drag target, so it owns the hairline the panel's own border used to
-       * draw — keeping both would paint two lines 7px apart and read as a rendering fault. A
-       * 7px strip is what makes the target findable; the line inside it, drawn by `before`,
-       * stays 1px until the pointer arrives.
+       * The divider IS the drag target, so it draws the hairline that the panel's own border
+       * used to draw. Keeping both would paint two lines 7px apart, which would look like a
+       * rendering fault. The strip is 7px wide so that the pointer can find it. The line inside
+       * it, drawn by `before`, stays 1px until the pointer hovers the strip.
        *
-       * Hover takes the focus colour and thickens the line rather than following the
-       * button/row precedent, because neither carries here: `brightness(1.15)` turns #3c3f45
-       * into #454951, which nobody can see on one pixel, and a card-coloured background on a
-       * 7px sliver is equally invisible against the editor's own.
+       * Hover takes the focus colour and thickens the line. It does not follow the button or
+       * the row, because neither hover style works here. `brightness(1.15)` turns #3c3f45 into
+       * #454951, which nobody can see on one pixel, and a card-coloured background on a 7px
+       * strip is equally invisible against the editor's own background.
        */
       className={classes(
         "relative w-1.75 flex-none cursor-col-resize",

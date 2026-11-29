@@ -2,13 +2,13 @@
  * The Activity panel: what ran, with its messages and its commands.
  *
  * `test/webview-activity.test.mjs` covers how an operation becomes an entry. These tests cover
- * the panel itself: that it starts closed and remembers being opened, and that a real action's
- * commands, and a real failure's, reach it.
+ * the panel itself. It starts closed, and once opened it stays open across a reload. The
+ * commands of a real action, and of a real failure, reach it.
  */
 import { expect, reopen, test } from "./fixtures/demoRepo.mjs";
 import { expectMessage, selectCommit } from "./fixtures/interactions.mjs";
 
-test("the Activity panel is closed until it is opened, and opening it takes a quarter from the tree", async ({
+test("the Activity panel is closed until it is opened, and opening it shrinks the tree", async ({
   smartlog,
 }) => {
   const panel = smartlog.locator("#activity");
@@ -23,8 +23,8 @@ test("the Activity panel is closed until it is opened, and opening it takes a qu
   await toggle.click();
   await expect(panel).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  // The panel is `height: 25%` of a flex column whose tree is `flex: 1`, so showing it is
-  // what shrinks the tree — the assertion that the space actually moved.
+  // The panel is `height: 25%` of a flex column whose tree is `flex: 1`, so showing the panel
+  // shrinks the tree. This assertion proves that the space moved.
   expect(await treeHeight()).toBeLessThan(tallTree);
 
   await toggle.click();
@@ -39,7 +39,7 @@ test("the Activity panel stays open across a reload", async ({ smartlog }) => {
   await reopen(smartlog);
   await expect(smartlog.locator("#activity")).toBeVisible();
 
-  // And the reverse, so a persisted "open" is not simply the default.
+  // The reverse case too, which proves that a stored "open" is not just the default.
   await smartlog.locator("#btn-activity").click();
   await reopen(smartlog);
   await expect(smartlog.locator("#activity")).toBeHidden();
@@ -62,16 +62,16 @@ test("an entry records exactly what the action ran, with its message", async ({
   await expect(entry.locator(".activity-title")).toHaveText(
     "✓ Fold into commit below"
   );
-  // The message the box showed is kept with the operation that raised it.
+  // The entry keeps the message that the box showed for this operation.
   await expect(entry).toContainText("Folded into the commit below ✓");
   const commands = (
     await entry.locator(".activity-command").allTextContents()
   ).map(command =>
-    // Strip the `$ ` prompt and collapse each `--format` down to its flag: the
-    // format strings carry git's field separators and say nothing about the fold.
+    // Strip the `$ ` prompt and cut each `--format` down to its flag. The format strings
+    // carry git's field separators, and they show nothing about the fold.
     command.replace(/^\$\s*/, "").replace(/--format=\S*/, "--format=…")
   );
-  // Shas differ per run only in that they are shas; the shape is what matters.
+  // The test checks the shape of each command, not its shas, so each sha becomes `<sha>`.
   expect(
     commands.map(command => command.replace(/\b[0-9a-f]{40}\b/g, "<sha>"))
   ).toEqual([
@@ -105,7 +105,8 @@ test("a failed action keeps its commands, and Copy takes the whole entry", async
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await smartlog.locator("#btn-activity").click();
-  // The branch goes while its row is still on screen, so the Goto that follows fails in git.
+  // The test deletes the branch while its row is still on screen, so the Goto that follows
+  // fails in git.
   await demoRepository.git(["branch", "-D", "escape-html"]);
   const row = smartlog.locator(".row", { hasText: "feat: add escapeHtml" });
   await row.hover();
@@ -129,7 +130,7 @@ test("a failed action keeps its commands, and Copy takes the whole entry", async
   ).split("\n");
   expect(copied[0]).toMatch(/^Goto escape-html — failed \(\d+ms\)$/);
   expect(copied.at(-1)).toBe("$ git switch escape-html");
-  // The error is there once, though the message and the operation both carry it.
+  // The copied text holds the error once, although the message and the operation both carry it.
   expect(
     copied.filter(line => line.includes("invalid reference"))
   ).toHaveLength(1);

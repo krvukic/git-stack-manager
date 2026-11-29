@@ -1,18 +1,20 @@
 /**
- * diff — read changes as parsed hunks, for anything that displays them. A commit's, or the
- * working copy's.
+ * Reads a commit's changes, or the working copy's, as parsed hunks for anything that displays
+ * them.
  *
- * One reader serves three callers with different needs, which is why it lives here
- * rather than inside any of them: the sidebar's per-file diff, the whole-commit changes
- * overlay, and the VS Code host's diff editor. `history/split.ts` keeps its own reader
- * because it needs something narrower — it deliberately skips renames, adds, and
- * deletes, since a hunk you cannot choose between is not a splittable change. This one
- * reports every file, because a viewer that silently omitted a deletion would be lying.
+ * One reader serves three callers with different needs, so it lives here and not inside any
+ * of them. The callers are the sidebar's per-file diff, the whole-commit changes overlay, and
+ * the VS Code host's diff editor.
  *
- * The parse is of `git diff`'s unified output rather than a reconstruction from file
- * contents. Reading both blobs and diffing them again would duplicate what git already
- * did, and would disagree with it on the cases that matter: whitespace rules, rename
- * detection, and the "\ No newline at end of file" marker.
+ * `history/split.ts` keeps its own reader, because Split needs something narrower. Split
+ * skips renames, adds, and deletes on purpose, since a hunk that you cannot choose between is
+ * not a change that can be split. This reader reports every file, because a viewer that
+ * silently left out a deletion would show a false diff.
+ *
+ * The parser reads `git diff`'s unified output and does not rebuild a diff from file
+ * contents. Reading both blobs and diffing them again would repeat what git already did. It
+ * would also disagree with git on the cases that matter: whitespace rules, rename detection,
+ * and the "\ No newline at end of file" marker.
  */
 import { imageMediaType } from "#core/media";
 import { GitRunner } from "#git/runner";
@@ -34,9 +36,9 @@ export type DiffLine = {
   /** Line number in this commit, for context and added lines. */
   newNumber: number | null;
   /**
-   * Set on the last line of a side that lacks its final newline — git's "\ No newline at end of
-   * file". Committing part of a file has to know, because whether the result ends in a newline
-   * depends on which of the two last lines it keeps.
+   * Set on the last line of a side that lacks its final newline, which git marks with
+   * "\ No newline at end of file". A commit of part of a file needs the flag, because the
+   * result ends in a newline or not depending on which of the two last lines the commit keeps.
    */
   endsWithoutNewline?: true;
 };
@@ -55,19 +57,20 @@ export type FileDiff = {
   mode: string | null;
   hunks: DiffHunk[];
   /**
-   * The type a viewer can draw this file's blobs as, set when git refused to diff them and
-   * the format is one the viewer knows — an image. Null when the hunks are the whole story,
-   * or when nothing can draw the format, and then the note is the whole of what to show.
+   * The media type that a viewer can draw this file's blobs as. Set when git refused to diff
+   * the blobs and the viewer knows the format, which means an image. Null when the hunks show
+   * the whole change. Also null when no viewer can draw the format, and then the note is all
+   * that a viewer has to show.
    *
-   * Derived here because it takes both halves of the answer: only git knows the file is
-   * binary, and only the path says which format. A viewer holding just the note could not
-   * tell a `.png` apart from a rename that changed nothing.
+   * Derived here because the answer needs two facts: only git knows that the file is binary,
+   * and only the path gives the format. A viewer that held just the note could not tell a
+   * `.png` apart from a rename that changed nothing.
    */
   previewMediaType: string | null;
   /**
-   * Why the file has no hunks: a binary file, or a rename with no content
-   * change. Null when the hunks are the whole story. A viewer needs this to say
-   * something other than "no changes" about a file git listed as changed.
+   * Why the file has no hunks: a binary file, or a rename with no content change. Null when
+   * the hunks show the whole change. A viewer needs the note to print something other than
+   * "no changes" for a file that git listed as changed.
    */
   note: string | null;
   added: number;
@@ -80,8 +83,8 @@ export type CommitDiff = {
 };
 
 /**
- * The same file list for changes no commit holds yet. No sha, which is the only difference
- * the viewer sees: an image here has to be read from disk rather than from a blob.
+ * The same file list, for changes that no commit holds yet. The missing sha is the only
+ * difference that the viewer sees: it has to read an image from disk and not from a blob.
  */
 export type WorkingCopyDiff = {
   files: FileDiff[];
@@ -90,18 +93,17 @@ export type WorkingCopyDiff = {
 /**
  * Read the diff between `sha` and its first parent.
  *
- * `--find-renames` so a moved file reads as a rename rather than a delete plus an add,
- * which is how both Source Control and Sapling present it. The root commit has no parent
- * to diff against, so it is compared with the empty tree — otherwise the first commit in
+ * `--find-renames` reports a moved file as a rename and not as a delete plus an add, which is
+ * how both Source Control and Sapling present it. The root commit has no parent to diff
+ * against, so `readCommitDiff` compares it with the empty tree. Otherwise the first commit in
  * a repository would show no changes at all.
  */
 export async function readCommitDiff(
   git: GitRunner,
   sha: string
 ): Promise<CommitDiff> {
-  // Ask whether a parent exists rather than diffing and treating failure as "root": a
-  // permissions error or a bad sha would otherwise be silently reported as the whole
-  // commit being added.
+  // Ask whether a parent exists. Diffing first and reading a failure as "root" would silently
+  // report a permissions error or a bad sha as a commit that added every file.
   const hasParent = await git.succeeds([
     "rev-parse",
     "--verify",
@@ -113,8 +115,8 @@ export async function readCommitDiff(
     "diff",
     "--find-renames",
     "--unified=3",
-    // `--no-color` and `--no-ext-diff` keep a user's own config out of the parse: a
-    // configured external differ or colour codes would make this unparseable.
+    // `--no-color` and `--no-ext-diff` keep the user's own config out of the output. Colour
+    // codes or a configured external differ would make the output unparseable.
     "--no-color",
     "--no-ext-diff",
     base,
@@ -124,32 +126,35 @@ export async function readCommitDiff(
 }
 
 /**
- * Git's canonical empty tree — the same hash in every repository, so the root commit can be
- * diffed against it without writing an object first.
+ * Git's canonical empty tree. The hash is the same in every repository, so the root commit
+ * can be diffed against it without writing an object first.
  */
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /**
  * Read every uncommitted change: the working copy against HEAD, staged changes included.
  *
- * Two reads, because no single `git diff` covers what the working-copy list shows. `diff HEAD`
- * reports tracked files — the same set the commit form ticks — and says nothing about a file git
- * has never seen, so an untracked file's diff is built here from its bytes. That is what
- * `git diff --no-index` against `/dev/null` would print: with no old side to compare against,
- * every line is an addition, and the line walk below is the whole of it. A process per
- * untracked file would buy nothing and cost forty of them the first time a build directory
- * escapes the ignore rules.
+ * `readWorkingCopyDiff` makes two reads, because no single `git diff` covers what the
+ * working-copy list shows. `diff HEAD` reports tracked files, the same set that the commit
+ * form ticks, and leaves out a file that git has never seen. So `untrackedDiff` builds an
+ * untracked file's diff from its bytes.
  *
- * `pathspecs` scope both reads to rows of that list. A row can name a directory — `git status`
- * collapses a folder of new files into `dir/` — which a pathspec handles and a filename would not.
+ * The built diff is what `git diff --no-index` against `/dev/null` would print. With no old
+ * side to compare against, every line is an addition, so `untrackedDiff` only has to number
+ * the lines. A process per untracked file would gain nothing, and would cost forty processes
+ * the first time a build directory escapes the ignore rules.
+ *
+ * `pathspecs` scope both reads to rows of that list. A row can name a directory, because
+ * `git status` collapses a folder of new files into `dir/`. A pathspec handles a directory,
+ * and a filename would not.
  */
 export async function readWorkingCopyDiff(
   git: GitRunner,
   pathspecs: string[] = []
 ): Promise<WorkingCopyDiff> {
   const scope = pathspecs.length ? ["--", ...pathspecs] : [];
-  // A repository with no commit yet has no HEAD to name, and the empty tree stands in for it:
-  // every tracked file then reads as an addition, which is what it is.
+  // A repository with no commit yet has no HEAD to name, so the diff runs against the empty
+  // tree. Every tracked file is then an addition, which is correct.
   const hasHead = await git.succeeds([
     "rev-parse",
     "--verify",
@@ -165,7 +170,7 @@ export async function readWorkingCopyDiff(
     hasHead ? "HEAD" : EMPTY_TREE,
     ...scope,
   ]);
-  // Tracked first, then untracked, which is the order the working-copy list draws its own rows in.
+  // Tracked first, then untracked, which is the order that the working-copy list draws its rows in.
   return {
     files: [
       ...parseUnifiedDiff(tracked),
@@ -174,15 +179,15 @@ export async function readWorkingCopyDiff(
   };
 }
 
-/** Git's own rule for calling a blob binary: a NUL byte in the first 8000 of them. */
+/** Git's own rule for calling a blob binary: a NUL byte among its first 8000 bytes. */
 const BINARY_SNIFF_BYTES = 8000;
 
 /**
- * How much of a new file the viewer is given.
+ * The largest untracked file that the viewer shows, in bytes.
  *
- * Untracked is where the large files are — a log, a core dump, a bundle an ignore rule has not
- * caught — and every line drawn costs the webview a row of its own. A tracked file has no such
- * limit, because git's own diff of one reports the lines that changed rather than all of them.
+ * The large files are usually untracked: a log, a core dump, or a bundle that no ignore rule
+ * has caught. Every line drawn costs the webview a row of its own. A tracked file has no such
+ * limit, because git's own diff of a tracked file reports only the lines that changed.
  */
 export const UNTRACKED_DIFF_BYTE_LIMIT = 256 * 1024;
 
@@ -198,8 +203,8 @@ async function untrackedDiffs(
     ...scope,
   ]);
   const files: FileDiff[] = [];
-  // In sequence, so a directory of new files is read one at a time rather than all at once: the
-  // paths arrive sorted and stay that way, and nothing holds every file open together.
+  // In sequence, so a directory of new files is read one file at a time. The paths arrive
+  // sorted and stay sorted, and only one file is open at any moment.
   for (const path of listed.split("\0").filter(Boolean)) {
     files.push(await untrackedDiff(git, path));
   }
@@ -210,8 +215,8 @@ async function untrackedDiffs(
 async function untrackedDiff(git: GitRunner, path: string): Promise<FileDiff> {
   const file: FileDiff = {
     path,
-    // `?`, the letter git's status gives it and the one the row above shows, rather than the
-    // "new file" a `--no-index` diff reports: nothing has added this file to anything yet.
+    // `?` is the letter that git's status gives the file, and the one that the row above
+    // shows. A `--no-index` diff reports "new file", but nothing has added this file yet.
     status: "?",
     mode: await git.worktreeMode(path),
     hunks: [],
@@ -252,8 +257,8 @@ async function untrackedDiff(git: GitRunner, path: string): Promise<FileDiff> {
   file.added = lines.length;
   file.hunks = [
     {
-      // The header git writes for a file with no old side, so the viewer's gutters read the
-      // same here as they do for a commit's addition.
+      // The header that git writes for a file with no old side, so the viewer's gutters show
+      // the same numbers here as for a file that a commit added.
       header: `@@ -0,0 +1,${lines.length} @@`,
       oldStart: 0,
       newStart: 1,
@@ -266,9 +271,9 @@ async function untrackedDiff(git: GitRunner, path: string): Promise<FileDiff> {
 /**
  * Parse unified diff text into per-file hunks.
  *
- * Written as a line walk rather than a regex over the whole text because a diff's body
- * can contain anything — including lines that look like its own headers. Only the
- * `diff --git` boundary starts a new file, so state is carried explicitly.
+ * Written as a walk over the lines and not as a regex over the whole text, because a diff's
+ * body can contain anything, including lines that look like diff headers. Only the
+ * `diff --git` boundary starts a new file, so the walk carries its state explicitly.
  */
 export function parseUnifiedDiff(text: string): FileDiff[] {
   const files: FileDiff[] = [];
@@ -283,8 +288,8 @@ export function parseUnifiedDiff(text: string): FileDiff[] {
     const fileStart = /^diff --git a\/(.*) b\/(.*)$/.exec(line);
     if (fileStart) {
       file = {
-        // The pattern matched, so both groups captured; `.*` can capture empty but
-        // never absent. Same for the two hunk-header groups below.
+        // The pattern matched, so both groups captured. `.*` can capture an empty string but
+        // is never absent. The same holds for the two hunk-header groups below.
         path: fileStart[2] ?? "",
         status: "M",
         mode: null,
@@ -302,12 +307,12 @@ export function parseUnifiedDiff(text: string): FileDiff[] {
       continue;
     }
 
-    // Inside a hunk every line is content, and only its first character says which side
-    // it belongs to. This has to be tested BEFORE the header patterns: a commit that
-    // documents diffs contains body lines beginning "+++" and "--- ", and treating those
-    // as the file headers they resemble silently dropped them from the additions.
+    // Inside a hunk every line is content, and only its first character gives the side that
+    // it belongs to. This test has to run BEFORE the header patterns. A commit that documents
+    // diffs contains body lines that begin "+++" and "--- ". Treating those lines as the file
+    // headers that they resemble silently dropped them from the additions.
     if (hunk) {
-      // "\ No newline at end of file" annotates the line above rather than being one.
+      // "\ No newline at end of file" annotates the line above it and is not a line itself.
       if (line.startsWith("\\")) {
         const annotated = hunk.lines.at(-1);
         if (annotated) {
@@ -367,8 +372,9 @@ export function parseUnifiedDiff(text: string): FileDiff[] {
       continue;
     }
 
-    // Header lines, in the order git emits them. Each sets the status or the note; the
-    // rest carry nothing this needs. Reached only outside a hunk, per the block above.
+    // Header lines, in the order that git emits them. Each one matched here sets the mode,
+    // the status, or the note, and the rest carry nothing that the parser needs. Reached only
+    // outside a hunk, which the `if (hunk)` block above guarantees.
     const mode =
       /^(?:new file mode|deleted file mode|new mode|index \S+) (\d{6})$/.exec(
         line

@@ -1,15 +1,16 @@
 /**
- * objects — the object-database primitives the computed rewrites share.
+ * `objects` holds the object-database primitives that the computed rewrites share.
  *
- * Reword, absorb, amend, fold, and split all build commits without checking anything out: they
- * write blobs and trees, then hand a tree to `commit-tree`. Both shared pieces fail quietly when
- * an edit gets them wrong — a borrowed index discards whatever the user staged, and a missing
- * author environment restamps the commit with the committer's name and the current time.
+ * Reword, absorb, amend, fold, and split all build commits without checking anything out. They
+ * write blobs and trees, then pass a tree to `commit-tree`. The two shared pieces fail without
+ * an error when a caller gets them wrong. A rewrite that borrows the real index discards
+ * whatever the user staged, and a rewrite with no author environment stamps the commit with the
+ * committer's name and the current time.
  */
 import { rmSync } from "fs";
 import { GitRunner } from "#git/runner";
 
-/** The author fields `commit-tree` needs, so a rewritten commit keeps its authorship. */
+/** The author fields that `commit-tree` needs, so a rewritten commit keeps its authorship. */
 export function authorEnvironment(commit: {
   authorName: string;
   authorEmail: string;
@@ -22,7 +23,7 @@ export function authorEnvironment(commit: {
   };
 }
 
-/** End a message with a newline, the form git stores commit messages in. */
+/** End a message with a newline, which is the form that git stores commit messages in. */
 export function withNewline(message: string): string {
   return message.endsWith("\n") ? message : `${message}\n`;
 }
@@ -31,9 +32,9 @@ export function withNewline(message: string): string {
  * Run `build` against a scratch index, then delete that index however `build` ends.
  *
  * The real index holds whatever the user staged, and `read-tree` overwrites it, so a rewrite
- * borrowing it would silently discard their staged work. `name` separates the edits — absorb,
- * amend, and split each get their own file — so two of them running at once cannot read each
- * other's entries.
+ * that borrowed the real index would silently discard the staged work. `name` separates the
+ * edits: absorb, amend, and split each get their own file, so two edits that run at once
+ * cannot read each other's entries.
  */
 export async function withScratchIndex<T>(
   git: GitRunner,
@@ -51,8 +52,8 @@ export async function withScratchIndex<T>(
 /**
  * Write `content` into the object database and return the blob it became.
  *
- * No clean filter runs: `hash-object --stdin` stores the bytes it is given, which is what a caller
- * holding content it built itself needs.
+ * No clean filter runs. `hash-object --stdin` stores the bytes that it receives, which suits a
+ * caller that built the content itself.
  */
 export function writeBlob(
   git: GitRunner,
@@ -62,10 +63,12 @@ export function writeBlob(
 }
 
 /**
- * Read objects by name — a blob sha or `<commit>:<path>` — in one `cat-file --batch`, as bytes.
+ * Read objects by name in one `cat-file --batch`, as bytes. A name is a blob sha or
+ * `<commit>:<path>`.
  *
- * Null for a name that resolves to nothing, such as a path its commit does not have. Bytes rather
- * than text, because decoding the batch as UTF-8 would corrupt a blob that is not.
+ * Returns null for a name that resolves to nothing, such as a path that its commit does not
+ * have. Returns bytes and not text, because decoding the batch as UTF-8 would corrupt a blob
+ * that is not UTF-8.
  */
 export async function readObjects(
   git: GitRunner,
@@ -105,8 +108,9 @@ export async function readObjects(
 /**
  * Record a blob in the scratch index at `path`, under the mode it should keep.
  *
- * Separate from `writeBlob` because the mode is not always known by then: absorb reads it out
- * of the commit being rewritten, between writing the blob and staging it.
+ * `stageBlob` is separate from `writeBlob`, because the caller does not always know the mode
+ * when it writes the blob. Absorb reads the mode from the commit that it rewrites, between
+ * writing the blob and staging it.
  */
 export async function stageBlob(
   git: GitRunner,
@@ -124,7 +128,7 @@ export async function stageBlob(
   );
 }
 
-/** The mode `path` carries in `sha`'s tree, so a rewrite preserves an executable bit. */
+/** The mode that `path` has in `sha`'s tree, so a rewrite preserves an executable bit. */
 export async function fileMode(
   git: GitRunner,
   sha: string,
@@ -134,7 +138,7 @@ export async function fileMode(
   return entry?.split(/\s/)[0] || "100644";
 }
 
-/** Where a scratch index can live: per-worktree, and cleaned up with the repository. */
+/** The directory that holds a scratch index: one per worktree, and deleted with the repository. */
 async function gitDirectory(git: GitRunner): Promise<string> {
   return (
     await git.run(["rev-parse", "--path-format=absolute", "--git-dir"])

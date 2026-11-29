@@ -2,11 +2,11 @@
  * One file of the changes overlay: its heading, its counts, and its hunks, or the pictures when
  * it is an image.
  *
- * For the uncommitted changes the same view is where lines are chosen. Each changed line gets a
- * box in a gutter of its own, each hunk and the file one that covers all of theirs, and
- * shift-clicking a line's box sets every line between it and the last one clicked. Nothing is
- * committed from here. The choice is recorded against the working-copy row, so the sidebar's
- * buttons and the overlay's footer take the same lines.
+ * For the uncommitted changes, the reader chooses lines in the same view. Each changed line
+ * gets a box in a gutter of its own. Each hunk gets a box that covers all of its lines, and so
+ * does the file. Shift-clicking a line's box sets every line between it and the last line
+ * clicked. This view commits nothing. The choice is recorded against the working-copy row, so
+ * the sidebar's buttons and the overlay's footer take the same lines.
  */
 import type { ImagePreview, ImageSide } from "#core/media";
 import type { DiffHunk, FileDiff } from "#git/diff";
@@ -25,7 +25,7 @@ import {
 import { rpc } from "../rpc";
 import { Checkbox } from "./Checkbox";
 
-/** What choosing needs from `useLineChoices`, stable across renders so each file can memoize. */
+/** What choosing needs from `useLineChoices`. Stable across renders, so each file can memoize. */
 export type Chooser = {
   pickFile: (path: string, picked: boolean) => void;
   setFileChoice: (
@@ -41,11 +41,12 @@ const NO_LINES: ReadonlySet<string> = new Set();
 /**
  * Both versions of an image, fetched when the reader scrolls to them.
  *
- * On sight rather than with the diff, because the blobs travel as base64 and a commit that
- * adds a folder of icons would otherwise hold the whole overlay behind a megabyte of them.
- * Once fetched, the observer is dropped: for a commit the reference is a sha and a path, so the
- * answer cannot change, and for the working copy a picture edited while the overlay is open is
- * worth less than re-fetching every image on every scroll.
+ * The fetch waits until the image is in view, and does not run with the diff. The blobs travel
+ * as base64, and a commit that adds a folder of icons would otherwise delay the whole overlay
+ * behind a megabyte of them. After the fetch, the observer disconnects. For a commit, the
+ * reference is a sha and a path, so the result cannot change. For the working copy, showing a
+ * picture that was edited while the overlay is open is worth less than avoiding a fetch of
+ * every image on every scroll.
  */
 type PreviewState =
   | { state: "waiting" }
@@ -65,12 +66,12 @@ function ImageDiffView({ sha, file }: { sha: string | null; file: FileDiff }) {
       if (!entries.some(entry => entry.isIntersecting)) {
         return;
       }
-      // Before the request, not after: a second intersection while it is in flight would
-      // otherwise fetch the same blobs again.
+      // Disconnect before the request, not after. A second intersection while the request
+      // is in flight would otherwise fetch the same blobs again.
       observer.disconnect();
       void rpc<ImagePreview>("imagePreview", {
-        // Left off for the working copy, where the after side is the file on disk rather than
-        // any commit's blob.
+        // Omitted for the working copy, where the after side is the file on disk and not a
+        // commit's blob.
         sha: sha ?? undefined,
         path: file.path,
         oldPath: file.oldPath,
@@ -92,13 +93,13 @@ function ImageDiffView({ sha, file }: { sha: string | null; file: FileDiff }) {
   }, [sha, file.path, file.oldPath]);
 
   return (
-    // `min-h-8` so the block has a box to be seen in before anything is drawn in it; a
-    // zero-height element never intersects, and the fetch would never start.
+    // `min-h-8` gives the block a height before anything is drawn in it. A zero-height
+    // element never intersects, so the fetch would never start.
     <div className="dfimage min-h-8 p-2" ref={anchor}>
       {state.state === "ready" ? (
         <div className="flex flex-wrap items-start justify-center gap-4">
-          {/* Absent sides are dropped rather than drawn empty: an addition has no parent
-              version, and a lone picture under "After" says that better than a placeholder
+          {/* An absent side is left out and not drawn empty. An addition has no parent
+              version, and a single picture under "After" shows that better than a placeholder
               beside it. */}
           {state.preview.before ? (
             <ImageSideView label="Before" side={state.preview.before} />
@@ -116,14 +117,14 @@ function ImageDiffView({ sha, file }: { sha: string | null; file: FileDiff }) {
   );
 }
 
-/** One version of the image, captioned with which side it is and how large. */
+/** One version of the image, with a caption that names its side and its size. */
 function ImageSideView({ label, side }: { label: string; side: ImageSide }) {
   return (
     <figure className="flex min-w-0 flex-col items-center gap-1">
       {/*
-        `bg-card` behind the picture, so a transparent PNG reads as a picture rather than as a
-        hole in the panel. `object-contain` with both caps set keeps a screenshot inside the
-        overlay without distorting it.
+        `bg-card` is behind the picture, so a transparent PNG looks like a picture and not like
+        a hole in the panel. `object-contain` with both maximum sizes set keeps a screenshot
+        inside the overlay without distorting it.
       */}
       <img
         className="max-h-96 max-w-full rounded-sm border border-edge bg-card object-contain"
@@ -137,7 +138,7 @@ function ImageSideView({ label, side }: { label: string; side: ImageSide }) {
   );
 }
 
-/** Bytes as the caption prints them: kilobytes, since an icon in bytes reads as noise. */
+/** Bytes as the caption prints them. Kilobytes, because an icon's size in bytes is hard to read. */
 function describeSize(bytes: number): string {
   return bytes < 1024
     ? `${bytes} B`
@@ -147,9 +148,9 @@ function describeSize(bytes: number): string {
 }
 
 /**
- * A wash of the line's own colour behind it, and that colour on the text. The line numbers stay
- * muted either way: they are a coordinate, not part of the change. `.ln` carries `text-muted`
- * to say so, so nothing here needs to leave them out.
+ * A light tint of the line's own colour behind it, and that colour on the text. The line numbers
+ * stay muted either way, because they are a coordinate and not part of the change. `.ln` carries
+ * `text-muted` for that, so nothing here needs to exclude the numbers.
  */
 const LINE_KINDS: Record<string, string> = {
   add: "add bg-add/12 [&>.mark]:text-add [&>.code]:text-add",
@@ -158,9 +159,10 @@ const LINE_KINDS: Record<string, string> = {
 };
 
 /**
- * A line left out: no wash, and its colour at half strength, so the reader still sees what the
- * line is and that it stays behind. Its own table rather than classes on top of `LINE_KINDS`,
- * since two background utilities on one element leave the winner to stylesheet order.
+ * A line left out has no tint, and its colour is at half strength, so the reader still sees what
+ * the line is and that it stays in the working copy. These classes have a table of their own
+ * and are not added on top of `LINE_KINDS`, because two background utilities on one element
+ * leave the winner to stylesheet order.
  */
 const EXCLUDED_LINE_KINDS: Record<string, string> = {
   add: "add excluded [&>.mark]:text-add/50 [&>.code]:text-add/50",
@@ -177,9 +179,9 @@ type HunkChoosing = {
 /**
  * One hunk: its `@@` header, then a line per change with both gutters.
  *
- * Two gutters rather than one, because a diff read without them cannot answer "which line
- * is this in the file now?" — the question a reader has when they are about to go and edit
- * it. A blank cell marks a line as existing on only one side.
+ * The hunk has two gutters and not one. Without both, a diff cannot tell the reader which
+ * line this is in the file now, and a reader who is about to edit the line needs that. A blank
+ * cell marks a line that exists on only one side.
  */
 function HunkView({
   hunk,
@@ -190,8 +192,8 @@ function HunkView({
 }) {
   const keys = useMemo(() => changedLineKeys([hunk]), [hunk]);
   return (
-    // `[&+&]:border-t` draws a line only *between* hunks, so the first sits flush against the
-    // file's own heading.
+    // `[&+&]:border-t` draws a line only *between* hunks, so the first hunk touches the file's
+    // own heading.
     <div className="[&+&]:border-t [&+&]:border-t-edge">
       <div className="flex items-center gap-2 bg-accent/8 px-2 py-0.75 font-[monospace] text-meta text-muted">
         {choosing ? (
@@ -208,7 +210,7 @@ function HunkView({
         const key = lineKey(line);
         const leftOut = key !== null && Boolean(choosing?.excluded.has(key));
         return (
-          // A grid, so the two gutters stay aligned however long the code is;
+          // A grid, so the two gutters stay aligned however long the code is.
           // `whitespace-pre-wrap` on the code alone lets a long line wrap without breaking that
           // alignment.
           <div
@@ -308,8 +310,8 @@ function FileView({
       {file.previewMediaType ? (
         <ImageDiffView sha={sha} file={file} />
       ) : file.note ? (
-        // Why the file has no hunks: a binary git cannot draw, or a rename
-        // with no content change. A viewer needs this to say something other than "no changes".
+        // Why the file has no hunks: a binary that git cannot draw, or a rename with no
+        // content change. The view needs the note to show something other than "no changes".
         <div className="p-2 text-body text-muted">{file.note}</div>
       ) : (
         file.hunks.map((hunk, index) => (
@@ -334,7 +336,7 @@ type FileChoosing = {
  * The checkboxes' state for one working-copy file, and what each click does to it.
  *
  * A choice counts only while it was made on the diff on screen. Once the file has changed, the
- * refresh check drops it, and until then the file reads as whole rather than showing old
+ * refresh check drops the choice. Until then the file shows as whole, and does not show old
  * numbers against new lines.
  */
 function useFileChoosing(
@@ -365,7 +367,7 @@ function useFileChoosing(
           ? rangeBetween(keys, anchor.current, key)
           : [key];
         anchor.current = key;
-        // Every line in the range takes the state the clicked one moves to.
+        // Every line in the range takes the state that the clicked line moves to.
         setExcluded(withLines(excluded, range, excluded.has(key)));
       },
     };
@@ -399,7 +401,7 @@ function WorkingFileView({
           state={state}
           disabled={rowPath === null}
           label={`Choose every change to ${file.path}`}
-          // The row is what a whole file's box ticks, and ticking it drops any lines left out.
+          // A whole file's box ticks the row, and ticking the row clears the lines left out.
           onToggle={checked => rowPath && chooser.pickFile(rowPath, checked)}
         />
       }
@@ -410,9 +412,9 @@ function WorkingFileView({
 }
 
 /**
- * A commit's file is read and never chosen from, and passes no `chooser`. Memoized, since a click
- * re-renders the overlay and only the file clicked in has anything new to draw; the props are
- * flat so the comparison sees that.
+ * A commit's file is read and never chosen from, so it takes no `chooser`. The component is
+ * memoized, because a click re-renders the overlay and only the clicked file has anything new to
+ * draw. The props are flat, so the shallow comparison detects that.
  */
 export const FileDiffView = memo(function FileDiffView({
   sha,

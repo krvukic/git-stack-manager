@@ -1,13 +1,14 @@
 /**
- * The commit context menu, and the split panel it opens.
+ * The commit context menu, and the split panel that it opens.
  *
- * The menu used to close only on one of its own entries or on Escape, so it sat through a
- * whole sequence of clicks elsewhere — selecting rows, opening diffs — while going on
- * naming the commit it was opened over. Every other menu on the platform closes when you
- * click past it, so the dismissal tests pin each way out.
+ * The menu used to close only on one of its own entries or on Escape. It stayed open through
+ * a whole sequence of clicks elsewhere, such as selecting rows and opening diffs, and it still
+ * named the commit that it was opened on. Every other menu on the platform closes when you
+ * click outside it, so the dismissal tests cover each way to close the menu.
  *
- * The split panel is here because the menu is the only way in. These cover the choosing;
- * applying a split, and the two commits it leaves behind, is in `operations.spec.mjs`.
+ * The split panel is here because the menu is the only way to open it. These tests cover
+ * choosing the hunks. `operations.spec.mjs` covers applying a split, and the two commits that
+ * result.
  */
 import { expect, reopen, test } from "./fixtures/demoRepo.mjs";
 import {
@@ -25,9 +26,9 @@ test("right-clicking a stacked commit lists its rebase destinations", async ({
     .getByText("feat(pad): add padStart")
     .click({ button: "right" });
   await expect(smartlog.locator("#menu.open")).toBeVisible();
-  // The menu alone. Its head line names the commit the entries act on, which is
-  // most of what makes the picture checkable — masking it would leave a list of
-  // labels with nothing to tie them to.
+  // The picture holds the menu alone. The menu's head line names the commit that the entries
+  // act on, and that name makes the picture checkable. A mask over it would leave a list of
+  // labels tied to no commit.
   await snapshot("commit-context-menu", { locator: smartlog.locator("#menu") });
 });
 
@@ -80,9 +81,9 @@ test("Link stack says why it has nothing to do, and Unstack names the stack it d
 /**
  * The two rebases that take the checked-out commit as one end.
  *
- * The demo opens on `main`, a trunk commit, so each test checks out the commit it needs first.
- * Every one asserts the parent git ends up with: a message reads the same whichever commit the
- * rebase landed on.
+ * The demo opens on `main`, a trunk commit, so each test first checks out the commit that it
+ * needs. Each test asserts the parent that git ends up with, because the message reads the
+ * same whichever commit the rebase landed on.
  */
 test("a commit rebases onto the checked-out commit, with its branch", async ({
   demoRepository,
@@ -146,10 +147,12 @@ test("a rebase that cannot run is dimmed, with the reason", async ({
   smartlog,
 }) => {
   const menu = smartlog.locator("#menu");
-  // The rebases only: a stacked commit's `gh stack` entries are dimmed for a reason of their own.
+  // Only the rebases. A stacked commit's `gh stack` entries are dimmed too, for a reason of
+  // their own.
   const dimmed = menu.locator(".item.text-muted", { hasText: "Rebase" });
 
-  // On `main`, a trunk commit: it can be a destination, and this checkout cannot move it.
+  // HEAD is on `main`, a trunk commit. That commit can be a destination, but a rebase cannot
+  // move it.
   await smartlog
     .getByText("feat(pad): add padStart")
     .click({ button: "right" });
@@ -161,8 +164,8 @@ test("a rebase that cannot run is dimmed, with the reason", async ({
   await demoRepository.git(["checkout", "trim-utils"]);
   await reopen(smartlog);
 
-  // The commit directly under the checked-out one. Moving it onto the checked-out commit would
-  // put it on top of itself, and the checked-out commit is already on it.
+  // This is the commit directly under the checked-out one. Moving it onto the checked-out
+  // commit would put it on top of itself, and the checked-out commit is already on it.
   await smartlog
     .getByText("test(trim): cover collapseWhitespace")
     .click({ button: "right" });
@@ -172,7 +175,7 @@ test("a rebase that cannot run is dimmed, with the reason", async ({
   ]);
   await smartlog.keyboard.press("Escape");
 
-  // The checked-out commit has no second commit to pair with, so its menu leaves both out.
+  // The checked-out commit has no second commit to pair with, so its menu omits both entries.
   await smartlog
     .getByText("test(pad): cover padStart (local, unpushed)")
     .click({ button: "right" });
@@ -207,18 +210,18 @@ test("clicking outside dismisses the menu, and the row clicked still responds", 
   await smartlog.getByText("feat(case): add camelCase").click();
 
   await expect(smartlog.locator("#menu.open")).toBeHidden();
-  // The dismissal must not swallow the click that caused it: the row it landed on selects
-  // as usual, which is what makes closing on `pointerdown` rather than `click` matter.
+  // The dismissal must not consume the click that caused it. The clicked row is selected as
+  // usual, which is why the menu closes on `pointerdown` and not on `click`.
   await smartlog.waitForSelector("#sidebar.open #filelist .file");
 });
 
 test("right-clicking another commit moves the menu instead of dismissing it", async ({
   smartlog,
 }) => {
-  // A right-click starts with a pointerdown too, so the same handler that closes the menu
-  // fires on the gesture that opens the next one. Both writes land in one render, and the
-  // new menu is what survives — a menu that vanished on every second right-click would be
-  // the obvious way to break this.
+  // A right-click starts with a pointerdown too, so the handler that closes the menu also
+  // runs on the gesture that opens the next one. Both state writes land in one render, and
+  // the new menu must be the result. An obvious way to break this is a menu that disappears
+  // on every second right-click.
   await smartlog
     .getByText("feat(pad): add padStart")
     .click({ button: "right" });
@@ -250,20 +253,20 @@ test("Escape closes the menu before the panel underneath it", async ({
   await expect(smartlog.locator("#menu.open")).toBeHidden();
   await expect(smartlog.locator("#sidebar.open")).toBeVisible();
 
-  // Only once the menu is gone does Escape reach the selection it was covering.
+  // Escape reaches the selection only after the menu is gone.
   await smartlog.keyboard.press("Escape");
   await expect(smartlog.locator("#sidebar.open")).toBeHidden();
 });
 
 /**
- * Copy commit hash, and what lands on the clipboard.
+ * Copy commit hash, and what it puts on the clipboard.
  *
- * The full forty characters, where the row prints eight. Asserting the clipboard rather than
- * the message is the point: a message naming the short sha would read identically whether the
- * write carried the whole thing, the eight characters on screen, or nothing at all.
+ * The clipboard gets the full forty characters, where the row prints eight. The test asserts
+ * the clipboard and not only the message. A message that names the short sha would read the
+ * same whether the write carried the whole sha, the eight characters on screen, or nothing.
  *
- * Playwright withholds clipboard access until it is granted, which the real hosts have by
- * default — a VS Code webview and a page served from localhost are both permitted.
+ * Playwright withholds clipboard access until a test grants it. The real hosts have access by
+ * default: a VS Code webview and a page served from localhost are both permitted.
  */
 test("Copy commit hash puts the whole sha on the clipboard", async ({
   context,
@@ -286,10 +289,11 @@ test("Copy commit hash puts the whole sha on the clipboard", async ({
 });
 
 /**
- * Copy branch name, which is one entry per branch the commit carries.
+ * Copy branch name, which is one entry per branch on the commit.
  *
- * Three cases, one per branch count: no branch offers nothing to copy, one leaves the label
- * bare, and two would be identical without their names.
+ * The test covers three cases, one per branch count. A commit with no branch offers no entry.
+ * A commit with one branch gets the bare label. A commit with two gets each branch's name in
+ * the label, because the two entries would otherwise be identical.
  */
 test("Copy branch name offers one entry per branch, and none without", async ({
   context,
@@ -299,7 +303,7 @@ test("Copy branch name offers one entry per branch, and none without", async ({
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const menu = smartlog.locator("#menu");
 
-  // One branch: the label stays clean and the description names it.
+  // One branch: the label stays bare, and the description names the branch.
   await smartlog
     .getByText("feat(pad): add padStart")
     .click({ button: "right" });
@@ -312,7 +316,7 @@ test("Copy branch name offers one entry per branch, and none without", async ({
     "pad-utils"
   );
 
-  // No branch: nothing to copy, so no entry — the way Submit treats the same commit.
+  // No branch: nothing to copy, so no entry. Submit treats the same commit the same way.
   await smartlog
     .getByText("feat(case): add camelCase")
     .click({ button: "right" });
@@ -337,22 +341,22 @@ test("Copy branch name offers one entry per branch, and none without", async ({
 });
 
 /**
- * The two rows where the rest of the menu is not what it usually is.
+ * The two rows where the rest of the menu differs from the usual one.
  *
- * The HEAD row offers no Goto, so Copy opens the first section; a separator there instead
- * would put a hairline straight under the heading. Mid-conflict `commitMenuItems` returns one
- * entry plus a refusal naming the conflict, and reading a sha is as safe then as at any other
- * time — which is when a reader most often needs to quote one.
+ * The HEAD row offers no Goto, so Copy opens the first section. A separator in that place
+ * would put a hairline directly under the heading. During a conflict, `commitMenuItems`
+ * returns one entry plus a refusal that names the conflict. Reading a sha is as safe then as
+ * at any other time, and a conflict is when a reader most often needs to quote one.
  */
 test("Copy commit hash is offered on the HEAD row and mid-conflict", async ({
   demoRepository,
   smartlog,
 }) => {
   const menu = smartlog.locator("#menu");
-  // A defect this test steps around, and one that predates this entry: the conflict banner
-  // shortens the tree, a right-click that opens the commit panel re-clamps the tree's scroll,
-  // and `ContextMenu` closes on that scroll. A viewport tall enough never to scroll keeps it
-  // out of assertions that are about something else.
+  // This test avoids a defect that is older than the Copy entry. The conflict banner shortens
+  // the tree, a right-click that opens the commit panel re-clamps the tree's scroll, and
+  // `ContextMenu` closes on that scroll. A viewport tall enough never to scroll keeps the
+  // defect out of assertions that are about something else.
   await smartlog.setViewportSize({ width: 1400, height: 1400 });
   await demoRepository.git(["checkout", "case-utils"]);
   await reopen(smartlog);
@@ -363,8 +367,8 @@ test("Copy commit hash is offered on the HEAD row and mid-conflict", async ({
   await expect(
     menu.locator(".item", { hasText: "Copy commit hash" })
   ).toHaveAttribute("title", /Copy the full sha, [0-9a-f]{40},/);
-  // Anchored, because `Delete branch case-utils — you have it checked out — Goto another
-  // commit first` carries the word too, and a substring match passes on that.
+  // The pattern is anchored, because `Delete branch case-utils — you have it checked out — Goto
+  // another commit first` contains the word too, and a substring match would find that entry.
   await expect(menu.locator(".item", { hasText: /^Goto$/ })).toHaveCount(0);
   await smartlog.keyboard.press("Escape");
 
@@ -374,17 +378,18 @@ test("Copy commit hash is offered on the HEAD row and mid-conflict", async ({
     .click({ button: "right" });
   await smartlog.getByText(REBASE_ONTO_TRUNK, { exact: true }).click();
   await smartlog.waitForSelector("#conflict.open");
-  // The message, not just the banner. The banner appears with the model the rebase returned,
-  // and the tree re-laying out under an open menu scrolls it — which this menu closes on, by
-  // design. Waiting for the action to have fully landed is what stops that racing the click.
+  // Wait for the message, not just the banner. The banner appears with the model that the
+  // rebase returned. The tree then lays out again and scrolls, and the menu closes on a
+  // scroll by design. Waiting for the action to finish stops that scroll from racing the
+  // right-click below.
   await expectMessage(smartlog, "Rebase stopped on a conflict");
   await smartlog
     .getByText("feat(truncate): break at word boundaries")
     .click({ button: "right" });
 
-  // One retrying assertion for both entries rather than two in sequence: a read taken
-  // between them can catch the menu either before React has filled it or after something
-  // dismissed it, and both were flaky. Anchored labels and a count of two name the pair.
+  // One retrying assertion covers both entries, not two assertions in sequence. A read taken
+  // between two assertions can find the menu before React has filled it, or after something
+  // dismissed it, and both were flaky. Anchored labels and a count of two identify the pair.
   await expect(
     menu.locator(".item", {
       hasText: /^(Copy commit hash|Rebase — finish the conflict first)$/,

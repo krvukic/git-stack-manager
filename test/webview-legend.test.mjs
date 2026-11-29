@@ -1,10 +1,10 @@
 /**
- * The legend, which explains every badge the tree can draw.
+ * The legend, which explains every badge that the tree can draw.
  *
- * Its samples are real branch details rendered through the same component the rows use, so a
- * badge whose wording changes cannot go on being explained the old way. What these tests
- * protect is the drawer's own shape: a row with no sample, or a sample whose arguments return
- * no badge, renders an empty cell that reads as a missing glyph rather than a broken row.
+ * Its samples are real branch details, rendered through the same component that the rows use,
+ * so the legend cannot keep an old explanation for a badge whose wording changed. These tests
+ * protect the drawer's own shape. A row with no sample, or a sample whose arguments return no
+ * badge, renders an empty cell, which reads as a missing glyph and not as a broken row.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -53,11 +53,11 @@ test("the legend's trunk-behind arguments produce a badge", () => {
 });
 
 /**
- * Rows about a pull request pass no sync at all, so the sample carries only the badge
- * under discussion. Leaving "submitted" beside a merged badge draws the eye to the wrong
- * pill.
+ * Rows about a pull request pass no sync at all, so the sample carries only the badge that
+ * the row explains. A "submitted" badge beside a merged badge would draw the reader's
+ * attention to the wrong pill.
  */
-test("the pull request rows carry no sync badge to compete with", () => {
+test("the pull request rows carry no sync badge beside their sample", () => {
   const prGroups = legendGroups().filter(group =>
     /pull request state|integration|review decision/i.test(group.heading)
   );

@@ -38,7 +38,7 @@ function sha(character) {
 }
 
 /**
- * Put a `gh` on PATH that answers `api graphql` from `pullRequests`.
+ * Puts a `gh` on PATH that answers `api graphql` from `pullRequests`.
  *
  * `knowsStacks: false` answers the way a GitHub without stacked pull requests does: it rejects
  * any query that names `stackEntry`.
@@ -112,7 +112,7 @@ process.stdin.on("end", () => {
       .filter(pullRequest => pullRequest.state !== "CLOSED")
       .sort((left, right) => (newestFirst ? right.number - left.number : left.number - right.number))
       .slice(0, first);
-    // A commit no pull request contains was never pushed, so GitHub has no object for it.
+    // A commit that no pull request contains was never pushed, so GitHub has no object for it.
     repository["c" + index] = containing.length
       ? {
           statusCheckRollup: head?.checks ? { state: head.checks } : null,
@@ -212,7 +212,7 @@ test("a pull request in a stack reports its place, read in the same query", asyn
 });
 
 test("a GitHub without stacked pull requests still answers, minus the stack", async t => {
-  // The one unknown field fails the whole query, so every badge would go with it.
+  // The one unknown field fails the whole query, so every badge would be lost with it.
   const cwd = installStandInGitHub(
     t,
     [
@@ -235,14 +235,15 @@ test("a GitHub without stacked pull requests still answers, minus the stack", as
   assert.equal(status.stack, null);
   assert.equal(service.availabilityReason(), null);
 
-  // Remembered for the session, so the next refresh asks once rather than failing first.
+  // The service remembers the rejection for the session, so the next refresh asks once and
+  // does not fail first.
   const asked = () => lines.filter(line => line.startsWith("gh api")).length;
   const before = asked();
   await service.refresh([{ name: "feature-a", sha: sha("a") }], true);
   assert.equal(asked() - before, 1);
 });
 
-test("a branch whose tip sits inside a later pull request keeps its own pull request", async t => {
+test("a branch whose tip is inside a later pull request keeps its own pull request", async t => {
   // The lower branch merged as #10. The upper pull request #11 targets main, so its commits
   // include the lower branch's tip, and GitHub lists #11 for that commit too.
   const cwd = installStandInGitHub(t, [
@@ -323,9 +324,9 @@ test("a branch amended since its push keeps its pull request's CI verdict", asyn
 
 test("a commit shared by more than three pull requests still finds the one it heads by tip commit", async t => {
   // Sapling pushed this stack's bottom branch under a server-side name, so only the
-  // by-commit lookup can find it. Its commit also sits in three older, still-open pull
-  // requests stacked above it, so without newest-first order the oldest three would fill
-  // the page and crowd out the one this branch actually heads.
+  // by-commit lookup can find it. Its commit is also in three older, still-open pull
+  // requests stacked above it. Without newest-first order, the oldest three would fill the
+  // page, and the page would leave out the one that this branch heads.
   const sharedSha = sha("a");
   const stackedAbove = [11, 12, 13].map(number => ({
     number,

@@ -1,9 +1,9 @@
 /**
- * stackLink — make GitHub link a stack's pull requests in the order the tree draws them.
+ * Makes GitHub link a stack's pull requests in the order that the tree draws them.
  *
- * `gh stack link` does the linking, and this module passes it pull request numbers rather
- * than branch names: `gh stack link` pushes a branch that it is given by name, and linking
- * pushes no code here. The rules below come from running the command against a real stack:
+ * `gh stack link` does the linking, and this module passes it pull request numbers, not
+ * branch names. `gh stack link` pushes a branch that it is given by name, and linking pushes
+ * no code here. The following rules come from running the command against a real stack:
  *
  *   - No stack yet: `gh stack link 16 17 18` creates one.
  *   - A stack that the list starts with: the same command appends the rest.
@@ -11,8 +11,8 @@
  *     them differently, is refused. GitHub only appends, so that case takes
  *     `gh stack unstack <stack>` first.
  *
- * `planStackLink` picks between them from the pull request status the caller already has, so
- * the only calls made are the ones that change something.
+ * `planStackLink` chooses between them from the pull request status that the caller already
+ * has, so the module makes only the calls that change something.
  */
 import { GitRunner } from "#git/runner";
 import { runGh } from "#github/ghRunner";
@@ -32,8 +32,8 @@ export type StackLinkPlan = {
   /** Stacks to dissolve first, because GitHub cannot reach this order by appending. */
   unstack: number[];
   /**
-   * What the link amounts to: a new stack, more pull requests on top of one, a stack rebuilt in
-   * another order, or nothing because GitHub already links exactly these.
+   * What the link does: creates a stack, adds pull requests on top of one, rebuilds a stack
+   * in another order, or does nothing because GitHub already links exactly these.
    */
   kind: "create" | "extend" | "rebuild" | "current";
   /** The stack that `extend` and `current` refer to. */
@@ -41,11 +41,11 @@ export type StackLinkPlan = {
 };
 
 /**
- * Work out the link for `layers`, or the sentence saying why there is nothing to link.
+ * Work out the link for `layers`, or the sentence that says why there is nothing to link.
  *
- * `required` counts the layers, from the bottom, that must each have an open pull request: the
- * ones up to the commit the reader clicked. A layer above that joins while it has one, and the
- * first without one ends the list.
+ * `required` counts the layers, from the bottom, that must each have an open pull request:
+ * the layers up to the commit that the reader clicked. A layer above those joins the list
+ * while it has an open pull request, and the first layer without one ends the list.
  *
  * A merged pull request at the bottom is left out. Its branch stays in the tree until it is
  * removed, and GitHub has already taken its pull request out of what is still to merge.
@@ -111,8 +111,8 @@ export function planStackLink(
     };
   }
   if (members === linked.length) {
-    // Every pull request here is linked, in this order. GitHub's stack may go on above them,
-    // as it does where the tree forks below the top, and that is no reason to touch it.
+    // Every pull request here is linked, in this order. GitHub's stack may continue above
+    // them, as it does where the tree forks below the top. That is no reason to change it.
     return { pullRequests, branches, unstack: [], kind: "current", stack };
   }
   const size = linked[0]?.pullRequest?.stack?.size ?? 0;
@@ -146,7 +146,7 @@ export async function runStackLink(
   await runGh(git, ["stack", "link", ...plan.pullRequests.map(String)]);
 }
 
-/** Dissolve a stack on GitHub. Merged and queued pull requests stay linked, as GitHub rules. */
+/** Dissolve a stack on GitHub. Merged and queued pull requests stay linked, by GitHub's rule. */
 export async function unstack(git: GitRunner, stack: number): Promise<void> {
   await runGh(git, ["stack", "unstack", String(stack)]);
 }

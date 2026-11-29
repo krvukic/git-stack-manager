@@ -1,27 +1,25 @@
 /**
- * undo — restore the refs a mutation moved.
+ * `undo` restores the refs that a mutation moved.
  *
- * Every history edit in this extension ends the same way: branches (and possibly
- * a detached HEAD) move in one atomic `update-ref --stdin` batch. Recording the
- * ref state just before that batch therefore captures everything needed to put
- * the repository back, and the rewritten commits stay reachable from the reflog
- * until git prunes them, so nothing has to be recreated.
+ * Every history edit in this extension ends the same way: branches (and possibly a detached
+ * HEAD) move in one atomic `update-ref --stdin` batch. So the ref state just before that batch
+ * holds everything needed to put the repository back. The rewritten commits stay reachable
+ * from the reflog until git prunes them, so nothing has to be recreated.
  *
- * That makes undo a *ref* operation, not an inverse of each command: reword,
- * rebase, absorb, and fold all restore the same way, and a command added later
- * earns undo by recording a checkpoint, with no code of its own.
+ * That makes undo a *ref* operation, not an inverse of each command. Reword, rebase, absorb,
+ * and fold all restore the same way, and a command added later gets undo by recording a
+ * checkpoint, with no code of its own.
  *
- * Two deliberate limits:
+ * Undo has two deliberate limits:
  *
- *   - Undo never touches the working copy. A rebase that changed files leaves
- *     them changed; restoring the refs is enough to recover the history, and
- *     silently reverting someone's edits to get there would be worse than the
- *     problem. The one exception is HEAD's *attachment*, restored with
- *     `symbolic-ref`, which rewrites `.git/HEAD` without reading the index. The
- *     index does need one correction, which `unstageMutatedPaths` explains.
- *   - Checkpoints live in memory, so they last for the session. Persisting them
- *     would invite undoing across an external `git rebase` the extension never
- *     saw, where the recorded "before" no longer describes reality.
+ *   - Undo never touches the working copy. A rebase that changed files leaves them changed.
+ *     Restoring the refs is enough to recover the history, and silently reverting someone's
+ *     edits to get there would be worse than the problem. The one exception is HEAD's
+ *     *attachment*, which `symbolic-ref` restores by rewriting `.git/HEAD` without reading
+ *     the index. The index does need one correction, which `unstageMutatedPaths` explains.
+ *   - Checkpoints are held in memory, so they last for the session. Persisted checkpoints
+ *     would allow an undo across an external `git rebase` that the extension never saw, where
+ *     the recorded "before" no longer describes the repository.
  */
 import { errorMessage } from "#core/values";
 import { FIELD_SEPARATOR, GitError, GitRunner } from "#git/runner";
@@ -36,21 +34,20 @@ export type RefSnapshot = {
 export type Checkpoint = {
   /** Action label, shown on the undo button: "Amend message", "Absorb"… */
   label: string;
-  /** Ref values before the mutation — what undo restores. */
+  /** Ref values before the mutation, which undo restores. */
   refs: RefSnapshot[];
   /**
-   * Ref values immediately after the mutation. Undo asserts these, so an edit
-   * made outside the extension in between aborts the restore instead of being
-   * silently discarded.
+   * Ref values immediately after the mutation. Undo checks them first, so an edit made
+   * outside the extension in the meantime aborts the restore and is not silently discarded.
    */
   expected: RefSnapshot[];
-  /** Branch HEAD pointed at, or null when it was detached. */
+  /** Branch that HEAD pointed at, or null when HEAD was detached. */
   headBranch: string | null;
   /** HEAD's commit, used to restore a detached HEAD. */
   headSha: string;
 };
 
-/** How many checkpoints to keep. Deep enough to back out of a bad session. */
+/** How many checkpoints to keep, which is enough to undo a bad session. */
 const HISTORY_LIMIT = 20;
 
 export class UndoHistory {
@@ -58,7 +55,7 @@ export class UndoHistory {
 
   constructor(private readonly git: GitRunner) {}
 
-  /** The action a call to `undo` would reverse, or null when there is nothing. */
+  /** The action that a call to `undo` would reverse, or null when no checkpoint exists. */
   nextLabel(): string | null {
     return this.checkpoints.at(-1)?.label ?? null;
   }
@@ -66,9 +63,9 @@ export class UndoHistory {
   /**
    * Record the current ref state before a mutation runs.
    *
-   * Captures every local branch rather than only the ones a command expects to
-   * touch: a rebase moves refs the caller did not enumerate, and a checkpoint
-   * that misses one would restore an inconsistent stack.
+   * Captures every local branch, not only the branches that a command expects to move. A
+   * rebase moves refs that the caller did not list, and a checkpoint that misses one would
+   * restore an inconsistent stack.
    */
   async capture(label: string): Promise<Checkpoint> {
     const refs = await this.readRefSnapshots();
@@ -79,7 +76,7 @@ export class UndoHistory {
       "HEAD",
     ]);
     const headSha = (await this.git.tryRun(["rev-parse", "HEAD"])) ?? "";
-    // `expected` is filled in by `seal` once the mutation has run.
+    // `seal` fills in `expected` once the mutation has run.
     return {
       label,
       refs,
@@ -90,10 +87,11 @@ export class UndoHistory {
   }
 
   /**
-   * Record where the mutation left the refs, and add the checkpoint to the undo
-   * stack. Splitting this from `capture` is what makes the staleness check real:
-   * undo asserts the post-mutation values, so an external edit in between is
-   * detected rather than quietly thrown away.
+   * Record where the mutation left the refs, and add the checkpoint to the undo stack.
+   *
+   * `seal` is separate from `capture` so that the staleness check works. Undo checks the
+   * values from after the mutation, so it detects an external edit made in the meantime and
+   * does not silently discard it.
    */
   async seal(checkpoint: Checkpoint): Promise<void> {
     checkpoint.expected = await this.readRefSnapshots();
@@ -114,8 +112,8 @@ export class UndoHistory {
       throw new GitError("Nothing to undo.", "undo");
     }
 
-    // Refuse if anything the mutation touched has moved since. Restoring over
-    // an outside edit would destroy work this extension never saw.
+    // Refuse if any ref has moved since the mutation. A restore over an outside edit would
+    // destroy work that this extension never saw.
     const current = await this.readBranches();
     const expectedBySha = new Map(
       checkpoint.expected.map(ref => [ref.refName, ref.sha])
@@ -132,9 +130,9 @@ export class UndoHistory {
       );
     }
 
-    // The commit the mutation produced, read while HEAD still points at it.
-    // `unstageMutatedPaths` needs it to tell the mutation's own staging apart
-    // from staging the user did by hand.
+    // The commit that the mutation produced, read while HEAD still points at it.
+    // `unstageMutatedPaths` needs it to tell the mutation's own staging apart from staging
+    // that the user did by hand.
     const mutatedHead = await this.git.tryRun(["rev-parse", "HEAD"]);
 
     const updates: string[] = [];
@@ -147,13 +145,13 @@ export class UndoHistory {
         continue;
       }
       if (now === undefined) {
-        // The mutation deleted this branch; recreate it at its old value.
+        // The mutation deleted this branch, so recreate it at its old value.
         updates.push(`create ${ref.refName}\0${ref.sha}\0`);
       } else {
         updates.push(`update ${ref.refName}\0${ref.sha}\0${now}\0`);
       }
     }
-    // Branches the mutation created did not exist at checkpoint time.
+    // A branch that the mutation created did not exist at checkpoint time, so delete it.
     for (const [refName, sha] of current) {
       if (!recorded.has(refName)) {
         updates.push(`delete ${refName}\0${sha}\0`);
@@ -166,8 +164,8 @@ export class UndoHistory {
           input: updates.join(""),
         });
       } catch (error: unknown) {
-        // The batch is atomic, so nothing moved. Put the checkpoint back so the
-        // user can retry after sorting out whatever changed underneath.
+        // The batch is atomic, so nothing moved. Put the checkpoint back, so the user can
+        // retry after they fix whatever changed in the repository.
         this.checkpoints.push(checkpoint);
         throw new GitError(
           `Could not undo ${checkpoint.label}: ${errorMessage(error)}. Nothing was restored.`,
@@ -181,18 +179,17 @@ export class UndoHistory {
   }
 
   /**
-   * Drop index entries that only match the commit undo just abandoned.
+   * Drop index entries that match only the commit that undo just abandoned.
    *
-   * Absorb ends with `git checkout HEAD -- <paths>`, so once the refs move back
-   * the index still holds the blob the absorbed commit carried. Git then reports
-   * the file as staged, and a `git commit` in a terminal would fold the reversed
-   * change straight back in — the one way a ref-only undo can lose work.
+   * Absorb ends with `git checkout HEAD -- <paths>`, so once the refs move back, the index
+   * still holds the blob from the absorbed commit. Git then reports the file as staged, and
+   * a `git commit` in a terminal would put the undone change straight back. That is the one
+   * way a ref-only undo can lose work.
    *
-   * The reset is path-limited, so it rewrites index entries and never the
-   * working copy: the file returns to plain modified, which is where absorb
-   * found it. A path the user staged themselves matches neither commit, so it
-   * keeps its staging; `commit` deliberately preserves such a path, and undo
-   * must not be the thing that discards it.
+   * The reset is path-limited, so it rewrites index entries and never the working copy. The
+   * file returns to plain modified, which is the state that absorb found it in. A path that
+   * the user staged themselves matches neither commit, so it keeps its staging. `commit`
+   * deliberately preserves such a path, and undo must not discard it.
    *
    * @param mutatedHead HEAD's commit before the restore, or null when unreadable.
    */
@@ -200,15 +197,15 @@ export class UndoHistory {
     if (!mutatedHead) {
       return;
     }
-    // A reword reuses every tree, so the index already agrees with the restored
-    // commit. Leaving on that answer keeps the common undo down to one extra
-    // read, and its command log down to one extra line.
+    // A reword reuses every tree, so the index already matches the restored commit. The
+    // early return keeps the common undo to one extra read, and its command log to one extra
+    // line.
     const stale = await this.stagedAgainst("HEAD");
     if (!stale.length) {
       return;
     }
-    // A paused rebase stages the user's own conflict resolutions, and unstaging
-    // one would throw away work git cannot redo.
+    // A paused rebase stages the user's own conflict resolutions, and unstaging one would
+    // throw away work that git cannot redo.
     if (await isRebaseInProgress(this.git)) {
       return;
     }
@@ -256,11 +253,11 @@ export class UndoHistory {
   /**
    * Put HEAD back where it was.
    *
-   * `symbolic-ref` re-attaches HEAD to a branch without reading the index, so a
-   * dirty working copy survives. Restoring a *detached* HEAD needs the commit
-   * itself; `switch --detach` would update files, so this uses `update-ref
-   * --no-deref` — which is only safe precisely because HEAD was already
-   * detached. On an attached HEAD, `--no-deref` silently detaches it.
+   * `symbolic-ref` re-attaches HEAD to a branch without reading the index, so a dirty working
+   * copy stays as it is. A *detached* HEAD needs the commit itself. `switch --detach` would
+   * update files, so `restoreHead` uses `update-ref --no-deref`. That command is safe only
+   * because HEAD was already detached: on an attached HEAD, `--no-deref` silently detaches
+   * it.
    */
   private async restoreHead(checkpoint: Checkpoint): Promise<void> {
     if (checkpoint.headBranch) {
@@ -282,10 +279,9 @@ export class UndoHistory {
     if (!checkpoint.headSha) {
       return;
     }
-    // Re-detach by writing the sha into HEAD directly. `symbolic-ref --detach`
-    // does not exist and `checkout --detach` would update files, so point HEAD
-    // at the commit with --no-deref, which is safe here only because the target
-    // state is detached.
+    // Re-detach by writing the sha into HEAD directly. `symbolic-ref --detach` does not exist,
+    // and `checkout --detach` would update files. So point HEAD at the commit with
+    // --no-deref, which is safe here only because the target state is detached.
     await this.git.tryRun([
       "update-ref",
       "--no-deref",

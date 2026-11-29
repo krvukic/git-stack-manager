@@ -1,11 +1,13 @@
 /**
  * The action boundary: payload narrowing and the dispatcher's contract.
  *
- * Payloads arrive as JSON from a webview or an HTTP request, so a missing field is a
- * runtime possibility rather than a type error. These tests pin that a bad payload
- * produces a named complaint instead of reaching git with `undefined`, and that every
- * failure — including one thrown deep inside an operation — comes back as `{ok: false}`
- * rather than escaping to the host.
+ * Payloads arrive as JSON from a webview or an HTTP request, so a field can be missing at
+ * runtime where the type checker sees no error. These tests check two things:
+ *
+ * - A bad payload produces an error that names the field, and does not reach git as
+ *   `undefined`.
+ * - Every failure comes back as `{ok: false}` and does not escape to the host, including a
+ *   failure thrown deep inside an operation.
  */
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -38,21 +40,21 @@ test("an unknown action is reported, not thrown", async t => {
   assert.match(result.error, /Unknown action: nonsense/);
 });
 
-test("a missing required field names the field", async t => {
+test("the error for a missing required field names the field", async t => {
   const { controller } = buildController(t);
-  // Reaching git with `undefined` here would produce an opaque git error; the
-  // boundary should say which value the UI failed to send.
+  // An `undefined` that reached git here would produce an opaque git error. The boundary
+  // should name the value that the UI failed to send.
   const result = await controller.handle("files", {});
   assert.equal(result.ok, false);
   assert.match(result.error, /"sha"/);
 });
 
 /**
- * The commit action's `branch`, which has to survive the boundary as an *absent* field.
+ * The commit action's `branch`, which must cross the boundary as an *absent* field.
  *
  * The form sends an empty string for "extend the branch I am on", and `optionalString` reads
  * that as absent. The empty string would otherwise reach `switch --create ""`, which fails
- * with a git message about a ref rather than anything about the form.
+ * with a git message about a ref, not about the form.
  */
 test("the commit action treats an empty branch as none, and a named one as a branch", async t => {
   const { repo, controller, operations } = buildController(t);
@@ -83,7 +85,7 @@ test("the commit action treats an empty branch as none, and a named one as a bra
     "side"
   );
   assert.equal(run(repo, "git", ["branch", "--show-current"]), "side");
-  // The Activity panel prints the commands, so the branch had better be among them.
+  // The Activity panel prints the commands, so the branch must be among them.
   const { commands } = present(operations.at(-1), "the commit's operation");
   assert.ok(
     commands.some(command => command.startsWith("git switch --create side")),
@@ -94,7 +96,7 @@ test("the commit action treats an empty branch as none, and a named one as a bra
 test("a failure inside an operation comes back as a result, not an exception", async t => {
   const { controller } = buildController(t);
   // `fold` refuses when the commit below is already on trunk. The host must
-  // receive that as a message it can show.
+  // receive that refusal as a message that it can show.
   const model = await controller.model();
   const commit = present(
     model.rows.find(row => row.type === "commit"),
@@ -105,7 +107,7 @@ test("a failure inside an operation comes back as a result, not an exception", a
   assert.match(result.error, /already on trunk/);
 });
 
-test("a non-object payload is tolerated rather than crashing the dispatcher", async t => {
+test("the dispatcher accepts a non-object payload and does not crash", async t => {
   const { controller } = buildController(t);
   // The HTTP host parses a request body that may be anything at all.
   for (const bad of /** @type {unknown[]} */ ([
@@ -126,7 +128,7 @@ test("a non-object payload is tolerated rather than crashing the dispatcher", as
 
 /**
  * The rebase payload's boundary: a destination names trunk, the stack base, or a commit, and a
- * commit destination has to name one.
+ * commit destination must name the commit.
  */
 test("a rebase destination outside the three kinds is refused by name", async t => {
   const { controller } = buildController(t);
@@ -166,12 +168,12 @@ test("a rebase onto a named commit reaches the planner, which refuses a commit's
     destination: "commit",
     destinationSha: commit.parents[0],
   });
-  // The planner's own refusal, which only a parsed commit destination can reach.
+  // This is the planner's own refusal, which only a parsed commit destination can reach.
   assert.equal(result.ok, false);
   assert.match(result.error, /already sit on that destination/);
 });
 
-test("a mutating action returns the fresh model, and reports the commands it ran", async t => {
+test("a mutating action returns the fresh model, and reports the commands that it ran", async t => {
   const { repo, controller, operations } = buildController(t);
   const before = await controller.model();
   const commit = present(
@@ -184,8 +186,8 @@ test("a mutating action returns the fresh model, and reports the commands it ran
     message: "feat: A, reworded",
   });
   assert.equal(result.ok, true);
-  // The Activity panel lists the operation with its commands; a mutation with none would
-  // look like nothing happened.
+  // The Activity panel lists the operation with its commands. A mutation with no commands
+  // would look as if nothing happened.
   const operation = present(operations.at(-1), "the amend's operation");
   assert.equal(operation.title, "Amend message");
   assert.ok(operation.commands.length > 0);
@@ -195,7 +197,7 @@ test("a mutating action returns the fresh model, and reports the commands it ran
     .filter(row => row.type === "commit")
     .map(row => row.commit.subject);
   assert.ok(subjects.includes("feat: A, reworded"));
-  // And the edit is undoable, since it moved refs.
+  // The edit is also undoable, because it moved refs.
   assert.equal(model.undoLabel, "Amend message");
   assert.equal(
     run(repo, "git", ["log", "-1", "--format=%s", "feature"]),
@@ -203,7 +205,7 @@ test("a mutating action returns the fresh model, and reports the commands it ran
   );
 });
 
-test("payload readers narrow rather than trusting the input", () => {
+test("payload readers narrow the input and do not trust it", () => {
   assert.equal(payload.requireString({ sha: "abc" }, "sha"), "abc");
   // An empty string is as useless as an absent one for a ref or a sha.
   assert.throws(() => payload.requireString({ sha: "" }, "sha"), /"sha"/);
@@ -229,7 +231,7 @@ test("payload readers narrow rather than trusting the input", () => {
   assert.equal(payload.errorMessage("plain string"), "plain string");
 });
 
-test("chosen lines are read strictly, since a dropped entry would commit its file whole", () => {
+test("chosen lines are read strictly, because a dropped entry would commit its file whole", () => {
   const entry = {
     path: "a.txt",
     fingerprint: "f",

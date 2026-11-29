@@ -1,8 +1,7 @@
 /**
- * Shared git-fixture primitives. Both the integration test and the demo
- * generator build a bare "origin" plus a work clone from these; keeping the
- * primitives here lets the demo grow a richer topology without touching the
- * test's deterministic assertions.
+ * Shared git-fixture primitives. Both the integration test and the demo generator build a
+ * bare "origin" plus a work clone from these. The primitives are in this file, so the demo
+ * can grow a richer topology without touching the test's deterministic assertions.
  */
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
@@ -19,9 +18,9 @@ import { dirname, join } from "node:path";
 /**
  * The two identities a fixture commits under.
  *
- * `ME` is what the *Other authors' commits* setting compares against, so the pair has to differ in the
- * email rather than only in the name. Both use `example.com`, which RFC 2606 reserves,
- * so no fixture can address mail to a real person.
+ * The *Other authors' commits* setting compares against `ME`, so the two identities have to
+ * differ in the email and not only in the name. Both use `example.com`, which RFC 2606
+ * reserves, so no fixture can address mail to a real person.
  */
 export const ME = {
   GIT_AUTHOR_NAME: "Test Dev",
@@ -33,13 +32,13 @@ export const OTHER = {
 };
 
 /**
- * Two images, for the paths no text fixture reaches: a viewer that draws a commit's blobs
- * instead of diffing them, and the note that stands in when it cannot draw them.
+ * Two images, for the code paths that no text fixture reaches: a viewer that draws a commit's
+ * blobs instead of diffing them, and the note that the viewer shows when it cannot draw them.
  *
- * Base64 constants rather than a generator, because a PNG encoder in a fixture is more code
- * than the two files it produces. 64×48 and solid, so a snapshot shows at a glance which
- * version is on which side, and two different colours so a preview cannot pass by drawing
- * the same blob twice.
+ * The images are base64 constants and not the output of a generator, because a PNG encoder
+ * in a fixture is more code than the two files it produces. Each image is 64×48 and one solid
+ * colour, so a snapshot shows clearly which version is on which side. The two colours differ,
+ * so a preview cannot pass by drawing the same blob twice.
  */
 export const TEAL_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAYAAAChS3wfAAAAU0lEQVR42u3QMQEAAAQAMGmU1U4herBjBRZZPZ+FAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQcM8CAcQZw4GTDHQAAAAASUVORK5CYII=",
@@ -50,12 +49,11 @@ export const AMBER_PNG = Buffer.from(
   "base64"
 );
 
-// A monotonic clock for commit timestamps. Real branches are authored seconds
-// apart, so the smartlog orders siblings by author date; committing a whole
-// fixture within one wall-clock second would tie every date and let a later
-// reword (which bumps the committer date) reshuffle the tree. Distinct, rising
-// timestamps keep sibling order stable and the build reproducible. Fixed epoch
-// start, one minute per commit.
+// A monotonic clock for commit timestamps. Real branches are authored seconds apart, so the
+// smartlog orders siblings by author date. A whole fixture committed within one wall-clock
+// second would tie every date, and a later reword, which changes the committer date, could
+// then reorder the tree. Distinct, rising timestamps keep sibling order stable and the build
+// reproducible. The clock starts at a fixed epoch and adds one minute per commit.
 let commitClock = 1_700_000_000;
 function nextCommitDate() {
   commitClock += 60;
@@ -63,7 +61,7 @@ function nextCommitDate() {
 }
 
 /**
- * Run a command with a fixed author/committer identity so history is reproducible.
+ * Run a command with a fixed author and committer identity, so that history is reproducible.
  *
  * @param {string} cwd
  * @param {string} command
@@ -85,15 +83,15 @@ export function run(cwd, command, args, identity = ME) {
 }
 
 /**
- * Write a file (creating parent dirs) and commit it as `identity`.
+ * Write a file, creating its parent directories, and commit it as `identity`.
  *
- * Both dates come from the rising clock rather than the wall clock, including the
- * committer's. `git commit` stamps that one itself, which would give the same fixture a
- * different sha on every run.
+ * Both dates come from the rising clock and not the wall clock, including the committer's
+ * date. `git commit` would otherwise stamp the committer's date itself, which would give the
+ * same fixture a different sha on every run.
  *
  * @param {string} repo
  * @param {string} name
- * @param {string | Uint8Array} content Bytes, for the image fixtures — a PNG is not text.
+ * @param {string | Uint8Array} content Bytes for the image fixtures, because a PNG is not text.
  * @param {string} message
  * @param {CommitIdentity} identity
  * @param {string[]} extraArgs
@@ -122,8 +120,9 @@ export function commitFile(repo, name, content, message, identity = ME) {
 }
 
 /**
- * Rewrite the tip commit in place. Its fresh date is the next one on the same clock, so the
- * amended commit still sorts after the commits made before it and sibling order stays put.
+ * Rewrite the tip commit in place. Its new date is the next one on the same clock, so the
+ * amended commit still sorts after the commits made before it, and sibling order does not
+ * change.
  *
  * @param {string} repo
  * @param {string} name
@@ -136,8 +135,8 @@ export function amendFile(repo, name, content, message, identity = ME) {
 }
 
 /**
- * Initialize a bare "origin.git" and a work clone under `root`, wiring the
- * remote and the committer identity. Returns their absolute paths.
+ * Initialize a bare "origin.git" and a work clone under `root`, and set the remote and the
+ * committer identity. Returns their absolute paths.
  *
  * @param {string} root
  * @param {{ workName?: string, identity?: CommitIdentity }} [options]

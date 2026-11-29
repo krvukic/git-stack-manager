@@ -1,10 +1,10 @@
 /**
  * Vite build for the webview bundle.
  *
- * The webview is the one part of this repository that runs in a browser rather than in
- * Node, so it gets its own build: `tsc -p .` still compiles `src/` to CommonJS for the
- * extension host and the web server, and this compiles `src/webview/` to a single
- * browser bundle. The two never share output.
+ * The webview is the one part of this repository that runs in a browser and not in Node,
+ * so it gets its own build. `tsc -p .` still compiles `src/` to CommonJS for the extension
+ * host and the web server, and this file compiles `src/webview/` to a single browser bundle.
+ * The two builds never share output.
  */
 import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
@@ -15,37 +15,40 @@ export default defineConfig({
   // tsconfig. The plugin adds hot reload to a dev server, and this project only ever builds.
   plugins: [tailwindcss()],
   /**
-   * No alias for the `#git/*` specifiers, deliberately.
+   * This build has no alias for the `#git/*` specifiers, on purpose.
    *
-   * Every one of the webview's imports from the Node side is `import type`, so TypeScript erases
-   * them and the bundler never sees one — an alias here resolves nothing. Vite would not need it
-   * even if one survived: it reads `package.json`'s `imports` field itself. What the alias *did*
-   * do was silently redirect an accidental value import from `out/*.js` to the TypeScript source,
-   * which is the opposite of useful — it made dropping the `type` keyword quieter, and 11kB of
-   * `child_process` reaching a browser bundle should be loud.
+   * Every import that the webview takes from the Node side is `import type`. TypeScript erases
+   * those imports, so the bundler never sees one and an alias here would resolve nothing. Vite
+   * would not need an alias even for an import that TypeScript kept, because Vite reads the
+   * `imports` field of `package.json` itself.
    *
-   * Type resolution is `tsconfig.webview.json`'s `paths` block, which is the one copy of this
-   * mapping that earns its place.
+   * The alias that used to be here had one effect, and it was harmful. It silently redirected
+   * an accidental value import from `out/*.js` to the TypeScript source, so a dropped `type`
+   * keyword was harder to notice. An import that puts 11kB of `child_process` into a browser
+   * bundle should be easy to notice.
+   *
+   * The `paths` block of `tsconfig.webview.json` resolves the types. That block is the one
+   * copy of this mapping that the project needs.
    */
   build: {
     outDir: "media/dist",
     emptyOutDir: true,
-    // The webview is Chromium, and its version tracks the host Electron rather than
-    // whatever browsers a `browserslist` default would cover.
+    // The webview is Chromium, and its version follows the host's Electron, not the
+    // browsers that a `browserslist` default would cover.
     target: "chrome120",
-    // Off because this ships inside a locally-built extension where bundle size buys nothing,
-    // and a readable bundle is what makes the webview debuggable through
+    // Off, because the bundle ships inside a locally built extension, where a smaller bundle
+    // gains nothing. A readable bundle also makes the webview debuggable through
     // *Developer: Open Webview Developer Tools*.
     minify: false,
     /**
      * Emit the stylesheet as a file instead of injecting it at runtime.
      *
-     * Not a preference — the page ships `default-src 'none'` with no `unsafe-inline`,
-     * and for an IIFE build Vite otherwise appends the CSS to the bundle as a
-     * `<style>` element it creates on load. The browser refuses that element and the
-     * smartlog renders completely unstyled. Turning code splitting off is what routes
-     * the CSS back through `assetFileNames` to `media/dist/app.css`, which the HTML
-     * links and the CSP allows.
+     * The page's policy requires this. The page ships `default-src 'none'` with no
+     * `unsafe-inline`. For an IIFE build, Vite otherwise appends the CSS to the bundle and
+     * creates a `<style>` element for it on load. The browser refuses that element, and the
+     * smartlog renders completely unstyled. With code splitting off, Vite sends the CSS
+     * through `assetFileNames` to `media/dist/app.css`, which the HTML links and the CSP
+     * allows.
      */
     cssCodeSplit: false,
     sourcemap: true,
@@ -53,16 +56,17 @@ export default defineConfig({
       input: resolve(import.meta.dirname, "src/webview/main.tsx"),
       output: {
         /**
-         * IIFE rather than ES modules. A webview loads over the opaque `vscode-webview://`
-         * origin, where module resolution and CORS behave differently enough from `http://` to
-         * be worth avoiding; one self-contained script loads identically in both hosts.
+         * IIFE and not ES modules. A webview loads over the opaque `vscode-webview://` origin,
+         * where module resolution and CORS differ from `http://` enough to be worth avoiding.
+         * One self-contained script loads the same way in both hosts.
          */
         format: "iife",
         /**
-         * Fixed names rather than content hashes. Both hosts reference the bundle by name — the
-         * extension through `asWebviewUri`, the server through a static route — so a hash would
-         * mean reading a manifest at runtime to find it. Nothing needs cache busting either: the
-         * extension mints a fresh webview URI on every open, and the server sends `no-store`.
+         * Fixed names and not content hashes. Both hosts reference the bundle by name: the
+         * extension through `asWebviewUri`, and the server through a static route. With a
+         * hash, each host would have to read a manifest at runtime to find the bundle. Nothing
+         * needs cache busting either, because the extension creates a new webview URI on every
+         * open and the server sends `no-store`.
          */
         entryFileNames: "app.js",
         assetFileNames: "app.[ext]",

@@ -1,9 +1,14 @@
 /**
  * Reading a commit's diff.
  *
- * The parse is of git's own unified output, so the tests that matter are the shapes a
- * naive line walk gets wrong: a body line that looks like a diff header, a rename, a
- * binary file, a deletion, and the root commit, which has no parent to diff against.
+ * The parser reads git's own unified output, so the tests that matter cover the following
+ * shapes, which a naive line walk gets wrong:
+ *
+ * - A body line that looks like a diff header.
+ * - A rename.
+ * - A binary file.
+ * - A deletion.
+ * - The root commit, which has no parent to diff against.
  */
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
@@ -34,8 +39,8 @@ test("a modification reads as hunks with both line numberings", async t => {
   assert.equal(file.status, "M");
   assert.equal(file.added, 1);
   assert.equal(file.removed, 1);
-  // Context lines carry both numbers, a removal only the old, an addition only the new —
-  // which is what lets a viewer print two gutters.
+  // A context line carries both numbers, a removal only the old number, and an addition only
+  // the new one. Those numbers let a viewer print two gutters.
   const hunk = present(file.hunks[0], "the modification hunk");
   const kinds = hunk.lines.map(line => line.kind);
   assert.deepEqual(kinds, ["context", "del", "add", "context"]);
@@ -69,15 +74,15 @@ test("an added file is reported as added, with every line an addition", async t 
   assert.equal(file.removed, 0);
 });
 
-test("a deleted file is reported rather than omitted", async t => {
+test("a deleted file is reported, not omitted", async t => {
   const { repo, repository } = buildFixture(t, "gsm-diff-del-");
   run(repo, "git", ["rm", "-q", "base.txt"]);
   run(repo, "git", ["commit", "-qm", "remove the file"]);
 
   const diff = await repository.diffForCommit(shaOf(repo, "HEAD"));
 
-  // A viewer that dropped deletions would be lying about what the commit did, which is
-  // why this reader reports every file rather than only the splittable ones.
+  // A viewer that dropped deletions would misreport what the commit did, so this reader
+  // reports every file and not only the files that can be split.
   const file = present(
     diff.files.find(candidate => candidate.path === "base.txt"),
     "base.txt"
@@ -99,12 +104,12 @@ test("a rename reports both paths", async t => {
   );
   assert.equal(file.status, "R");
   assert.equal(file.oldPath, "base.txt");
-  // A pure rename has no hunks, so the note is what stops the viewer saying "no changes"
-  // about a file git listed as changed.
+  // A pure rename has no hunks. Without the note, the viewer would say "no changes" about a
+  // file that git listed as changed.
   assert.match(present(file.note, "the rename note"), /renamed/i);
 });
 
-test("a binary file is noted instead of parsed", async t => {
+test("a binary file gets a note and no hunks", async t => {
   const { repo, repository } = buildFixture(t, "gsm-diff-binary-");
   writeFileSync(join(repo, "blob.bin"), Buffer.from([0, 1, 2, 0, 255, 3]));
   run(repo, "git", ["add", "-A"]);
@@ -118,11 +123,11 @@ test("a binary file is noted instead of parsed", async t => {
   );
   assert.match(present(file.note, "the binary note"), /binary/i);
   assert.equal(file.hunks.length, 0);
-  // Nothing in the viewer draws a `.bin`, so the note is all it has to show.
+  // The viewer cannot draw a `.bin`, so the note is all that it has to show.
   assert.equal(file.previewMediaType, null);
 });
 
-test("a binary git can draw is typed, so the viewer knows to fetch the blobs", async t => {
+test("a drawable binary file carries its media type, so the viewer fetches the blobs", async t => {
   const { repo, repository } = buildFixture(t, "gsm-diff-image-");
   writeFileSync(join(repo, "logo.PNG"), TEAL_PNG);
   run(repo, "git", ["add", "-A"]);
@@ -134,20 +139,20 @@ test("a binary git can draw is typed, so the viewer knows to fetch the blobs", a
     diff.files.find(candidate => candidate.path === "logo.PNG"),
     "logo.PNG"
   );
-  // The note still reads, because a viewer with no image support falls back to it. The type
-  // is what the overlay branches on — and an upper-case extension is still a PNG.
+  // The file still carries the note, because a viewer with no image support falls back to it.
+  // The overlay branches on the type, and an upper-case extension is still a PNG.
   assert.equal(file.previewMediaType, "image/png");
   assert.match(present(file.note, "the binary note"), /binary/i);
 });
 
-test("the root commit diffs against the empty tree instead of reading as empty", async t => {
+test("the root commit is diffed against the empty tree, and does not read as empty", async t => {
   const { repo, repository } = buildFixture(t, "gsm-diff-root-");
   const rootSha = run(repo, "git", ["rev-list", "--max-parents=0", "HEAD"]);
 
   const diff = await repository.diffForCommit(rootSha);
 
-  // `sha^` does not resolve here. Treating that as "no changes" would show the first
-  // commit in a repository as having done nothing.
+  // `sha^` does not resolve here. A reader that took the failure for "no changes" would show
+  // the first commit in a repository as having done nothing.
   const file = present(
     diff.files.find(candidate => candidate.path === "base.txt"),
     "base.txt"
@@ -157,8 +162,8 @@ test("the root commit diffs against the empty tree instead of reading as empty",
 });
 
 test("a body line that looks like a diff header does not start a new file", () => {
-  // The reason this is a line walk and not a regex sweep: a commit that adds
-  // documentation about diffs contains lines beginning "diff --git" and "+++", and only
+  // This case is why the parser is a line walk and not a regex sweep. A commit that adds
+  // documentation about diffs contains lines that begin "diff --git" and "+++", and only
   // the real boundary may start a file.
   const text = [
     "diff --git a/doc.md b/doc.md",
@@ -183,8 +188,8 @@ test("a body line that looks like a diff header does not start a new file", () =
   const texts = present(doc.hunks[0], "the documentation hunk")
     .lines.filter(line => line.kind === "add")
     .map(line => line.text);
-  // The nested header keeps its own text: stripping one leading character is all that
-  // separates "+diff --git …" the content from "diff --git …" the boundary.
+  // The nested header keeps its own text. Only one leading character separates the content
+  // "+diff --git …" from the boundary "diff --git …".
   assert.deepEqual(texts, [
     "A diff starts like this:",
     "diff --git a/x b/x",
@@ -193,7 +198,7 @@ test("a body line that looks like a diff header does not start a new file", () =
   ]);
 });
 
-test("a no-newline marker annotates rather than counting as a line", () => {
+test("a no-newline marker annotates its line, and does not count as a line", () => {
   const text = [
     "diff --git a/f.txt b/f.txt",
     "@@ -1 +1 @@",
@@ -210,7 +215,8 @@ test("a no-newline marker annotates rather than counting as a line", () => {
   assert.equal(file.removed, 1);
   const lines = present(file.hunks[0], "the single hunk").lines;
   assert.equal(lines.length, 2);
-  // Kept on the line it annotates, since a partial commit rebuilds the file's last line from it.
+  // The marker stays on the line that it annotates, because a partial commit rebuilds the
+  // file's last line from it.
   assert.deepEqual(
     lines.map(line => line.endsWithoutNewline ?? false),
     [true, true]

@@ -1,18 +1,18 @@
 /**
- * A branch pill and the badges that ride beside it.
+ * A branch pill and the badges beside it.
  *
- * These are the smallest reusable pieces in the UI, and the legend depends on that: it renders
- * `BranchPills` from synthetic branch details, so a badge whose colour, glyph, or wording
- * changes cannot go on being explained the old way there.
+ * These are the smallest reusable pieces in the UI, and the legend depends on that. The legend
+ * renders `BranchPills` from synthetic branch details, so when a badge's colour, glyph, or
+ * wording changes, the legend's sample changes with it.
  *
- * The pill and its badges are flat siblings rather than nested in a wrapper. That is what the
- * end-to-end suite reads to pair a branch with its own badge — a branch owns every badge
- * between its pill and the next one — so a row carrying two branches stays unambiguous. A
- * wrapper per branch would be tidier and would break that.
+ * The pill and its badges are flat siblings and not nested in a wrapper. The end-to-end suite
+ * reads that order to pair a branch with its own badges: a branch owns every badge between its
+ * pill and the next pill, so a row with two branches is unambiguous. A wrapper per branch
+ * would be tidier and would break that pairing.
  *
  * Every capsule here shares one shape: a 10px radius, `line-height: 1`, and `flex-none`. The
- * line-height is load-bearing rather than decorative — the row aligns its four font sizes on a
- * shared baseline, and at anything other than 1 a capsule's padding grows around the leading
+ * row's alignment depends on the line height. The row aligns its four font sizes on a shared
+ * baseline. At any line height other than 1, a capsule's padding grows around the leading
  * instead of around its own text, which shifts that baseline by a pixel or two per size.
  */
 import type { UIBranch } from "#ui/renderModel";
@@ -24,7 +24,7 @@ import {
   syncBadge,
 } from "../model/badges.mjs";
 
-/** The shape every pill and badge shares. `sizeClass` is what varies. */
+/** The shape that every pill and badge shares. */
 const CAPSULE = "flex-none rounded-capsule leading-none whitespace-nowrap";
 
 export function Pill({
@@ -37,7 +37,7 @@ export function Pill({
   return (
     <span
       className={classes(
-        // `pill` and `trunkpill` carry no styling; the end-to-end suite reads the tree
+        // `pill` and `trunkpill` carry no styling. The end-to-end suite reads the tree
         // through them, so they stay.
         "pill",
         CAPSULE,
@@ -46,7 +46,7 @@ export function Pill({
           ? "trunkpill bg-button text-button-fg"
           : "bg-pill text-pill-fg"
       )}
-      // The whole name, for a pill the character cap clipped. Every badge beside it already
+      // The whole name, for a pill that the character cap clipped. Every badge beside it already
       // carries a description, and a pill carries none, so its name is its description.
       title={label}
     >
@@ -56,21 +56,22 @@ export function Pill({
 }
 
 /**
- * How a branch compares to its remote, and where it sits in a stack on GitHub.
+ * How a branch compares to its remote, and its position in a stack on GitHub.
  *
- * Each variant is a wash of its own colour rather than a solid fill: these sit next to a
- * branch pill that is already solid, and two solids side by side read as two pills. The
- * percentages differ per colour because they are matched by eye against the editor's
- * background, not derived — red at 18% reads as loud as green at 22%.
+ * Each variant is a light tint of its own colour and not a solid fill. A badge is next to a
+ * branch pill that is already solid, and two solid capsules side by side look like two pills.
+ * The percentages differ per colour because they are matched by eye against the editor's
+ * background, not derived: red at 18% looks as strong as green at 22%.
  */
 const BADGE_VARIANTS: Record<string, string> = {
   unpushed: "bg-mod/22 text-mod",
   ahead: "bg-accent/22 text-accent",
   diverged: "bg-err/20 text-err",
-  // Grey, not red: a branch measured against trunk moves both ways as a matter of course,
-  // and painting that like a rewritten push is what sends a reader hunting for lost work.
+  // Grey, not red. A branch measured against trunk routinely moves both ways, and colouring
+  // that like a rewritten push makes a reader search for lost work.
   trackstrunk: "bg-muted/26 text-muted",
-  // Amber, like `unpushed`: something to do — Pull — rather than something wrong.
+  // Amber, like `unpushed`. The badge marks something to do, which is Pull, and not
+  // something wrong.
   trunkbehind: "bg-mod/22 text-mod",
   gone: "bg-err/20 text-err",
   synced: "bg-add/18 text-add",
@@ -102,7 +103,7 @@ export function Badge({
   );
 }
 
-/** Purple for merged, which no editor theme provides — see `--color-merged`. */
+/** Purple for merged, which no editor theme provides. See `--color-merged`. */
 const PULL_REQUEST_VARIANTS: Record<string, string> = {
   open: "bg-add/20 text-add",
   draft: "bg-muted/26 text-muted",
@@ -118,10 +119,10 @@ const CHECK_COLOURS: Record<string, string> = {
 
 /**
  * The pull request badge: its number, then the continuous integration glyph, then the review
- * one — so two ticks mean tests green and approved.
+ * glyph. Two ticks mean that the tests pass and the pull request is approved.
  *
- * Clickable through to GitHub. The click is stopped from reaching the row, which would
- * otherwise select the commit as well as opening a browser.
+ * A click opens the pull request on GitHub. The handler stops the click from reaching the row,
+ * which would otherwise select the commit as well as opening a browser.
  */
 function PullRequestBadge({
   branch,
@@ -145,9 +146,9 @@ function PullRequestBadge({
         PULL_REQUEST_VARIANTS[badge.variant]
       )}
       data-pr-url={badge.url}
-      // The state as data rather than as a class. It used to be read off the class list —
-      // "whatever is not `prbadge`" — which only held while that list was hand-written; the
-      // styling utilities now sit there too. An attribute says it outright.
+      // The state is an attribute and not a class. It used to be read from the class list as
+      // "whatever is not `prbadge`", which held only while that list was hand-written. The
+      // styling utilities are in that list now, so an attribute carries the state directly.
       data-pr-state={badge.variant}
       title={badge.description}
       onClick={event => {
@@ -158,10 +159,10 @@ function PullRequestBadge({
       }}
     >
       {/*
-        A space before each glyph. The badge is `inline-flex` with its own gap, so this is
-        invisible on screen — but it separates the number from the glyphs in `textContent`,
-        which is how a reader copying the badge and the end-to-end suite both read it. Without
-        it the badge reads `#206✓✓` rather than `#206 ✓ ✓`.
+        A space before each glyph. The badge is `inline-flex` with its own gap, so the space is
+        invisible on screen. But it separates the number from the glyphs in `textContent`,
+        which both a reader copying the badge and the end-to-end suite read. Without the space
+        the badge reads `#206✓✓` and not `#206 ✓ ✓`.
       */}
       {`#${badge.number}`}
       {badge.checks ? (
@@ -193,8 +194,8 @@ export function BranchPills({
   branch: UIBranch;
   onOpenUrl: (url: string) => void;
 }) {
-  // A branch in a stack gives up its own sync badge: the stack's one status, on its top row,
-  // says what the counts could not, which is whether GitHub or this checkout moved.
+  // A branch in a stack shows no sync badge of its own. The stack's one status, on its top
+  // row, reports what the counts could not: whether GitHub or this checkout moved.
   const sync = branch.stackStatus
     ? stackStatusBadge(branch.stackStatus)
     : syncBadge(branch.sync, branch.pullRequest, branch.tracksTrunk);
@@ -209,7 +210,7 @@ export function BranchPills({
   );
 }
 
-/** Marks the commit HEAD is on. Solid accent, because it is the one row you are at. */
+/** Marks the commit that HEAD is on. Solid accent, because it is the one row you are on. */
 export function YouAreHere() {
   return (
     <span

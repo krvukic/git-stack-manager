@@ -1,10 +1,10 @@
 /**
  * The right-click menu's contents for a commit.
  *
- * Built from the model rather than fixed, because which entries apply depends on where the
- * commit sits: a commit with a branch gets Submit, one whose branch has an open pull request
- * gets the `gh stack` section, and a stopped rebase replaces the rebase entries with an
- * explanation instead of hiding them.
+ * The menu is built from the model and is not fixed, because the entries that apply depend
+ * on the commit. A commit with a branch gets Submit. A commit whose branch has an open pull
+ * request gets the `gh stack` section. A stopped rebase replaces the rebase entries with an
+ * explanation and does not hide them.
  */
 import type { RenderModel, UIBranch, UICommit } from "#ui/renderModel";
 import type { MenuItem } from "../components/ContextMenu";
@@ -21,7 +21,7 @@ import {
 } from "../model/commits.mjs";
 import type { CommitActions } from "./useCommitActions";
 
-/** The commit actions the menu runs, straight from `useCommitActions`. */
+/** The commit actions that the menu runs, taken unchanged from `useCommitActions`. */
 export type CommitMenuActions = Pick<
   CommitActions,
   | "gotoCommit"
@@ -39,14 +39,15 @@ export type CommitMenuActions = Pick<
 >;
 
 /**
- * One **Copy branch name** entry per branch on the commit, or none when it carries no branch.
+ * One **Copy branch name** entry per branch on the commit, or none when the commit has no
+ * branch.
  *
- * Absent rather than dimmed when the commit carries no branch, as Submit is. The refused
+ * The entry is absent and not dimmed when the commit has no branch, as Submit is. The refused
  * **Delete branch** entries below are the other case, and `deleteItems` says why they stay.
  *
- * `copyBranchItems` appends the name only when the commit carries more than one branch, where
- * the entries would otherwise be identical. With one branch the label stays bare and the
- * description carries the name, as Copy commit hash does with its sha.
+ * `copyBranchItems` appends the name only when the commit has more than one branch, where the
+ * entries would otherwise be identical. With one branch, the label has no name and the
+ * description holds it, as Copy commit hash does with its sha.
  */
 function copyBranchItems(
   commit: UICommit,
@@ -62,9 +63,9 @@ function copyBranchItems(
 }
 
 /**
- * One **Delete branch** entry per branch on the commit, each carrying its own refusal.
+ * One **Delete branch** entry per branch on the commit, each with its own refusal.
  *
- * Each refused branch keeps its entry, which names the reason, as the rebase entries do: a
+ * Each refused branch keeps its entry, which names the reason, as the rebase entries do. A
  * branch with no entry at all reads as a bug in the menu. The host always refuses trunk, so
  * `main` never gets a runnable entry.
  */
@@ -84,9 +85,9 @@ function deleteItems(commit: UICommit, actions: CommitMenuActions): MenuItem[] {
 }
 
 /**
- * The remote that a layer tracks, so the label can name it instead of falling back on "the remote".
- * Null on a layer that tracks nothing, where the entry still applies, because the layers above it
- * may track theirs.
+ * The remote that a layer tracks, so the label can name it and not say "the remote". Null on
+ * a layer that tracks nothing. The entry still applies there, because the layers above it may
+ * track theirs.
  */
 function remoteOf(branch: UIBranch): string | null {
   return branch.sync?.upstream?.split("/")[0] ?? null;
@@ -121,7 +122,7 @@ function rebaseItem(
 /**
  * The four rebases: onto and from the checked-out commit, onto trunk, and onto the stack base.
  *
- * All four walk the graph, so each carries a fork above its root, with every branch on it.
+ * All four walk the graph, so each one moves a fork above its root, with every branch on it.
  *
  * The first two need a second commit, so the checked-out commit's own menu leaves them out.
  */
@@ -160,7 +161,7 @@ function rebaseItems(
               })
           )
         : {
-            // A trunk commit is not this checkout's to move.
+            // A trunk commit does not belong to this checkout, so a rebase must not move it.
             label:
               "Rebase checked-out commit and its descendants onto this commit — the checked-out commit is on trunk",
           }
@@ -193,15 +194,16 @@ export function commitMenuItems(
   const items: MenuItem[] = [{ head: `${commit.shortSha} ${commit.subject}` }];
 
   if (!commit.isHead) {
-    // The separator closes Goto's section rather than opening Copy's, so the HEAD row — which
-    // has no Goto — does not get a hairline directly under the heading.
+    // The separator closes Goto's section and does not open Copy's. So the HEAD row, which
+    // has no Goto, gets no hairline directly under the heading.
     items.push(
       { label: "Goto", run: () => void actions.gotoCommit(commit) },
       { separator: true }
     );
   }
-  // Above the conflict return, because reading a sha off a stopped rebase is as safe as
-  // reading one off any other commit, and it is the state a reader most wants to quote.
+  // These entries come before the conflict return. Copying a sha during a stopped rebase is
+  // as safe as at any other time, and a stopped rebase is the state that a reader most wants
+  // to quote.
   items.push(
     {
       label: "Copy commit hash",
@@ -212,7 +214,7 @@ export function commitMenuItems(
   );
 
   if (model.conflict) {
-    // A rebase already holds the working copy; starting another would fail deep inside git
+    // A rebase already holds the working copy. A second rebase would fail deep inside git
     // with a confusing message.
     items.push(
       { separator: true },
@@ -303,8 +305,8 @@ export function commitMenuItems(
           ]
         : []),
       {
-        // The opposite direction to the rebases above. Those replay local commits; this entry
-        // takes the commits that the remote already has. Once GitHub restacks a stack, the
+        // The opposite direction to the rebases above. Those replay local commits, and this
+        // entry takes the commits that the remote already has. Once GitHub restacks a stack, the
         // remote has the correct copy, and a local replay reaches the same trees under new
         // shas, which the next submit then force-pushes over every branch.
         label: "Take GitHub's version",
@@ -316,8 +318,8 @@ export function commitMenuItems(
 
   const deletions = deleteItems(commit, actions);
   if (deletions.length) {
-    // Last, and behind a separator: these are the only entries here that remove a ref rather than
-    // moving one, so they sit below the entries a reader clicks most.
+    // Last, and after a separator. These are the only entries here that remove a ref and do
+    // not move one, so they come below the entries that a reader clicks most.
     items.push({ separator: true }, ...deletions);
   }
   return items;

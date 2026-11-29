@@ -1,24 +1,23 @@
 /**
- * rebase — move a commit and everything above it onto a new destination.
+ * `rebase` moves a commit and every commit above it onto a new destination.
  *
- * Sapling's "rebase" moves a commit together with its descendants; the branch
- * pointers scattered through a branch-per-commit stack have to follow. Git's
- * own `rebase --update-refs` does exactly that bookkeeping, so each
- * chain is one `git rebase` rather than a per-branch loop that re-resolves
- * every ref by hand.
+ * Sapling's "rebase" moves a commit together with its descendants, and the branch pointers
+ * throughout a branch-per-commit stack have to follow. Git's own `rebase --update-refs` does
+ * exactly that bookkeeping. So each chain is one `git rebase`, and not a loop per branch that
+ * resolves every ref again by hand.
  *
- * A stack that forks needs one rebase per leaf, because `--update-refs` only
- * tracks refs along the single linear chain it replays. Later leaves must be
- * told where their fork point landed, and a fork point often carries no branch
- * name to look it up by — so a temporary marker ref is planted there first. It
- * rides along on `--update-refs` like any other ref and reveals the new sha.
+ * A stack that forks needs one rebase per leaf, because `--update-refs` tracks refs only
+ * along the single linear chain that it replays. A later leaf needs the commit where its fork
+ * point landed, and a fork point often has no branch name to look it up by. So `runRebase`
+ * first creates a temporary marker ref on each fork point. `--update-refs` moves the marker
+ * like any other ref, and the marker then gives the new sha.
  *
- * Conflicts stop the rebase in place. Git's own state is left untouched so the
- * user resolves with their configured mergetool and continues, exactly as they
- * would from the terminal. Because a multi-chain rebase can stop partway, the
- * remaining steps are journalled next to git's rebase state and replayed after
- * `--continue`; without that, resolving a conflict would silently abandon every
- * chain that had not run yet.
+ * A conflict stops the rebase in place. Git's own state is left untouched, so the user
+ * resolves with their configured mergetool and continues, exactly as they would from the
+ * terminal. A rebase of several chains can stop partway, so `executeSteps` journals the
+ * remaining steps next to git's rebase state, and `continueRebase` replays them after
+ * `--continue`. Without the journal, resolving a conflict would silently abandon every chain
+ * that had not run yet.
  */
 import { existsSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { shortSha, uniqueSorted } from "#core/values";
@@ -33,13 +32,13 @@ export type RebaseDestination =
 export type RebaseStep = {
   /** Ref or sha to replay: the leaf of one linear chain. */
   leaf: string;
-  /** Exclusive lower bound — the old parent of the chain's bottom commit. */
+  /** Exclusive lower bound: the old parent of the chain's bottom commit. */
   upstream: string;
   /**
-   * Marker ref naming the fork point this chain hangs off, when it has one.
+   * Marker ref on the fork point that this chain starts from, when it has one.
    *
-   * `| undefined` as well as optional, because a chain off trunk sets the key to
-   * `undefined` rather than omitting it, and the one reader treats the two the same:
+   * The type is `| undefined` as well as optional, because a chain off trunk sets the key to
+   * `undefined` and does not omit it. The one reader treats the two the same:
    * `step.ontoMarker ?? plan.destinationSha`.
    */
   ontoMarker?: string | undefined;
@@ -48,19 +47,18 @@ export type RebaseStep = {
 export type RebasePlan = {
   steps: RebaseStep[];
   destinationSha: string;
-  /** Marker ref -> the sha it was planted on. */
+  /** Marker ref -> the sha that it was created on. */
   markers: Record<string, string>;
   /** Branch names that will move, for the result message. */
   branches: string[];
   /** Ref to return HEAD to when the whole plan finishes. */
   originalRef: string;
   /**
-   * Marker tracking a detached HEAD that is itself being rebased. Restoring by
-   * the original sha would strand the user on the abandoned copy, so the marker
-   * reports where that commit landed.
+   * Marker on a detached HEAD whose commit is itself being rebased. A restore by the original
+   * sha would leave the user on the abandoned copy, so the marker gives the commit's new sha.
    *
-   * `| undefined` for the same reason as `ontoMarker`: an attached HEAD sets the key
-   * rather than omitting it.
+   * The type is `| undefined` for the reason that `ontoMarker` gives: an attached HEAD sets
+   * the key and does not omit it.
    */
   headMarker?: string | undefined;
 };
@@ -70,16 +68,15 @@ export type RebaseOutcome = {
   conflict: boolean;
 };
 
-// Markers must live under refs/heads: `rebase --update-refs` only rewrites refs
-// in that namespace, so a marker anywhere else is silently left on the old
-// commit and every chain above a fork lands back on abandoned history. The
-// "gsm-rebase/" prefix keeps them out of the way of real branch names, and each
-// one is deleted as soon as the plan finishes.
+// Markers must be under refs/heads. `rebase --update-refs` rewrites refs only in that
+// namespace, so a marker anywhere else silently stays on the old commit, and every chain
+// above a fork lands back on abandoned history. The "gsm-rebase/" prefix keeps the markers
+// apart from real branch names, and `cleanUp` deletes each one as soon as the plan finishes.
 const MARKER_PREFIX = "refs/heads/gsm-rebase";
 const PLAN_FILE = "gsm-rebase-plan.json";
 
 /**
- * Collect `rootSha` and every local descendant — the set Sapling moves when you
+ * Collect `rootSha` and every local descendant. This is the set that Sapling moves when you
  * rebase a commit "and its descendants".
  */
 function collectDescendants(
@@ -100,7 +97,7 @@ function collectDescendants(
     const commit = bySha.get(sha);
     if (!commit) {
       continue;
-    } // a base or trunk commit — outside the local set
+    } // a base or trunk commit, outside the local set
     collected.push(commit);
     queue.push(...(childrenOf.get(sha) ?? []));
   }
@@ -146,9 +143,9 @@ export function resolveDestination(
     }
     return snapshot.trunkTip.sha;
   }
-  // "base": the fork point of the stack this commit sits in — its first
-  // non-local ancestor. Landing here re-parents a side branch onto its stack's
-  // footing without pulling in newer trunk commits.
+  // "base" is the fork point of the stack that holds this commit: its first non-local
+  // ancestor. A rebase onto the base re-parents a side branch onto the commit that its stack
+  // started from, and brings in no newer trunk commits.
   const bySha = new Map(snapshot.commits.map(commit => [commit.sha, commit]));
   let current = bySha.get(rootSha);
   while (current) {
@@ -169,8 +166,8 @@ export function resolveDestination(
 }
 
 /**
- * Split the moving set into linear chains, one per leaf, ordered so a chain runs
- * only after the chain holding its fork point.
+ * Split the moving set into linear chains, one per leaf, ordered so that a chain runs only
+ * after the chain that holds its fork point.
  */
 export function planRebase(
   snapshot: RawData,
@@ -205,8 +202,8 @@ export function planRebase(
   const childrenOf = buildChildIndex(moving, movingShas);
   const bySha = new Map(moving.map(commit => [commit.sha, commit]));
 
-  // Newest-first input reversed is oldest-first, so a fork point is always seen
-  // before the chains branching off it.
+  // The input is newest first, so the reverse is oldest first, and the loop reaches a fork
+  // point before the chains that branch off it.
   const oldestFirst = [...moving].reverse();
   const chainStarts: Array<{
     startSha: string;
@@ -214,7 +211,7 @@ export function planRebase(
     forkSha?: string;
   }> = [{ startSha: rootSha, upstream: rootParent ?? destinationSha }];
   for (const commit of oldestFirst) {
-    // The first child continues this chain; the rest each begin their own.
+    // The first child continues this chain. Each other child begins a chain of its own.
     for (const child of (childrenOf.get(commit.sha) ?? []).slice(1)) {
       chainStarts.push({
         startSha: child,
@@ -241,8 +238,8 @@ export function planRebase(
       addMarker(start.forkSha);
     }
   }
-  // A detached HEAD sitting on a commit that is about to be rewritten needs a
-  // marker of its own, or the restore below would check out the old commit.
+  // A detached HEAD on a commit that is about to be rewritten needs a marker of its own.
+  // Without one, the restore at the end would check out the old commit.
   const headMarker =
     !snapshot.headBranch && movingShas.has(snapshot.headSha)
       ? addMarker(snapshot.headSha)
@@ -253,8 +250,8 @@ export function planRebase(
     let leafSha = start.startSha;
     while (!claimed.has(leafSha)) {
       claimed.add(leafSha);
-      // The first child continues the chain; anything already claimed belongs to a
-      // chain walked earlier, which ends this one.
+      // The first child continues the chain. A commit that is already claimed belongs to a
+      // chain walked earlier, and ends this one.
       const next = childrenOf.get(leafSha)?.[0];
       if (next === undefined || claimed.has(next)) {
         break;
@@ -263,8 +260,8 @@ export function planRebase(
     }
     const leafCommit = bySha.get(leafSha)!;
     return {
-      // A branch name makes the rebase update it directly and keeps the logged
-      // command readable.
+      // With a branch name, the rebase updates that branch directly, and the logged command
+      // stays readable.
       leaf: leafCommit.branches[0] ?? leafSha,
       upstream: start.upstream,
       ontoMarker: start.forkSha ? markerOf.get(start.forkSha) : undefined,
@@ -282,8 +279,8 @@ export function planRebase(
 }
 
 /**
- * A rebase checks out commits as it replays them, so any uncommitted change
- * would be caught in the middle. Refuse before touching anything.
+ * A rebase checks out commits as it replays them, so an uncommitted change would conflict
+ * with those checkouts. Refuses before the rebase touches anything.
  */
 function requireCleanWorkingCopy(snapshot: RawData, command: string): void {
   if (!snapshot.uncommitted.length) {
@@ -296,8 +293,8 @@ function requireCleanWorkingCopy(snapshot: RawData, command: string): void {
 }
 
 /**
- * Never let a rebase open an editor: it would block on a process the user
- * cannot see. The todo list is already fully decided here.
+ * Never let a rebase open an editor, because the rebase would block on a process that the
+ * user cannot see. The todo list needs no edit, because the plan already fixes it.
  */
 const NON_INTERACTIVE: NodeJS.ProcessEnv = {
   GIT_EDITOR: "true",
@@ -312,10 +309,10 @@ export async function runRebase(
 ): Promise<RebaseOutcome> {
   requireCleanWorkingCopy(snapshot, "rebase");
   await requireSupportedGit(git);
-  // `--update-refs` refuses to move the branch HEAD is on, silently leaving it
-  // on the abandoned commits while every other ref advances. Detaching first
-  // makes every branch in the stack equally movable; `plan.originalRef` is what
-  // restores the checkout at the end.
+  // `--update-refs` does not move the branch that HEAD is on. It silently leaves that branch
+  // on the abandoned commits while every other ref advances. Detaching HEAD first lets the
+  // rebase move every branch in the stack, and `plan.originalRef` restores the checkout at
+  // the end.
   await git.run(["switch", "--detach", "HEAD"]);
   const markerLines = Object.entries(plan.markers).map(
     ([ref, sha]) => `create ${ref}\0${sha}\0`
@@ -336,8 +333,8 @@ function shortRef(ref: string): string {
 }
 
 /**
- * Replay steps in order. On a conflict the remaining steps are journalled and
- * control returns to the user; on success the journal and markers are cleared.
+ * Replay steps in order. On a conflict, `executeSteps` journals the remaining steps and
+ * returns to the user. On success, it deletes the journal and the markers.
  */
 async function executeSteps(
   git: GitRunner,
@@ -362,13 +359,13 @@ async function executeSteps(
         await cleanUp(git, plan);
         throw error;
       }
-      // Journal what is left so `--continue` finishes the job. HEAD stays where
-      // git left it: switching away now would wreck the rebase.
+      // Journal the remaining steps so that `--continue` can finish them. HEAD stays where
+      // git left it, because a switch now would break the rebase.
       await writePlan(git, { ...plan, steps: steps.slice(index + 1) });
       return { moved: [], conflict: true };
     }
   }
-  // Resolve the marker BEFORE cleanUp deletes it.
+  // Resolve the marker before `cleanUp` deletes it.
   const restoreTarget = plan.headMarker
     ? ((await git.tryRun(["rev-parse", plan.headMarker])) ?? plan.originalRef)
     : plan.originalRef;
@@ -378,15 +375,15 @@ async function executeSteps(
 }
 
 /**
- * Finish a rebase the user has resolved, then run whatever chains remain.
+ * Finish a rebase that the user has resolved, then run the chains that remain.
  */
 export async function continueRebase(git: GitRunner): Promise<RebaseOutcome> {
   if (!(await isRebaseInProgress(git))) {
     throw new GitError("No rebase in progress.", "rebase --continue");
   }
-  // Refuse only on leftover conflict markers, not on unstaged-ness: an external
-  // mergetool writes the merged file but leaves staging to us, so a file that
-  // still shows as unmerged here may already be correct on disk.
+  // Refuse only on leftover conflict markers, not on unstaged files. An external mergetool
+  // writes the merged file and does not stage it, so a file that git still reports as
+  // unmerged may already be correct on disk.
   const markered = await filesWithConflictMarkers(git);
   if (markered.length) {
     throw new GitError(
@@ -394,7 +391,7 @@ export async function continueRebase(git: GitRunner): Promise<RebaseOutcome> {
       "rebase --continue"
     );
   }
-  // Staging is what marks a conflict resolved.
+  // Staging marks a conflict as resolved.
   await git.run(["add", "-A"]);
   const plan = await readPlan(git);
   try {
@@ -415,10 +412,9 @@ export async function continueRebase(git: GitRunner): Promise<RebaseOutcome> {
 }
 
 /**
- * Unmerged files that still contain conflict markers. Continuing with these
- * would commit the markers as content, which is the one mistake worth blocking;
- * a deliberate resolution that keeps the marker text is vanishingly rare next to
- * a forgotten conflict.
+ * Unmerged files that still contain conflict markers. Continuing with these files would
+ * commit the markers as content, and that is the one mistake worth blocking. A deliberate
+ * resolution that keeps the marker text is far rarer than a forgotten conflict.
  */
 async function filesWithConflictMarkers(git: GitRunner): Promise<string[]> {
   const unmerged = await git.tryRun([
@@ -431,8 +427,8 @@ async function filesWithConflictMarkers(git: GitRunner): Promise<string[]> {
     return [];
   }
   const paths = unmerged.split("\0").filter(Boolean);
-  // `-S` counts occurrences, so this asks git rather than reading files here,
-  // and it respects the repo's own encoding handling.
+  // `git grep` does the search, so no file is read here, and git applies the repository's
+  // own encoding handling.
   const markered = await Promise.all(
     paths.map(async path => {
       const grep = await git.tryRun([
@@ -449,19 +445,19 @@ async function filesWithConflictMarkers(git: GitRunner): Promise<string[]> {
   return markered.filter((path): path is string => path !== null);
 }
 
-/** Abandon the rebase and every chain still queued behind it. */
+/** Abandon the rebase and every chain that is still queued after it. */
 export async function abortRebase(git: GitRunner): Promise<void> {
   const plan = await readPlan(git);
   await git.run(["rebase", "--abort"]);
   if (plan) {
-    // An abort restores the original commits, so the recorded ref is correct
-    // here — no marker lookup needed.
+    // An abort restores the original commits, so the recorded ref is correct here, and no
+    // marker lookup is needed.
     await cleanUp(git, plan);
     await restoreHead(git, plan.originalRef);
   }
 }
 
-/** Hand the conflict to the user's configured merge tool. */
+/** Pass the conflict to the user's configured merge tool. */
 export async function launchMergeTool(
   git: GitRunner,
   file?: string
@@ -474,10 +470,10 @@ export async function launchMergeTool(
 async function cleanUp(git: GitRunner, plan: RebasePlan): Promise<void> {
   const refs = Object.keys(plan.markers);
   if (refs.length) {
-    // A marker the rebase already consumed may be gone; deletion must not fail
-    // the action.
-    // A -z delete still needs the (empty) old-value field, or git rejects the
-    // whole batch with "unexpected end of input".
+    // A marker that the rebase already used may be gone, and its deletion must not fail the
+    // action.
+    // A -z delete still needs the (empty) old-value field. Without it, git rejects the whole
+    // batch with "unexpected end of input".
     const lines = refs.map(ref => `delete ${ref}\0\0`);
     await git.tryRun(["update-ref", "--stdin", "-z"], {
       input: lines.join(""),
@@ -490,11 +486,12 @@ async function cleanUp(git: GitRunner, plan: RebasePlan): Promise<void> {
 }
 
 /**
- * Put HEAD back on `ref`, detaching when no branch of that name is left to hold it.
+ * Put HEAD back on `ref`, and detach when no branch of that name is left.
  *
- * `--` separates the ref from the options for the same reason every pathspec here does.
- * Git rejects a refname beginning with `-`, so this cannot be reached today; the separator
- * costs nothing and removes the need for a reader to go and confirm that.
+ * `--` separates the ref from the options, as it separates every pathspec here: a name that
+ * begins with `-` would read as an option. Git rejects a refname that begins with `-`, so
+ * that case cannot occur today. The separator is free, and a reader no longer has to confirm
+ * that.
  */
 async function restoreHead(git: GitRunner, ref: string): Promise<void> {
   if (await git.succeeds(["switch", "--", ref])) {
@@ -514,9 +511,9 @@ export async function isRebaseInProgress(git: GitRunner): Promise<boolean> {
 }
 
 /**
- * The journal lives in the git directory so it shares the repository's lifetime
- * and stays per-worktree, which matters when two worktrees rebase at once.
- * `--git-path` resolves that directory correctly inside a linked worktree.
+ * The journal is in the git directory, so it lasts as long as the repository and is
+ * per-worktree, which matters when two worktrees rebase at once. `--git-path` resolves that
+ * directory correctly inside a linked worktree.
  */
 async function planPath(git: GitRunner): Promise<string | null> {
   const path = await git.tryRun([
@@ -536,8 +533,8 @@ async function writePlan(git: GitRunner, plan: RebasePlan): Promise<void> {
 }
 
 /**
- * Read the journal a previous conflict left behind. Resolves the path fresh
- * each time so a rebase begun before an extension restart still continues.
+ * Read the journal that a previous conflict left behind. Resolves the path on every call,
+ * so a rebase that began before an extension restart still continues.
  */
 async function readPlan(git: GitRunner): Promise<RebasePlan | null> {
   const path = await planPath(git);
@@ -547,6 +544,6 @@ async function readPlan(git: GitRunner): Promise<RebasePlan | null> {
   try {
     return JSON.parse(readFileSync(path, "utf8")) as RebasePlan;
   } catch {
-    return null; // truncated or hand-edited — treat as no journal
+    return null; // truncated or hand-edited, so treat it as no journal
   }
 }

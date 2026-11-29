@@ -1,19 +1,18 @@
 /**
- * submit — push one branch and make its pull request match the commit message.
+ * Pushes one branch and makes its pull request match the commit message.
  *
- * Force-pushing a reworded commit updates the branch on GitHub but leaves the
- * pull request's title and body at whatever they said when it was opened.
- * GitHub fills those two fields from the commit only at creation time and never
- * looks at the commit again, so a message amend reaches the branch and stops
- * there. Verified against a live pull request: after amending the message and pushing,
- * `headRefOid` moved to the new sha while `title` and `body` kept their original
- * text. Submitting therefore has to write the message across explicitly; the
- * push alone is not enough.
+ * A force-push of a reworded commit updates the branch on GitHub, but the pull request's
+ * title and body stay as they were when it was opened. GitHub fills those two fields from
+ * the commit only when it creates the pull request, and never reads the commit again. So an
+ * amended message reaches the branch and not the pull request. Verified against a live pull
+ * request: after amending the message and pushing, `headRefOid` moved to the new sha while
+ * `title` and `body` kept their original text. So Submit has to write the message to the
+ * pull request explicitly, because the push alone is not enough.
  *
- * The subject becomes the title and everything after the blank line becomes the
- * body, which is the same split `gh pr create --fill` performs. That keeps the
- * commit message the single source of truth: edit it in the sidebar, submit, and
- * the pull request says the same thing.
+ * The subject becomes the title, and everything after the blank line becomes the body,
+ * which is the same split that `gh pr create --fill` performs. The commit message is then
+ * the single source of truth: edit it in the sidebar, submit, and the pull request has the
+ * same text.
  */
 import { asArray, asRecord, shortSha } from "#core/values";
 import { inspectReplacement, ReplacedCommit } from "#git/lostCommits";
@@ -30,31 +29,31 @@ export type SubmitOutcome = {
   url: string | null;
   /**
    * Title and draft state as the pull request now holds them, so a caller can draw the
-   * badge from this outcome. The commit lookup the badges normally come from can trail a
-   * pull request opened a moment ago.
+   * badge from this outcome. The commit lookup that the badges normally come from can lag
+   * behind a pull request opened a moment ago.
    */
   title: string;
   isDraft: boolean;
   /** Base branch the pull request targets. */
   base: string;
   /**
-   * Set when the base branch as pushed is not an ancestor of this branch, which
-   * inflates the pull request's diff with the layer below's changes. Null when the
-   * base is fine, or when it is trunk.
+   * Set when the base branch as pushed is not an ancestor of this branch, which adds the
+   * changes of the layer below to the pull request's diff. Null when the base is an
+   * ancestor, or when it is trunk.
    */
   staleBase: StaleBase | null;
 };
 
 /**
- * A base that would make this pull request's diff too wide, and which of the two
- * causes it is — they need opposite fixes, so the UI has to tell them apart.
+ * A base that would make this pull request's diff too wide, and which of the two causes
+ * applies. The causes need opposite fixes, so the UI has to tell them apart.
  */
 export type StaleBase = {
   branch: string;
   /**
-   * `unsubmitted` — the base has local commits it has never pushed, so submitting
-   * the base fixes it. `rewritten` — the base was pushed but has since moved out
-   * from under this branch, so this branch needs rebasing onto it instead.
+   * `unsubmitted`: the base has local commits that were never pushed, so submitting the base
+   * fixes it. `rewritten`: the base was pushed and then rewritten, so this branch no longer
+   * builds on it, and this branch needs a rebase onto the base.
    */
   reason: "unsubmitted" | "rewritten";
 };
@@ -73,8 +72,8 @@ export type SubmitOptions = {
 };
 
 /**
- * A refusal that comes before a branch's push, so the branch reaches GitHub unchanged. Submit
- * stack stops at one, because the branches above target the refused branch.
+ * A refusal that comes before a branch's push, so the branch on GitHub stays unchanged.
+ * Submit stack stops at one, because the branches above target the refused branch.
  */
 export class SubmitRefusal extends GitError {
   constructor(
@@ -114,8 +113,8 @@ const NAMED_COMMITS = 3;
 /**
  * Submit's refusal of a push that would delete commits that only GitHub has: a teammate's push,
  * a suggestion committed on a review, or a bot's fix. `inspectReplacement` finds them, and the
- * refusal names each one in place of git's hint to pull, which refuses a branch that moved on
- * both sides.
+ * refusal names each one. Git's own hint is to pull, and a pull refuses a branch that moved
+ * on both sides.
  */
 export class RemoteCommitsError extends SubmitRefusal {
   constructor(
@@ -147,9 +146,9 @@ type Message = {
 /**
  * Push `branch` and reconcile its pull request with the commit message.
  *
- * The push and the message write are one action deliberately. Splitting them
- * into "push code" and "push message" buttons would leave the two able to
- * disagree, which is the state this whole function exists to prevent.
+ * The push and the message write are one action on purpose. Separate "push code" and
+ * "push message" buttons would let the two disagree, which is the state that this function
+ * exists to prevent.
  */
 export async function submitBranch(
   git: GitRunner,
@@ -166,8 +165,8 @@ export async function submitBranch(
  * Fetch every branch whose open pull request's head is not the commit that the last fetch left
  * on its remote-tracking ref: GitHub moved those, by a restack or by someone's push.
  *
- * `findPullRequests` already returns each head, so a Submit after which GitHub did not move
- * adds no network round trip. `pushBranch` then inspects what the fetch brought in. A branch
+ * `findPullRequests` already returns each head, so a Submit adds no network round trip when
+ * GitHub did not move a branch. `pushBranch` then inspects what the fetch brought in. A branch
  * with no open pull request has no head to compare, and `pushBranch` fetches it when the
  * server rejects the push.
  */
@@ -233,7 +232,7 @@ async function submitAfterLookup(
   branch: string,
   found: NamedPullRequests | undefined,
   options: SubmitOptions,
-  /** Hears each phase as it starts: `push`, then `open` or `update`. */
+  /** Receives each phase as it starts: `push`, then `open` or `update`. */
   report: (phase: string) => void = () => {}
 ): Promise<SubmitOutcome> {
   const { remote } = trunkParts(snapshot);
@@ -259,10 +258,9 @@ async function submitAfterLookup(
   if (existing) {
     report("update");
     await editPullRequest(git, branch, message);
-    // The base to check is the one the pull request actually targets, not the one
-    // derived from local shape. An edit does not move the base, and a rewritten
-    // lower layer stops looking like this branch's parent locally while GitHub
-    // still diffs against it.
+    // Check the base that the pull request targets on GitHub, not the one derived from the
+    // local graph. An edit does not move the base. After a rewrite, a lower layer is no
+    // longer this branch's parent locally, while GitHub still diffs against it.
     const effectiveBase = existing.baseRefName ?? base;
     return {
       branch,
@@ -303,11 +301,11 @@ async function submitAfterLookup(
  * Push every branch from the bottom of the stack up to `branch`, and open or update each
  * one's pull request, bottom first.
  *
- * The order is the point. A pull request can only target a branch GitHub already has, so
- * submitting the top of an unsubmitted stack on its own failed with GitHub's "Base ref must
- * be a branch", and the stack had to be submitted one layer at a time from the bottom. A
- * failure stops the walk: the layers above would target the one that just failed. So does a
- * `SubmitRefusal`, because the layers above it target that branch.
+ * The order matters. A pull request can only target a branch that GitHub already has. So
+ * submitting only the top of an unsubmitted stack failed with GitHub's "Base ref must be a
+ * branch", and the stack had to be submitted one layer at a time from the bottom. A failure
+ * stops the walk, because the layers above would target the layer that just failed. A
+ * `SubmitRefusal` stops it too, because the layers above it target that branch.
  *
  * `besideClosed` never reaches a layer. It is a choice about one branch, which
  * **Submit as new pull request** makes.
@@ -394,9 +392,10 @@ export function stackBranchesUpTo(snapshot: RawData, branch: string): string[] {
  * Every branch of the stack that holds `branch`, bottom first: the branches below it, then
  * the ones above it for as long as the stack does not fork.
  *
- * Read off the graph, because nothing else records a stack: a branch belongs with the one its
- * commits are on. A stack that forks above `branch` ends at the fork, since the two lines
- * above it are two stacks that share a bottom, and no rule says which one a click meant.
+ * Read from the graph, because nothing else records a stack: a branch belongs with the
+ * branch that its commits are on. A stack that forks above `branch` ends at the fork. The
+ * two lines above the fork are two stacks that share a bottom, and no rule tells which one
+ * a click meant.
  */
 export function stackChain(snapshot: RawData, branch: string): string[] {
   const layers = stackBranchesUpTo(snapshot, branch);
@@ -422,8 +421,8 @@ export function stackChain(snapshot: RawData, branch: string): string[] {
 }
 
 /**
- * Refuse to open a pull request onto a base GitHub does not have yet, naming the fix.
- * GitHub's own answer is "Base ref must be a branch", which reads like a bug.
+ * Refuse to open a pull request onto a base that GitHub does not have yet, and name the fix.
+ * GitHub's own answer is "Base ref must be a branch", which looks like a bug.
  */
 async function requirePublishedBase(
   git: GitRunner,
@@ -454,19 +453,19 @@ async function requirePublishedBase(
 /**
  * Report a base branch whose pushed tip is not an ancestor of this branch.
  *
- * GitHub computes a pull request's diff from the merge base of the two *pushed*
- * refs, so whenever the base tip on the server is not an ancestor of what was
- * just pushed, the diff also carries the layer below's changes. Two different
- * states produce that, and asking about ancestry catches both: a base that was
- * never submitted, and a base that was submitted but has since been rewritten out
- * from under this branch. Checking only whether the base was behind its own remote
- * missed the second — observed with a stacked pull request whose base was fully in
- * sync while its diff still showed the parent branch's file, because this branch
- * still pointed at the base's pre-rewrite commit.
+ * GitHub computes a pull request's diff from the merge base of the two *pushed* refs. So
+ * whenever the base tip on the server is not an ancestor of the commit just pushed, the
+ * diff also carries the changes of the layer below. Two different states produce that, and
+ * the ancestry check catches both: a base that was never submitted, and a base that was
+ * submitted and then rewritten, so that this branch no longer builds on it. A check of only
+ * whether the base was behind its own remote missed the second state. It was observed with
+ * a stacked pull request whose base was fully in sync while its diff still showed the
+ * parent branch's file, because this branch still pointed at the base's commit from before
+ * the rewrite.
  *
- * Only reported, never repaired: the fix is either submitting the base or rebasing
- * onto it, and both are the user's call rather than something to do behind a
- * button they pressed for one branch.
+ * The stale base is only reported, never repaired. The fix is either to submit the base or
+ * to rebase onto it. Both are the user's decision, and not something to do as a side effect
+ * of a button that they pressed for one branch.
  */
 async function findStaleBase(
   git: GitRunner,
@@ -475,8 +474,8 @@ async function findStaleBase(
   branch: string,
   base: string
 ): Promise<StaleBase | null> {
-  // Everyone maintains trunk, so trailing it is a rebase question rather than a submit
-  // one, and the rebase actions already cover it.
+  // Everyone maintains trunk, so a branch that is behind trunk needs a rebase and not a
+  // submit, and the rebase actions already cover it.
   if (base === trunkParts(snapshot).branch) {
     return null;
   }
@@ -489,9 +488,9 @@ async function findStaleBase(
   if (await git.succeeds(["merge-base", "--is-ancestor", remoteBase, branch])) {
     return null;
   }
-  // Which fix applies depends on whether the base still has unpushed work. If it
-  // does, submitting it is what closes the gap; if it is already fully pushed, the
-  // base moved and this branch is the one that has to move.
+  // The fix depends on whether the base still has unpushed work. If it does, submitting
+  // the base fixes the diff. If the base is already fully pushed, the base moved, and this
+  // branch is the one that has to be rebased.
   const counts = await git.tryRun([
     "rev-list",
     "--left-right",
@@ -504,17 +503,16 @@ async function findStaleBase(
 
 /**
  * Push with both leases. `--force-with-lease` on its own compares against the
- * remote-tracking ref, which any earlier `git fetch` has already advanced — and
- * this extension fetches on every rebase onto trunk. Reproduced against a live
- * remote: a teammate pushed, a local rebase fetched, and the next
- * `--force-with-lease` reported "forced update" and destroyed their commit.
- * `--force-if-includes` additionally requires that the commits being replaced are
- * ones this checkout has actually seen, which rejected the same push.
+ * remote-tracking ref, which any earlier `git fetch` has already advanced, and this
+ * extension fetches on every rebase onto trunk. Reproduced against a live remote: a
+ * teammate pushed, a local rebase fetched, and the next `--force-with-lease` reported
+ * "forced update" and destroyed their commit. `--force-if-includes` also requires that this
+ * checkout has seen the commits being replaced, and it rejected the same push.
  *
- * The refspec is explicit and `-u` is set because the branch being submitted is
- * usually not the checked-out one — the user clicks a row in the tree. Without
- * `-u` an explicit refspec leaves the branch with no upstream, and the tree would
- * keep reading "not submitted" straight after a successful push.
+ * The refspec is explicit and `-u` is set, because the submitted branch is usually not the
+ * checked-out one: the user clicks a row in the tree. Without `-u`, an explicit refspec
+ * leaves the branch with no upstream, and the tree would keep showing "not submitted"
+ * straight after a successful push.
  */
 const SEEN_COMMITS_LEASE = ["--force-with-lease", "--force-if-includes"];
 
@@ -531,7 +529,7 @@ const MOVED_SINCE_FETCH =
  *
  * `MOVED_SINCE_FETCH` matches the rejection that means GitHub moved the branch after the last
  * fetch: `fetchMovedBranches` had no pull request head to notice it by, or the move came after
- * it ran. One fetch and a second inspection answer both, and a second rejection stands.
+ * it ran. One fetch and a second inspection handle both cases, and a second rejection is final.
  */
 async function pushBranch(
   git: GitRunner,
@@ -555,13 +553,14 @@ async function pushBranch(
 }
 
 /**
- * One attempt at the push, under the lease that the remote commit calls for.
+ * One attempt at the push, under the lease that the remote commit requires.
  *
- * A remote commit that the branch's reflog reaches takes `SEEN_COMMITS_LEASE`. One that the
- * branch never held, and whose commits are all copies, is what GitHub's restack leaves: git
- * would refuse it under `--force-if-includes`, so the lease names the exact commit that was
- * inspected instead. The server then accepts the push only while the branch still points at
- * that commit, so a push that lands on GitHub between the inspection and this one still fails.
+ * A remote commit that the branch's reflog reaches takes `SEEN_COMMITS_LEASE`. A remote
+ * commit that the branch never held, and whose commits are all copies, is what GitHub's
+ * restack leaves. Git would refuse it under `--force-if-includes`, so the lease names the
+ * exact commit that was inspected. The server then accepts the push only while the branch
+ * still points at that commit, so this push still fails if another push reaches GitHub
+ * after the inspection.
  */
 async function pushInspected(
   git: GitRunner,
@@ -590,7 +589,8 @@ async function pushInspected(
       lease = [`--force-with-lease=refs/heads/${branch}:${remoteTip}`];
     }
   }
-  // An untranslated rejection, since `pushBranch` reads git's reason out of it.
+  // `LC_ALL=C` keeps the rejection untranslated, because `pushBranch` matches git's reason
+  // in it.
   await git.run(["push", ...lease, "-u", remote, `${branch}:${branch}`], {
     env: { LC_ALL: "C" },
   });
@@ -598,9 +598,9 @@ async function pushInspected(
 
 /** Read the message from the branch tip, whether or not it is checked out. */
 async function readMessage(git: GitRunner, branch: string): Promise<Message> {
-  // %s and %b rather than one read of the whole message: git already knows where
-  // the subject ends, and splitting on the first blank line here would disagree
-  // with it on a message whose subject wraps.
+  // %s and %b, not one read of the whole message. Git already knows where the subject
+  // ends, and a split on the first blank line here would disagree with git on a message
+  // whose subject wraps.
   const title = (await git.run(["log", "-1", "--format=%s", branch])).trim();
   const body = await git.run(["log", "-1", "--format=%b", branch]);
   return { title, body: body.trim() ? body : "" };
@@ -612,37 +612,37 @@ type ExistingPullRequest = {
   isDraft: boolean;
   /** The base recorded on GitHub, which an edit leaves alone. */
   baseRefName: string | null;
-  /** The commit GitHub has the branch on, which `fetchMovedBranches` compares. */
+  /** The commit that GitHub has the branch on, which `fetchMovedBranches` compares. */
   headSha: string | null;
 };
 
-/** What GitHub holds under one branch's name, as the two facts Submit acts on. */
+/** What GitHub holds under one branch's name, as the two facts that Submit acts on. */
 type NamedPullRequests = {
-  /** The pull request Submit updates. */
+  /** The pull request that Submit updates. */
   open: ExistingPullRequest | null;
   /**
-   * The newest pull request's number while no open one exists and the newest was closed without
-   * merging, which Submit refuses to replace on its own. A merged newest one leaves this null: a
-   * submit of a branch whose pull request merged is a new round of work, and it belongs in a new
-   * pull request.
+   * The newest pull request's number, when no open one exists and the newest was closed
+   * without merging. Submit refuses to replace such a pull request on its own. A merged
+   * newest one leaves this null: a submit of a branch whose pull request merged is a new
+   * round of work, which belongs in a new pull request.
    */
   closed: number | null;
 };
 
 /**
- * Pull requests read per branch name, newest first: as many as `gh pr list` reads by default. An
- * open pull request older than that many others under the same name goes unseen.
+ * Pull requests read per branch name, newest first: as many as `gh pr list` reads by default.
+ * An open pull request older than that many others under the same name is not found.
  */
 const PULL_REQUESTS_PER_NAME = 30;
 
 /**
  * The pull requests named after each of `branches`, in one GraphQL query however many there are.
  *
- * `gh pr list --head` asks GitHub the same `pullRequests(headRefName:)` question, but for one
- * branch per process. Asked that way, Submit stack pays a round trip of about half a second per
- * layer, one after another, measured against a live repository; one query pays a single round
- * trip. `{owner}` and `{repo}` are `gh api` placeholders that `gh` fills in from the remote, so the
- * query needs no `gh repo view` first.
+ * `gh pr list --head` sends GitHub the same `pullRequests(headRefName:)` query, but for one
+ * branch per process. That way, Submit stack takes a round trip of about half a second per
+ * layer, one after another, measured against a live repository. One query takes a single
+ * round trip. `{owner}` and `{repo}` are `gh api` placeholders that `gh` fills in from the
+ * remote, so the query needs no `gh repo view` first.
  */
 async function findPullRequests(
   git: GitRunner,
@@ -665,7 +665,7 @@ async function findPullRequests(
   const repository = asRecord(
     asRecord(asRecord(JSON.parse(output || "{}"))?.data)?.repository
   );
-  // Read as "no pull request", a missing answer would make Submit open a second one.
+  // A missing answer, read as "no pull request", would make Submit open a second one.
   if (!repository) {
     throw new GitError(
       "GitHub answered the pull request lookup without a repository, so Submit pushed nothing. Check that `gh repo view` shows this repository, then submit again.",
@@ -680,7 +680,7 @@ async function findPullRequests(
   );
 }
 
-/** One alias per branch, `l{index}`, in the order `branches` lists them. */
+/** One alias per branch, `l{index}`, in the order that `branches` lists them. */
 function lookupQuery(branches: string[]): string {
   const aliases = branches
     .map(
@@ -691,7 +691,7 @@ function lookupQuery(branches: string[]): string {
   return `query($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) {\n${aliases}\n} }`;
 }
 
-/** Read one alias's nodes into the two facts Submit acts on. */
+/** Read one alias's nodes into the two facts that Submit acts on. */
 function namedPullRequests(nodes: unknown[]): NamedPullRequests {
   const entries = nodes.flatMap(node => {
     const record = asRecord(node);
@@ -727,11 +727,11 @@ function namedPullRequests(nodes: unknown[]): NamedPullRequests {
 /**
  * Rewrite an existing pull request's title and body.
  *
- * `gh pr edit` leaves every field it is not given alone, so the base branch and
- * reviewers survive — confirmed against a stacked pull request, whose base still
- * pointed at the layer below afterwards. The body goes in over stdin, because a temp
- * file and an argument would both cap the length. Backticks and quotes in a message
- * survive either way — `gh` never sees a shell here.
+ * `gh pr edit` leaves alone every field that it is not given, so the base branch and the
+ * reviewers stay. Confirmed against a stacked pull request, whose base still pointed at the
+ * layer below afterwards. The body goes in over stdin, because a temp file and an argument
+ * would both cap the length. Backticks and quotes in a message are safe either way, because
+ * `gh` runs without a shell here.
  */
 async function editPullRequest(
   git: GitRunner,
@@ -748,8 +748,8 @@ async function editPullRequest(
 /**
  * Set `branch`'s pull request title and body from its commit message, pushing nothing.
  *
- * What Link stack runs for each pull request it links: the code on GitHub is whatever was last
- * pushed, and the text is the half a link can bring up to date without a push.
+ * Link stack runs this for each pull request that it links. The code on GitHub is whatever
+ * was last pushed, and the text is the part that a link can bring up to date without a push.
  */
 export async function syncPullRequestMessage(
   git: GitRunner,
@@ -759,9 +759,9 @@ export async function syncPullRequestMessage(
 }
 
 /**
- * Open a pull request for a branch that does not have one yet. The base is not
- * echoed back: the caller passed it in, and it is authoritative here in a way it
- * is not for a pull request that already existed.
+ * Open a pull request for a branch that does not have one yet. The result does not repeat
+ * the base. The caller passed it in, and for a new pull request that base is authoritative,
+ * which it is not for a pull request that already existed.
  */
 async function createPullRequest(
   git: GitRunner,
@@ -770,8 +770,8 @@ async function createPullRequest(
   message: Message,
   draft: boolean
 ): Promise<{ number: number; url: string | null }> {
-  // --head names the branch so this works from any checkout, not just when the
-  // submitted branch happens to be the current one.
+  // --head names the branch, so this works from any checkout, not only when the submitted
+  // branch is the current one.
   const args = [
     "pr",
     "create",
@@ -798,7 +798,7 @@ async function createPullRequest(
 }
 
 /**
- * Every ref that holds trunk's commits: the one the snapshot names, and the remote's copy,
+ * Every ref that holds trunk's commits: the one that the snapshot names, and the remote's copy,
  * which a fetch moves while a local trunk branch stays behind.
  */
 export function trunkRefsOf(snapshot: RawData): string[] {
@@ -812,9 +812,9 @@ export function trunkRefsOf(snapshot: RawData): string[] {
 }
 
 /**
- * Trunk split into the remote that holds it — the one a branch is submitted to — and its
- * branch name on the server. Only a slash-qualified ref names a remote, so a bare trunk name
- * falls back to the conventional one.
+ * Trunk, split into the remote that holds it and its branch name on the server. That remote
+ * is the one that a branch is submitted to. Only a ref with a slash names a remote, so a
+ * bare trunk name falls back to the conventional remote, `origin`.
  */
 function trunkParts(snapshot: RawData): { remote: string; branch: string } {
   const trunkRef = snapshot.trunkRef ?? "main";
@@ -827,11 +827,11 @@ function trunkParts(snapshot: RawData): { remote: string; branch: string } {
 /**
  * The branch a pull request for `branch` should target.
  *
- * In the one-commit-one-branch model this extension draws, a stacked branch must
- * target the branch below it rather than trunk, or its pull request would show
- * every commit underneath it as part of the change. So walk first parents down
- * from the branch tip and take the first local commit that carries a branch;
- * reaching trunk without finding one means this branch sits at the bottom.
+ * In the one-commit-one-branch model that this extension draws, a stacked branch must
+ * target the branch below it and not trunk, or its pull request would show every commit
+ * below it as part of the change. So `baseBranchFor` walks first parents down from the
+ * branch tip and takes the first local commit that has a branch. When the walk reaches
+ * trunk without finding one, this branch is at the bottom of the stack.
  */
 export function baseBranchFor(snapshot: RawData, branch: string): string {
   const bySha = new Map(snapshot.commits.map(commit => [commit.sha, commit]));
@@ -839,8 +839,8 @@ export function baseBranchFor(snapshot: RawData, branch: string): string {
   if (!tip) {
     return trunkParts(snapshot).branch;
   }
-  // A root commit and a parent outside the walk both end it, so the two absent cases
-  // collapse into the same lookup miss.
+  // A root commit and a parent outside the walk both end it, so both cases come out of the
+  // same lookup as undefined.
   const firstParentOf = (commit: RawCommit): RawCommit | undefined => {
     const parentSha = commit.parents[0];
     return parentSha === undefined ? undefined : bySha.get(parentSha);

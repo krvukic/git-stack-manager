@@ -1,13 +1,12 @@
 /**
  * Submitting, driven through the button.
  *
- * The unit tests already pin the command sequence; what these add is that the
- * button reaches it. A submit path can be perfectly correct and still be unreachable
- * — wired to a stale commit object, or hidden on the branch that needed it — and
- * only clicking finds that out.
+ * The unit tests already assert the command sequence. These tests add that the button reaches
+ * it. A submit path can be correct and still be unreachable, because it is wired to a stale
+ * commit object or hidden on the branch that needed it. Only a click finds that.
  *
- * `gh` is a recording stand-in (see the `fakeGitHub` fixture) so no test touches
- * GitHub, while the pushes are real against the copy's own bare origin.
+ * `gh` is a recording stand-in (see the `fakeGitHub` fixture), so no test touches GitHub. The
+ * pushes are real, against the copy's own bare origin.
  */
 import { expect, reopen, test } from "./fixtures/demoRepo.mjs";
 import {
@@ -30,8 +29,8 @@ test("submitting a never-pushed branch opens a pull request from the commit mess
   await smartlog.locator("#btn-submit").click();
   await expectMessage(smartlog, "Opened #101");
 
-  // The branch really reached the remote, and tracks it — otherwise the pill would
-  // still read "not submitted" straight after a successful submit.
+  // The branch reached the remote and tracks it. Otherwise the pill would still read
+  // "not submitted" right after a successful submit.
   expect(await demoRepository.git(["rev-parse", "origin/escape-html"])).toBe(
     await demoRepository.git(["rev-parse", "escape-html"])
   );
@@ -61,13 +60,13 @@ test("submitting a never-pushed branch opens a pull request from the commit mess
 test("the button names the pull request it just opened, before GitHub indexes it", async ({
   smartlog,
 }) => {
-  // The stand-in `gh` answers every lookup from a fixed set that never mentions escape-html,
-  // which is also what GitHub does for a pull request opened a second ago: `pr create`
-  // reports #101 while the search index the badges come from still finds nothing. So the
-  // label has to come from the submit's own answer. Observed against a live repository
-  // before this held: the button offered to open a pull request that already existed, and
-  // kept offering for a minute, because the refresh fired after the submit cached the
-  // empty search result.
+  // The stand-in `gh` answers every lookup from a fixed set that never includes escape-html.
+  // GitHub does the same for a pull request opened a second ago: `pr create` reports #101
+  // while the search index that the badges come from still finds nothing. So the label has to
+  // come from the submit's own answer. Before it did, this was observed against a live
+  // repository: the button offered to open a pull request that already existed, and kept
+  // offering for a minute, because the refresh that ran after the submit cached the empty
+  // search result.
   await selectCommit(smartlog, "feat: add escapeHtml");
   await smartlog.locator("#btn-submit").click();
   await expectMessage(smartlog, "Opened #101");
@@ -79,8 +78,8 @@ test("amending a message then submitting carries the new text to the pull reques
   smartlog,
   fakeGitHub,
 }) => {
-  // The flow the feature exists for: reword, submit, and the pull request should
-  // not be left describing the old message.
+  // The feature exists for this flow: reword, then submit. The pull request must not keep
+  // the old message.
   await selectCommit(smartlog, "feat: add escapeHtml");
   await smartlog
     .locator("#msg-subject")
@@ -97,7 +96,7 @@ test("amending a message then submitting carries the new text to the pull reques
     "feat: add escapeHtml, with tests"
   );
   expect(create.stdin.trim()).toBe("Covers the ampersand case.");
-  // And the amended commit is what got pushed, not the pre-amend one.
+  // And the push sent the amended commit, not the commit from before the amend.
   expect(
     await demoRepository.git(["log", "-1", "--format=%s", "origin/escape-html"])
   ).toBe("feat: add escapeHtml, with tests");
@@ -108,8 +107,8 @@ test("a stacked branch whose base was never pushed is refused before the push", 
   fakeGitHub,
   demoRepository,
 }) => {
-  // redact-utils sits on mask-utils, and neither is pushed. GitHub cannot base a pull
-  // request on a branch it does not have, so Submit names Submit stack instead.
+  // redact-utils is stacked on mask-utils, and neither is pushed. GitHub cannot base a pull
+  // request on a branch that it does not have, so Submit refuses and names Submit stack.
   await selectCommit(smartlog, "feat(redact): add redactEmails on top of mask");
   await smartlog.locator("#btn-submit").click();
   await expectMessage(smartlog, "Submit the stack instead");
@@ -143,8 +142,8 @@ test("submit stack opens every layer from the bottom up, each against the one be
 test("a commit with no branch offers no submit button", async ({
   smartlog,
 }) => {
-  // Nothing to push: a pull request is per branch, so the sidebar says why instead
-  // of showing a button that cannot work.
+  // A pull request belongs to a branch, so this commit has nothing to push. The sidebar gives
+  // the reason instead of a button that cannot work.
   await selectCommit(smartlog, "feat(trim): add collapseWhitespace");
   await expect(smartlog.locator("#btn-submit")).toHaveCount(0);
   await expect(smartlog.locator("#sidebar")).toContainText(
@@ -155,10 +154,10 @@ test("a commit with no branch offers no submit button", async ({
 test("submit stays disabled while a conflict is unresolved", async ({
   smartlog,
 }) => {
-  // Pushing mid-rebase would publish a half-replayed stack, so the button is out of
-  // action until the conflict is settled — the same rule the rebase button follows.
-  // truncate-words and trunk both rewrite the same line, so this conflict is the
-  // fixture's design rather than a race.
+  // A push in the middle of a rebase would publish a half-replayed stack, so the button is
+  // disabled until the conflict is resolved. The rebase button follows the same rule.
+  // truncate-words and trunk both rewrite the same line, so the fixture produces this conflict
+  // by design and not by a race.
   await smartlog
     .getByText("feat(truncate): break at word boundaries")
     .click({ button: "right" });
@@ -173,11 +172,11 @@ test("a conflict that starts with the sidebar open disables submit too", async (
   smartlog,
   fakeGitHub,
 }) => {
-  // The order matters, and the test above cannot catch this one: selecting first
-  // means the conflict arrives while the panel already stands open, and `render()`
-  // rebuilds only the tree. The guard used to live in `select()` alone, so Submit
-  // kept whatever state the last selection gave it — clicking it mid-conflict really
-  // pushed the branch and opened a pull request while a path was still unmerged.
+  // The order matters, and the test above cannot catch this case. Selecting first means that
+  // the conflict starts while the panel is already open, and `render()` rebuilt only the
+  // tree. The guard used to be in `select()` alone, so Submit kept the state that the last
+  // selection gave it. A click during the conflict pushed the branch and opened a pull request
+  // while a path was still unmerged.
   await selectCommit(smartlog, "feat(redact): add redactEmails on top of mask");
   await expect(smartlog.locator("#btn-submit")).toBeEnabled();
 
@@ -188,18 +187,18 @@ test("a conflict that starts with the sidebar open disables submit too", async (
   await smartlog.waitForSelector("#conflict.open");
 
   await expect(smartlog.locator("#btn-submit")).toBeDisabled();
-  // The push is what a stale guard actually costs, so assert that nothing reached
-  // `gh` rather than only that the button looks dimmed.
+  // A stale guard lets the push through, so assert that nothing reached `gh`, and not only
+  // that the button looks disabled.
   expect(fakeGitHub.calls().filter(call => call.args[1] === "create")).toEqual(
     []
   );
 });
 
 /**
- * The Draft toggle, which names the state Submit opens a pull request in.
+ * The Draft toggle, which sets the state that Submit opens a pull request in.
  *
- * Each test reads the choice back out of git config and the call out of the stand-in `gh`,
- * because the toggle's tick alone would look right with neither behind it.
+ * Each test reads the choice from git config and the call from the stand-in `gh`, because the
+ * toggle's tick alone would look right even if neither had happened.
  */
 const DRAFT_TOGGLE = "#sidebar input[type=checkbox]";
 
@@ -209,7 +208,8 @@ test("ticking Draft stores the choice, and Submit opens a draft", async ({
   fakeGitHub,
 }) => {
   await selectCommit(smartlog, "feat: add escapeHtml");
-  // Never pushed and never chosen, so the toggle shows the setting: ready for review.
+  // The branch was never pushed and has no choice of its own, so the toggle shows the
+  // setting: ready for review.
   await expect(smartlog.locator(DRAFT_TOGGLE)).not.toBeChecked();
 
   await smartlog.locator(DRAFT_TOGGLE).click();
@@ -221,7 +221,7 @@ test("ticking Draft stores the choice, and Submit opens a draft", async ({
   expect(
     await demoRepository.git(["config", "branch.escape-html.gsm-draft"])
   ).toBe("true");
-  // The toggle only records. Nothing has reached GitHub yet.
+  // The toggle only records the choice. Nothing has reached GitHub yet.
   expect(fakeGitHub.calls().filter(call => call.args[0] === "pr")).toEqual([]);
 
   await smartlog.locator("#btn-submit").click();
@@ -254,8 +254,8 @@ test("a branch with an open pull request offers no Draft toggle, and Submit leav
   smartlog,
   fakeGitHub,
 }) => {
-  // #206 on trim-utils is open and ready for review. A choice of draft is stored for the
-  // branch, which is the case a submit that enforced the choice would act on.
+  // #206 on trim-utils is open and ready for review. The branch has a stored choice of draft,
+  // so a submit that enforced the choice would change the pull request here.
   await demoRepository.git(["config", "branch.trim-utils.gsm-draft", "true"]);
   await reopen(smartlog);
 
@@ -274,12 +274,12 @@ test("a branch with an open pull request offers no Draft toggle, and Submit leav
 });
 
 /**
- * A pull request someone closed on GitHub. local-experiment's #173 is closed, and its base,
+ * A pull request that someone closed on GitHub. local-experiment's #173 is closed, and its base,
  * pad-utils, is pushed, so only the closed pull request makes Submit refuse.
  */
 const CLOSED_SUBJECT = "experiment(pad): add repeat helper (local only)";
 
-test("Submit is off beside a closed pull request, and Submit as new pull request opens one beside it", async ({
+test("Submit is disabled beside a closed pull request, and Submit as new pull request opens another", async ({
   smartlog,
   fakeGitHub,
   demoRepository,
@@ -289,7 +289,7 @@ test("Submit is off beside a closed pull request, and Submit as new pull request
   await expect(smartlog.locator("#submit-note")).toHaveText(
     "#173 is closed, and Submit leaves it closed. Reopen it on GitHub, or right-click this commit and choose Submit as new pull request."
   );
-  // `stackStatus` reports the stop too, since Submit stack would otherwise look like the fix.
+  // `stackStatus` reports the stop too. Otherwise Submit stack would look like the fix.
   await expect(smartlog.locator("#stack-status")).toHaveText(
     "Pull request #173 for local-experiment is closed. Submit stack stops below it. Reopen it on GitHub, or right-click the commit and choose Submit as new pull request."
   );

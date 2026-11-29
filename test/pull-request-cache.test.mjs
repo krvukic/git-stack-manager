@@ -1,13 +1,13 @@
 /**
- * The pull request cache: what it serves between fetches, and what forcing one means.
+ * The pull request cache: what it returns between fetches, and what a forced fetch does.
  *
- * Both subjects here are timing around `gh`, not parsing of what `gh` said — a fetch that
- * answers late, and a refresh asked for while another is already running. So the stand-in
- * `gh` answers from a script, one reply per `api graphql` call, which is what lets a test
- * make the second answer differ from the first and then check which one the caller got.
+ * Both subjects are about timing around `gh`, not about parsing `gh`'s output: a fetch that
+ * answers late, and a refresh requested while another is running. So the stand-in `gh`
+ * answers from a script, one reply per `api graphql` call. A test can then make the second
+ * reply differ from the first, and check which one the caller got.
  *
- * `check-rollup.test.mjs` covers the badge fields themselves, together with
- * `webview-badges.test.mjs`; nothing here asserts a glyph.
+ * `check-rollup.test.mjs` and `webview-badges.test.mjs` cover the badge fields. No test here
+ * asserts a glyph.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -19,7 +19,7 @@ import { scratchRoot } from "./repoFixture.mjs";
 
 /** @typedef {import("#github/pullRequests").PullRequestStatus} PullRequestStatus */
 
-/** The branch every test here asks about, and the commit it sits on. */
+/** The branch that every test here asks about, and its tip commit. */
 const TIPS = [{ name: "feature-a", sha: "a".repeat(40) }];
 
 /**
@@ -49,17 +49,17 @@ function commitNode(fields = {}) {
   };
 }
 
-/** `c0`'s answer when nothing has caught up to this commit yet. */
+/** `c0`'s answer while GitHub has associated no pull request with this commit yet. */
 const NOTHING_FOUND = {
   associatedPullRequests: { nodes: [] },
 };
 
 /**
- * Put a `gh` on PATH that answers `api graphql` from a script, one reply per call.
+ * Puts a `gh` on PATH that answers `api graphql` from a script, one reply per call.
  *
- * A reply can sleep before answering, which is how a test holds one fetch open while it
- * asks for another. The call counter is written before the sleep so a concurrent second
- * call still reads the next reply rather than repeating this one.
+ * A reply can sleep before it answers, so a test can hold one fetch open while it asks for
+ * another. The script writes the call counter before the sleep, so a concurrent second call
+ * reads the next reply and does not repeat this one.
  *
  * @param {import("node:test").TestContext} t
  * @param {{ output: unknown, sleepMilliseconds?: number }[]} replies
@@ -108,7 +108,7 @@ process.stdin.on("end", () => {
 }
 
 /**
- * What submit knows about a pull request it just opened: a number and the text it wrote,
+ * What submit knows about a pull request that it just opened: a number and the text it wrote,
  * and nothing about checks, which have not run against the new head yet.
  *
  * @returns {PullRequestStatus}
@@ -127,10 +127,9 @@ function statusFromSubmit() {
   };
 }
 
-test("a pull request recorded at submit time fills in until the fetch has it", async t => {
-  // GitHub has not finished associating a just-opened pull request with its commit, so the
-  // first fetch finds nothing for a branch whose pull request already exists — the state
-  // right after a submit.
+test("the cache returns a pull request recorded at submit time until the fetch has it", async t => {
+  // Right after a submit, GitHub has not finished associating the new pull request with its
+  // commit. So the first fetch finds nothing for a branch whose pull request already exists.
   const gh = installScriptedGh(t, [
     { output: NOTHING_FOUND },
     { output: commitNode() },
@@ -147,12 +146,12 @@ test("a pull request recorded at submit time fills in until the fetch has it", a
     "the recorded pull request for feature-a"
   );
   assert.equal(recorded.number, 7);
-  // Nothing is invented: the record says only what submit read.
+  // The record holds only what submit read, and nothing is invented.
   assert.equal(recorded.checks, null);
   assert.equal(recorded.reviewDecision, null);
 
-  // The fetch caught up. Its copy carries the checks and review decision a record taken
-  // at submit time cannot, so it has to win.
+  // The fetch caught up. Its copy carries the checks and the review decision, which a record
+  // taken at submit time cannot have, so the fetched copy must replace the record.
   await service.refresh(TIPS, true);
   const fetched = present(
     service.cached().get("feature-a"),
@@ -161,21 +160,21 @@ test("a pull request recorded at submit time fills in until the fetch has it", a
   assert.equal(fetched.checks, "success");
   assert.equal(fetched.reviewDecision, "APPROVED");
 
-  // And the record is gone rather than lingering behind the fetch: a branch whose pull
-  // request the fetch stops reporting has to stop showing one.
+  // The record is gone after that fetch. A branch whose pull request the fetch no longer
+  // reports must stop showing one.
   await service.refresh(TIPS, true);
   assert.equal(service.cached().get("feature-a"), undefined);
 });
 
-test("a forced refresh runs its own fetch instead of adopting one already in flight", async t => {
+test("a forced refresh runs its own fetch instead of joining one that is already running", async t => {
   const gh = installScriptedGh(t, [
     { output: NOTHING_FOUND, sleepMilliseconds: 300 },
     { output: commitNode() },
   ]);
   const service = new PullRequestService(gh.cwd);
 
-  // The first paint's fetch, still running when the second caller arrives — which is the
-  // submit case: the answer in flight predates the pull request being asked about.
+  // The first paint's fetch is still running when the second caller arrives. This is the
+  // submit case: the running fetch started before the pull request existed.
   const background = service.refresh(TIPS);
   const forced = await service.refresh(TIPS, true);
   await background;
@@ -203,14 +202,14 @@ test("two refreshes that are not forced share one gh invocation", async t => {
 
   assert.equal(present(first.get("feature-a"), "the first result").number, 7);
   assert.equal(present(second.get("feature-a"), "the second result").number, 7);
-  // The file watcher and the first paint can ask at the same moment; one `gh` per refresh
-  // is what keeps that from doubling the network cost.
+  // The file watcher and the first paint can ask at the same moment. Sharing one `gh` call
+  // keeps that from doubling the network cost.
   assert.equal(gh.callCount(), 1);
 });
 
 test("a fetch's duration and outcome go to the log, not to any command panel", async t => {
-  // The command log only ever sees an action's own git and gh calls; the fetch behind a
-  // badge runs on a timer with no action to attribute it to, so it needs a home of its own.
+  // The command log receives only an action's own git and gh calls. The fetch behind a
+  // badge runs on a timer, with no action to attribute it to, so it needs a log of its own.
   const gh = installScriptedGh(t, [{ output: commitNode() }]);
   /** @type {string[]} */
   const lines = [];
@@ -226,9 +225,9 @@ test("a fetch's duration and outcome go to the log, not to any command panel", a
   assert.equal(lines.filter(line => /→ ok in \d+ms/.test(line)).length, 1);
 });
 
-test("a failed fetch logs why, since the badge's own sentence cannot say", async t => {
-  // "GitHub did not answer in time" reads the same whether gh was killed, GitHub 504'd, or
-  // the query itself took too long — the log is where that difference has to show up.
+test("a failed fetch logs its cause, because the badge's sentence does not name it", async t => {
+  // "GitHub did not answer in time" reads the same whether gh was killed, GitHub returned a
+  // 504, or the query itself took too long. Only the log shows the difference.
   const root = scratchRoot(t, "gsm-pr-log-");
   const binDirectory = join(root, "fakebin");
   mkdirSync(binDirectory, { recursive: true });
@@ -278,15 +277,15 @@ test("a fetch reports progress once per batch, not once per branch", async t => 
 
   await service.refresh(TIPS, true);
 
-  // One branch is one batch, so progress fires exactly once, already at completion.
+  // One branch is one batch, so progress fires exactly once, and already reports completion.
   assert.deepEqual(progress, [[1, 1]]);
 });
 
 /**
- * Put a `gh` on PATH that answers `api graphql` by name from `pullRequests`, failing outright
- * for any call whose batch asks about a branch named in the file written at `failPath` — a
- * comma-separated list a test can rewrite between refreshes to make one specific batch start
- * failing.
+ * Puts a `gh` on PATH that answers `api graphql` by name from `pullRequests`. The stand-in
+ * fails any call whose batch asks about a branch named in the file at `failPath`. That file
+ * holds a comma-separated list, which a test can rewrite between refreshes to make one
+ * specific batch start failing.
  *
  * @param {import("node:test").TestContext} t
  * @param {{
@@ -361,8 +360,8 @@ process.stdin.on("end", () => {
 }
 
 test("one batch's failure keeps that batch's branches at their last known answer", async t => {
-  // 21 branches split into two batches of 20 and 1, so failing the second batch leaves
-  // the first batch's 20 branches to answer normally.
+  // 21 branches split into two batches of 20 and 1, so a failure of the second batch leaves
+  // the 20 branches of the first batch to answer normally.
   const branches = Array.from({ length: 21 }, (_, index) => ({
     name: `branch-${String(index).padStart(2, "0")}`,
     sha: index.toString(16).padStart(40, "0"),

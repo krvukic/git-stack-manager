@@ -1,22 +1,22 @@
 /**
  * The commit panel: identity, the message editor, the actions, and the files changed.
  *
- * Keyed by its parent on the commit's sha, so a history edit — which replaces the commit it
- * touched — remounts this with the new one, and the editor starts from what that commit now
- * says. That is what the previous version's `reselect` did by hand, and what its bug was: the
- * open panel went on describing a sha that no longer existed, and its Amend button acted on
- * that dead sha.
+ * The parent keys the panel on the commit's sha. A history edit replaces the commit it
+ * touched, so the panel remounts with the new commit, and the editor starts from that
+ * commit's current message. The previous version's `reselect` did this by hand, and its bug
+ * was there: the open panel went on describing a sha that no longer existed, and its Amend
+ * button acted on that sha.
  *
- * The sha is enough on its own, because a sha covers the message: no rewrite can change what
- * a commit says and keep its identity. Every action that rewrites the selected commit selects
- * the replacement, which is the part that makes the key fire.
+ * The sha is enough as a key, because a sha covers the message: no rewrite can change a
+ * commit's message and keep its sha. Every action that rewrites the selected commit selects
+ * the replacement, and that selection changes the key.
  *
  * Every mutating button is disabled while a rebase is stopped. That guard used to be
- * applied twice — once when a commit was selected and again after each render — because a
- * conflict can begin while the panel already stands open, and the second pass was missing
- * at first: Submit stayed live mid-conflict and really pushed a branch while `git status`
- * still reported an unmerged path. Derived from `model.conflict` here, so no second copy
- * needs keeping in step.
+ * applied twice, once when a commit was selected and again after each render, because a
+ * conflict can begin while the panel is already open. The second pass was missing at first:
+ * Submit stayed enabled mid-conflict and really pushed a branch while `git status` still
+ * reported an unmerged path. The guard is derived from `model.conflict` here, so it has no
+ * second copy that could fall out of date.
  */
 import type { FileChange } from "#git/snapshot";
 import type { RenderModel, UICommit } from "#ui/renderModel";
@@ -49,16 +49,16 @@ import { BranchPills } from "./Pills";
 const GRIP_SIZE = 18;
 
 /**
- * Double-click the resize grip to fit the box to its text.
+ * Fits the box to its text when the reader double-clicks the resize grip.
  *
- * A long commit body otherwise means dragging the grip, and dragging in a panel that
- * scrolls is fiddly. `scrollHeight` is the height the content needs; the floor keeps a
- * one-line message from collapsing the box to a sliver, and a second double-click returns
- * it there, so the gesture toggles rather than only ever growing.
+ * A long commit body otherwise means dragging the grip, and dragging is awkward in a panel
+ * that scrolls. `scrollHeight` is the height that the content needs. The minimum height stops
+ * a one-line message from collapsing the box, and a second double-click returns the box to
+ * that minimum, so the gesture toggles instead of only growing the box.
  *
- * Scoped to the corner, not the whole box: a double-click anywhere in a textarea selects a
- * word, and stealing that everywhere would be worse than the problem. The native grip is
- * the bottom-right ~18px, which is what this matches.
+ * The gesture covers the corner only, not the whole box. A double-click anywhere in a
+ * textarea selects a word, and taking that away everywhere would be worse than the problem.
+ * The native grip is the bottom-right ~18px, and `GRIP_SIZE` matches it.
  */
 function fitDescriptionToText(
   textarea: HTMLTextAreaElement,
@@ -73,9 +73,9 @@ function fitDescriptionToText(
   }
   // Word selection is the default here, and it fires before this runs.
   event.preventDefault();
-  // `scrollHeight` counts padding but not the border, and the box is `border-box`, so
-  // setting height to it exactly leaves the last line a border's width short —
-  // measurably still scrollable. Adding the two borders back is what makes the fit fit.
+  // `scrollHeight` counts padding but not the border, and the box is `border-box`. A height
+  // set to exactly `scrollHeight` leaves the last line a border's width short, and the box
+  // measurably still scrolls. Adding the two borders back makes the text fit.
   const style = getComputedStyle(textarea);
   const borders =
     parseFloat(style.borderTopWidth || "0") +
@@ -85,7 +85,8 @@ function fitDescriptionToText(
     Math.ceil(textarea.scrollHeight + borders)
   );
   const current = Math.round(box.height);
-  // Already fitted — collapse back to the floor, so the gesture is reversible.
+  // The box is already fitted, so collapse it to the minimum height. That makes the gesture
+  // reversible.
   textarea.style.height =
     current >= fitted - 2 && current > DESCRIPTION_MIN_HEIGHT
       ? `${DESCRIPTION_MIN_HEIGHT}px`
@@ -99,10 +100,11 @@ export type FilesState =
   | { state: "ready"; files: FileChange[] };
 
 /**
- * What *Open all files* promises, which every state of the list answers differently.
+ * The description of *Open all files*, which differs in every state of the list.
  *
- * A disabled button still shows its description, so one sentence per state beats a single
- * count that reads as "this commit has no files" while the read is merely in flight.
+ * A disabled button still shows its description. One sentence per state is clearer than a
+ * single count, which would read as "this commit has no files" while the list is still
+ * loading.
  */
 function openAllDescription(files: FilesState): string {
   if (files.state === "loading") {
@@ -166,9 +168,9 @@ export function CommitPanel({
   const [subject, setSubject] = useState(original.subject);
   const [body, setBody] = useState(original.body);
   const description = useRef<HTMLTextAreaElement>(null);
-  // Re-read on mount, which is once per selected commit: this panel is keyed on the sha, so
-  // clicking another commit remounts it, and a height that lived only in the element would go
-  // back to the default on every click.
+  // The stored height is read on mount, which happens once per selected commit. The panel is
+  // keyed on the sha, so clicking another commit remounts it, and a height kept only in the
+  // element would return to the default on every click.
   const storedHeight = useStoredHeight(
     description,
     DESCRIPTION_HEIGHT_KEY,
@@ -223,10 +225,10 @@ export function CommitPanel({
       <FieldLabel heading className="mt-2 mb-1">
         Description
       </FieldLabel>
-      {/* 110px is both the starting height and the floor a fit-to-content shrink stops at, so
-          `min-height` carries it rather than a `height` the resize grip would fight — and it
-          keeps flooring the inline height a stored measurement sets. It must stay in step with
-          `DESCRIPTION_MIN_HEIGHT`, which is what a restore is clamped against. */}
+      {/* 110px is both the starting height and the minimum that a fit-to-content shrink stops
+          at. `min-height` carries it, because a `height` would conflict with the resize grip,
+          and `min-height` also limits the inline height that a stored measurement sets. It
+          must match `DESCRIPTION_MIN_HEIGHT`, which a restored height is clamped against. */}
       <TextArea
         className="min-h-27.5 text-body"
         id="msg-body"
@@ -249,7 +251,7 @@ export function CommitPanel({
         <Button
           id="btn-amend"
           variant="primary"
-          // Amending during a rebase would rewrite the refs git is mid-replay on.
+          // Amending during a rebase would rewrite the refs that git is replaying.
           disabled={conflicted || unchanged || amending}
           onClick={() =>
             onAmendMessage(subject + (body.trim() ? `\n\n${body}` : ""))
@@ -284,16 +286,16 @@ export function CommitPanel({
       <div className="[&>div:last-child]:mt-1">
         {target ? (
           <>
-            {/* The stack's status in full, where the tree's badge has room for a few words. */}
+            {/* The stack's status in full. The tree's badge has room for only a few words. */}
             {target.stackStatus && target.stackStatus !== "pending" ? (
               <div className="mb-2 text-body" id="stack-status">
                 {stackStatusText(target.stackStatus)}
               </div>
             ) : null}
             {/*
-              Above the button it governs, and absent once the branch has an open pull request:
-              the toggle sets the state a pull request opens in, and Submit leaves an open one's
-              state alone.
+              The toggle is above the button it affects, and absent once the branch has an open
+              pull request. It sets the state that a pull request opens in, and Submit leaves
+              the state of an open pull request alone.
             */}
             {draft === null ? null : (
               <label
@@ -361,8 +363,8 @@ export function CommitPanel({
         Files changed
       </FieldLabel>
       {/*
-        Both header buttons act on the whole commit. The per-file actions live on the rows
-        themselves, where the file they act on is the one under the pointer.
+        Both header buttons act on the whole commit. The per-file actions are on the rows
+        themselves, where each acts on the file under the pointer.
       */}
       <ButtonRow className="mt-1.5 mb-0.5">
         <Button
@@ -375,9 +377,9 @@ export function CommitPanel({
           {`View changes in ${commit.shortSha}`}
         </Button>
         {/*
-          Editing a commit's files usually means opening all of them, and the list gives one
-          click per file. Every tab opens in the background, however many there are: taking
-          focus per file would drag the reader through the whole set and leave them on the last.
+          Editing a commit's files usually means opening all of them, and the list takes one
+          click per file. Every tab opens in the background, however many there are. If each
+          tab took focus, the reader would see every file in turn and end on the last one.
         */}
         <Button
           size="small"

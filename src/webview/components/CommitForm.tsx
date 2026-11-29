@@ -1,14 +1,14 @@
 /**
- * The form the ticked changes become a commit through: a summary, a description, and the
- * branch to put it on.
+ * The form that turns the ticked changes into a commit: a summary, a description, and the
+ * branch to put the commit on.
  *
- * It renders under the working copy's file list rather than in the commit panel, because the
+ * The form renders under the working copy's file list and not in the commit panel, because the
  * changes being committed are listed directly above it. A panel would put the message a
  * selection away from the files it describes.
  *
- * The inputs are controlled from `useSmartlog`, which is what makes the browser host's
- * five-second poll invisible: React reconciles the existing input rather than replacing it,
- * so the value survives and the caret stays put.
+ * `useSmartlog` controls the inputs, so the browser host's five-second poll does not disturb
+ * them. React reconciles the existing input instead of replacing it, so the value and the
+ * caret position hold.
  */
 import { useRef } from "react";
 import { classes } from "../classes";
@@ -23,11 +23,11 @@ import { Button, ButtonRow } from "./Button";
 import { FieldLabel, TextArea, TextInput } from "./Field";
 
 /**
- * What the Commit button promises, which is a different sentence in each of three states.
+ * The Commit button's description, which is a different sentence in each of three states.
  *
- * A function rather than a ternary in the attribute: the three answers are a dead button, a
- * commit that forks, and a commit that extends, and a reader picks the row apart more slowly
- * than they read three early returns.
+ * This is a function and not a ternary in the attribute. The three states are a disabled
+ * button, a commit that starts a branch, and a commit that extends the branch that HEAD is
+ * on. Three early returns read faster than a nested ternary.
  */
 function commitDescription(
   draft: CommitDraft,
@@ -46,20 +46,23 @@ function commitDescription(
 
 export type CommitFormProps = {
   /**
-   * Hidden rather than unmounted while closed. The box's remembered height is read on mount,
-   * and `useStoredHeight` guards against storing the zero a hidden box measures — a contract
-   * worth leaving alone.
+   * The form is hidden, not unmounted, while closed. The box's remembered height is read on
+   * mount, and `useStoredHeight` guards against storing the zero that a hidden box measures.
+   * Leave that contract as it is.
    */
   isOpen: boolean;
   draft: CommitDraft;
   /**
    * Why this commit needs a branch of its own, or null when HEAD's branch can take it. The
-   * host computes it; see `RenderModel.commitNeedsBranch`.
+   * host computes it. See `RenderModel.commitNeedsBranch`.
    */
   needsBranch: string | null;
-  /** Branch HEAD is on, which an empty field adds the commit to. Null when detached. */
+  /**
+   * The branch that HEAD is on. An empty field adds the commit to it. Null while HEAD is
+   * detached.
+   */
   headBranch: string | null;
-  /** Nothing is ticked, or a rebase is stopped — either way the commit cannot run. */
+  /** True when nothing is ticked or a rebase is stopped. In both cases the commit cannot run. */
   blocked: boolean;
   committing: boolean;
   onDraftChange: (draft: CommitDraft) => void;
@@ -85,12 +88,12 @@ export function CommitForm({
     COMMIT_BODY_MIN_HEIGHT
   );
   const suggestion = suggestBranchName(draft.subject);
-  // Only where the host would refuse the commit outright. On a feature branch an empty field
-  // is the ordinary answer — it adds the commit to the branch, which is what a stack does —
-  // so insisting there would mean naming a branch per commit.
+  // True only where the host would refuse the commit outright. On a feature branch an empty
+  // field is the ordinary case: it adds the commit to the branch, as a stack does. Requiring
+  // a name there would mean naming a branch per commit.
   const missingBranch = Boolean(needsBranch) && !draft.branch.trim();
   // The host's own wording, which `RenderModel.commitNeedsBranch` carries here. The hint and
-  // the dead button's description are the same sentence, said once.
+  // the disabled button's description share this one sentence.
   const refusal = `Name a branch for this commit: ${needsBranch}.`;
 
   return (
@@ -112,8 +115,8 @@ export function CommitForm({
         }
       />
       <FieldLabel>Description</FieldLabel>
-      {/* `min-h-16` has to stay in step with `COMMIT_BODY_MIN_HEIGHT`: the grip cannot drag
-          the box below it, and a stored height is clamped to the same floor. */}
+      {/* `min-h-16` has to match `COMMIT_BODY_MIN_HEIGHT`. The grip cannot drag the box below
+          that height, and a stored height is clamped to the same minimum. */}
       <TextArea
         className="my-0.5 mb-1.5 min-h-16 py-1.25 text-body"
         id="commit-body"
@@ -128,10 +131,10 @@ export function CommitForm({
       />
       <FieldLabel>Branch</FieldLabel>
       {/*
-        A suggestion in the placeholder rather than typed into the field. Pre-filling it would
-        mean clearing the box every time a commit belongs on the branch already checked out,
-        which is most of them; the button beside it fills the field in one click for the
-        times it does not.
+        The suggestion is in the placeholder and not typed into the field. A pre-filled field
+        would need clearing every time a commit belongs on the branch already checked out,
+        which is most commits. For the other commits, the button beside the field fills it in
+        one click.
       */}
       <TextInput
         className="my-0.5 py-1.25 font-[monospace] text-body"
@@ -160,11 +163,11 @@ export function CommitForm({
       </div>
       <ButtonRow className="mt-2">
         {/*
-          An empty summary disables the button rather than being reported after the click.
-          `commitPicked` still refuses one, because a paste of whitespace can arrive
-          between paint and click, but a dead button is the cheaper answer to a form the
-          reader has not filled in yet. A missing branch is the same case: the host refuses
-          it, and the button says so first.
+          An empty summary disables the button instead of raising an error after the click.
+          `commitPicked` still refuses an empty summary, because a paste of whitespace can
+          arrive between paint and click. But a disabled button is the simpler response to a
+          form that the reader has not filled in yet. A missing branch is the same case: the
+          host refuses it, and the button's description reports that first.
         */}
         <Button
           id="btn-commit-do"

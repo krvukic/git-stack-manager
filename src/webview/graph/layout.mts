@@ -1,19 +1,20 @@
 /**
  * Lane assignment for the commit graph.
  *
- * Lane 0 is the trunk spine: the trunk tip and every base sit there, joined by one
- * continuous vertical through the ellipses and stacks between them. Local stacks live
- * in lanes >= 1. Lanes come from parent SHAs rather than from the model's row order,
- * which is what keeps one column per in-flight chain so two independent sibling stacks
- * never collide in the same column.
+ * Lane 0 is the trunk spine. The trunk tip and every base are in lane 0, and one continuous
+ * vertical line joins them through the ellipses and stacks between them. Local stacks take
+ * lanes >= 1. `layoutGraph` assigns lanes from parent SHAs and not from the model's row order.
+ * Each chain that has not reached its parent yet keeps a column of its own, so two independent
+ * sibling stacks never share a column.
  *
- * Every rail is an EDGE from a child row down to its parent row. An edge runs straight
- * down the child's lane, then at the parent row either continues straight (same lane, a
- * stacked commit) or bends into the parent's lane (a fork merging back onto its base).
- * Bases collect several such bends — every stack that forked off them curves back in.
- * The trunk spine is a synthetic chain of edges linking consecutive lane-0 anchors.
+ * Every rail is an EDGE from a child row down to its parent row. An edge runs straight down
+ * the child's lane. At the parent row it either continues straight (same lane, a stacked
+ * commit) or bends into the parent's lane (a fork that joins its base). A base collects
+ * several such bends, one from every stack that forked off it. The trunk spine is a synthetic
+ * chain of edges that links consecutive lane-0 anchors.
  *
- * Pure: no DOM, no measurement. `railGeometry` turns this into coordinates.
+ * `layoutGraph` is pure: it reads no DOM and measures nothing. `railGeometry` turns the layout
+ * into coordinates.
  */
 import type { Row } from "#ui/renderModel";
 
@@ -37,8 +38,8 @@ export type GraphLayout = {
 /**
  * Rows that belong to the trunk spine.
  *
- * An ellipsis counts: it stands for commits on trunk that are not drawn, so the spine
- * has to pass through it rather than stop above it and resume below.
+ * An ellipsis counts, because it represents commits on trunk that are not drawn. The spine
+ * has to pass through the ellipsis, not stop above it and resume below.
  */
 function isTrunkRow(row: Row): boolean {
   return (
@@ -46,7 +47,7 @@ function isTrunkRow(row: Row): boolean {
   );
 }
 
-/** The sha a row draws, or null for an ellipsis, which stands for several. */
+/** The sha that a row draws, or null for an ellipsis, which represents several commits. */
 function shaOf(row: Row): string | null {
   if (row.type === "commit") {
     return row.commit.sha;
@@ -68,16 +69,16 @@ export function layoutGraph(rows: Row[]): GraphLayout {
   });
 
   /**
-   * Lane assignment. Lane 0 is reserved for the trunk; commit chains take >= 1.
+   * Lane assignment. Lane 0 is reserved for the trunk, and commit chains take lanes >= 1.
    *
-   * A lane stays reserved for the sha it heads toward until the row bearing that sha is
-   * reached — including a base. Freeing at the fork point instead would let the next
-   * stack reuse the column and its rail would cut straight through, so independent
-   * stacks sharing one base must fan into separate lanes and only curve back in at the
-   * base row.
+   * A lane stays reserved for the sha that it heads toward until the loop reaches the row
+   * with that sha, and a base is no exception. If the loop freed the lane at the fork point,
+   * the next stack would reuse the column, and the first stack's rail would run straight
+   * through it. So independent stacks that share one base take separate lanes, and curve back
+   * in only at the base row.
    */
   const laneAtRow: number[] = new Array<number>(rowCount).fill(0);
-  /** `targetShaByLane[lane >= 1]` is the sha that column is heading toward. */
+  /** `targetShaByLane[lane >= 1]` is the sha that the column is heading toward. */
   const targetShaByLane: (string | null)[] = ["__trunk__"];
   let maxLane = 0;
   for (const [rowIndex, row] of rows.entries()) {
@@ -100,15 +101,15 @@ export function layoutGraph(rows: Row[]): GraphLayout {
       }
     }
     laneAtRow[rowIndex] = lane;
-    // Several lanes can aim at this same commit (two stacks whose bottoms share a
-    // parent commit). They all collapse here — free the others so later stacks reuse
-    // the columns instead of leaving a permanent gap.
+    // Several lanes can head toward this same commit, as when the bottom commits of two
+    // stacks share a parent. All of those lanes end here, so free the others. Later stacks
+    // then reuse the columns, and no permanent gap stays.
     for (let otherLane = 1; otherLane < targetShaByLane.length; otherLane++) {
       if (otherLane !== lane && targetShaByLane[otherLane] === sha) {
         targetShaByLane[otherLane] = null;
       }
     }
-    // Head toward the parent whether it is a commit (the lane continues straight up
+    // Head toward the parent whether it is a commit (the lane continues straight down
     // into it) or a base (the lane curves back to trunk at the base row).
     const parentSha = parentAtRow[rowIndex] ?? null;
     targetShaByLane[lane] =

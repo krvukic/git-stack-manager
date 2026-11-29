@@ -1,11 +1,11 @@
 /**
  * What a branch pill's badges say.
  *
- * The end-to-end suite asserts the badges the demo repository happens to produce; these
- * cover the branches of the logic it cannot reach, and the wording, which is the part a
- * reader actually acts on. The precedence rules are the valuable ones: each `if` here
- * shadows the ones below it, so a reordering that looks harmless changes what a diverged
- * branch reports.
+ * The end-to-end suite asserts the badges that the demo repository happens to produce. These
+ * tests cover the branches of the logic that the end-to-end suite cannot reach, and the
+ * wording, which is the part that a reader acts on. The precedence rules are the valuable
+ * ones: each `if` in a badge builder shadows the ones below it, so a reordering that looks
+ * harmless changes what a diverged branch reports.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -48,7 +48,7 @@ function pullRequest(fields = {}) {
 
 /**
  * Both badge builders return null only for a null input, and every case below passes a
- * branch or a pull request — so these narrow once here rather than at each assertion. The
+ * branch or a pull request, so these helpers narrow once here and not at each assertion. The
  * two "no input, no badge" tests call the real functions directly.
  *
  * @param {Parameters<typeof syncBadge>[0]} sync
@@ -66,7 +66,7 @@ test("a branch with no sync information gets no badge", () => {
   assert.equal(syncBadge(null, null), null);
 });
 
-test("a branch in sync says so rather than staying silent", () => {
+test("a branch in sync still gets a badge, which reads submitted", () => {
   const badge = sync(SYNCED);
   assert.equal(badge.variant, "synced");
   assert.equal(badge.label, "submitted");
@@ -79,9 +79,9 @@ test("a never-pushed branch reads as not submitted", () => {
 });
 
 /**
- * The rule that keeps Sapling and `gh stack` branches honest. They push under a
- * server-side name of their own, so no local upstream exists — and "not submitted"
- * beside a merged pull request is simply wrong.
+ * The rule that keeps the badge correct for Sapling and `gh stack` branches. Those tools push
+ * under a server-side name of their own, so no local upstream exists, and "not submitted"
+ * beside a merged pull request would be wrong.
  */
 test("a missing upstream reads as no local upstream once the branch has a pull request", () => {
   const badge = sync(
@@ -119,9 +119,9 @@ test("ahead and behind each get their own wording", () => {
 });
 
 /**
- * Every count names what it was counted against. Without it, the arrows on a branch that
- * tracks trunk read as lost work: `1↑32↓` says nothing about the other side being
- * origin/main until the label does.
+ * Every count names the ref that it was counted against. Without the name, the arrows on a
+ * branch that tracks trunk read as lost work: `1↑32↓` does not show that the other side is
+ * origin/main until the label names it.
  */
 test("a count always names the ref it was measured against", () => {
   const labels = [
@@ -136,18 +136,19 @@ test("a count always names the ref it was measured against", () => {
 });
 
 /**
- * A gone upstream outranks the counts. A merged-and-deleted branch is usually also
- * behind, and "1 behind" would send the reader to pull something that no longer exists.
+ * `syncBadge` checks `gone` before the counts. A branch that was merged and deleted is
+ * usually also behind, and "1 behind" would send the reader to pull a branch that no longer
+ * exists.
  */
-test("gone outranks a count", () => {
+test("a gone upstream is reported before a count", () => {
   const badge = sync({ ...SYNCED, gone: true, behind: 4 });
   assert.equal(badge.variant, "gone");
 });
 
 /**
- * `git switch -c` off origin/main adopts it as the new branch's upstream, so the counts a
- * later `git fetch` produces describe trunk's movement rather than the branch's own. The
- * counts are real; calling them "diverged" in red is not.
+ * `git switch -c` from origin/main sets origin/main as the new branch's upstream, so the
+ * counts that a later `git fetch` produces describe trunk's movement and not the branch's
+ * own. The counts are real, but a red "diverged" label for them is wrong.
  */
 test("a branch tracking trunk is not reported as diverged", () => {
   const badge = sync(
@@ -161,15 +162,15 @@ test("a branch tracking trunk is not reported as diverged", () => {
 });
 
 /** The same counts on a branch tracking its own remote still mean a real divergence. */
-test("tracking trunk is what distinguishes it from divergence, not the counts", () => {
+test("the tracks-trunk flag separates tracking trunk from divergence, not the counts", () => {
   const counts = { ...SYNCED, ahead: 1, behind: 32 };
   assert.equal(sync(counts, null, false).variant, "diverged");
   assert.equal(sync(counts, null, true).variant, "trackstrunk");
 });
 
 /**
- * Trunk's own branch is excluded upstream of this function, in the render model, so a
- * `false` flag must keep reporting counts normally however trunk-like the upstream looks.
+ * The render model excludes trunk's own branch before this function runs, so a `false` flag
+ * must keep reporting counts normally, however much the upstream looks like trunk.
  */
 test("an upstream that merely looks like trunk gets no special treatment", () => {
   const badge = sync({ ...SYNCED, upstream: "origin/main", behind: 3 }, null);
@@ -178,16 +179,16 @@ test("an upstream that merely looks like trunk gets no special treatment", () =>
 });
 
 /**
- * A branch sitting exactly on trunk's tip has nothing to explain, so it reads as in sync
- * rather than drawing a badge about tracking trunk with two zeroes in it.
+ * A branch exactly on trunk's tip has no counts to explain, so it reads as in sync and gets
+ * no tracking-trunk badge with two zeroes in it.
  */
 test("tracking trunk with no counts reads as in sync", () => {
   const badge = sync({ ...SYNCED, upstream: "origin/main" }, null, true);
   assert.equal(badge.variant, "synced");
 });
 
-/** A vanished origin/main is the larger news, so it still outranks the trunk badge. */
-test("gone outranks tracking trunk", () => {
+/** A missing origin/main matters more, so `syncBadge` checks `gone` before the trunk badge. */
+test("a gone upstream is reported before tracking trunk", () => {
   const badge = sync(
     { ...SYNCED, upstream: "origin/main", gone: true, behind: 4 },
     null,
@@ -197,9 +198,9 @@ test("gone outranks tracking trunk", () => {
 });
 
 /**
- * The trunk row's own badge: the one badge that belongs to a row rather than to a branch
- * pill. A local trunk that has merely not been pulled has no commits of its own, so no
- * other row is available to carry it.
+ * The trunk row's own badge: the one badge that belongs to a row and not to a branch pill.
+ * A local trunk that has not been pulled has no commits of its own, so no other row can carry
+ * the badge.
  *
  * @param {Parameters<typeof trunkBehindBadge>} args
  */
@@ -213,10 +214,10 @@ test("the label names the branch and the gap, since the row shows neither", () =
   );
 });
 
-test("the description says which control closes the gap, from where HEAD is", () => {
-  // Pull only ever moves the branch you are on, so a description that said "Pull" from a
-  // feature branch sends the reader to a button that would fast-forward the wrong one. This
-  // row's Goto is what covers that case, checking the branch out and fast-forwarding it.
+test("the description names the control that closes the gap, depending on where HEAD is", () => {
+  // Pull moves only the branch you are on. A description that said "Pull" from a feature
+  // branch would send the reader to a button that fast-forwards the wrong branch. This row's
+  // Goto covers that case: it checks the branch out and fast-forwards it.
   assert.match(
     behind("main", 42, "origin/main", true).description,
     /^Your local main is 42 commits behind origin\/main\. Pull fast-forwards it\.$/
@@ -233,8 +234,8 @@ test("one commit is not plural", () => {
 
 /**
  * Two ways to have nothing to report: a trunk that is current, and a trunk row with no
- * local branch at all — a clone whose `main` was deleted, where a count would name a
- * branch the reader does not have.
+ * local branch at all. The second is a clone whose `main` was deleted, where a count would
+ * name a branch that the reader does not have.
  */
 test("a current branch and an absent one both produce no badge", () => {
   assert.equal(trunkBehindBadge("main", 0, "origin/main", true), null);
@@ -273,8 +274,8 @@ test("each continuous integration state gets its own glyph", () => {
 });
 
 /**
- * A cancelled check rolls up to no state at all, and the badge then shows no CI glyph —
- * rather than an empty span that would read as a missing glyph.
+ * A cancelled check rolls up to no state at all. The badge then shows no CI glyph, and not an
+ * empty span that would read as a missing glyph.
  */
 test("a rollup with no state produces no checks glyph", () => {
   assert.equal(badgeFor(pullRequest({ checks: null })).checks, null);

@@ -1,11 +1,11 @@
 /**
- * activity — what is running, reported to the UI as it happens.
+ * Reports what is running to the UI, as it happens.
  *
- * The host tracks it because only the host sees all of it: the pull request fetch inside a
- * Submit stack, the read after a file save, and each step of a rebase are work that no button in
- * the webview started or can time. Each operation reports its start, its steps, and its end.
- * The webview draws the top bar's slot from those three, and keeps the end in the Activity
- * panel: what ran, for how long, with which commands, and why it failed.
+ * The host tracks the operations, because only the host sees all of them. No button in the
+ * webview started the pull request fetch inside a Submit stack, the read after a file save, or
+ * a step of a rebase, and no button can time them. Each operation reports its start, its
+ * steps, and its end. The webview draws the top bar's slot from those three, and keeps the end
+ * in the Activity panel: what ran, for how long, with which commands, and why it failed.
  */
 import { AsyncLocalStorage } from "async_hooks";
 import { errorMessage } from "#core/values";
@@ -27,8 +27,8 @@ export type ActivityEvent =
       queued: boolean;
       /**
        * Whether the Activity panel keeps an entry for it. Every write is listed. A read is
-       * listed only when a reader asked for it by name, or it would bury the writes: one read
-       * follows every file save.
+       * listed only when a reader asked for it by name. Listing every read would bury the
+       * writes, because one read follows every file save.
        */
       listed: boolean;
     }
@@ -51,8 +51,8 @@ export type ActivityEvent =
  *
  * Writes queue because nothing else serialises them. The host handles each message as it
  * arrives, and the right-click menu and the keyboard ignore the buttons' busy flags, so two
- * rewrites could interleave: two undo checkpoints around each other, or two operations sharing
- * one scratch index. A read changes nothing, so it runs beside whatever write is in flight.
+ * rewrites could interleave: one undo checkpoint taken inside another, or two operations that
+ * share one scratch index. A read changes nothing, so it runs beside any write that is running.
  */
 export class ActivityRegistry {
   private lastId = 0;
@@ -67,8 +67,8 @@ export class ActivityRegistry {
   /** Writes running or queued. */
   private writes = 0;
   /**
-   * Set inside a running write, so a write that starts another runs it at once. Queued behind
-   * its own caller, it would wait for a turn that cannot come.
+   * Set inside a running write, so a write that starts another write runs it at once. If the
+   * inner write queued behind its own caller, it would wait for a turn that never comes.
    */
   private readonly insideWrite = new AsyncLocalStorage<true>();
 
@@ -121,7 +121,7 @@ export class ActivityRegistry {
     const startedAt = Date.now();
     const commands: string[] = [];
     let error: string | null = null;
-    // Two callers can name one step, as Submit stack and the link it runs both do.
+    // Two callers can report the same step, as Submit stack and the link that it runs both do.
     let lastStep = "";
     try {
       const { value } = await this.git.withLog(work, {

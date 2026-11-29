@@ -1,13 +1,13 @@
 /**
- * The step between clicking discard and losing the change.
+ * The confirmation between clicking discard and losing the change.
  *
- * A confirmation exists here and nowhere else in the app for one reason: every other action
- * lands in a commit, and Undo puts the refs back. A discard writes over the working copy, which
- * no checkpoint holds — so this card is the only chance the reader gets, and it says which of
- * the two things is about to happen to the file rather than a generic warning.
+ * Only discard asks for a confirmation, for one reason. The result of every other action is in
+ * a commit, and Undo restores the refs. A discard overwrites the working copy, which no
+ * checkpoint holds, so this card is the reader's only chance to stop. The card states which of
+ * the two things is about to happen to the file, instead of a generic warning.
  *
- * Shaped like `AbsorbPreview` deliberately: both sit under the uncommitted header and both are
- * "read this, then commit to it", so one shape covers them.
+ * The card is shaped like `AbsorbPreview` deliberately. Both are under the uncommitted header,
+ * and both ask the reader to read first and then confirm, so one shape covers them.
  */
 import type { FileChange } from "#git/snapshot";
 import { discardConsequence } from "../model/discard.mjs";
@@ -26,8 +26,8 @@ export function DiscardConfirm({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  // An empty div rather than nothing, so the end-to-end suite can wait on the element and read
-  // it appearing — the same contract `AbsorbPreview` keeps.
+  // An empty div and not nothing, so the end-to-end suite can wait on the element and see the
+  // card appear. `AbsorbPreview` keeps the same contract.
   if (!file) {
     return <div id="discard-confirm" />;
   }
@@ -45,8 +45,8 @@ export function DiscardConfirm({
       <div className="text-meta text-muted">
         {discardConsequence(file.status)}
       </div>
-      {/* Red, and stated as a limit rather than a scare: Undo is right there in the top bar,
-          and a reader who has leaned on it needs to know it does not reach this. */}
+      {/* Red, and worded as a limit and not as a warning. Undo is in the top bar, and a reader
+          who has relied on it needs to know that it cannot restore this change. */}
       <div className="text-meta text-err">
         Undo cannot bring it back — the change is in no commit.
       </div>

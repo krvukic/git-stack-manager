@@ -1,10 +1,10 @@
 /**
- * What the top bar's slot shows for the work in flight, and what the Activity panel keeps of
- * the work that finished.
+ * What the top bar's slot shows for the work that is running, and what the Activity panel
+ * keeps of the work that finished.
  *
- * The slot's tests are each one row of its table: nothing running, one write, a write beside
- * other work, and a background read on either side of the second after which the slot names
- * it. The panel's tests follow one operation from its end to its entry.
+ * Each slot test covers one row of the slot's table: nothing running, one write, a write
+ * beside other work, and a background read before and after the one second at which the slot
+ * names it. The panel's tests follow one operation from its end to its entry.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -44,7 +44,7 @@ const start = (id, title, kind, queued = false) => ({
   title,
   kind,
   queued,
-  // As the host lists them: every write, and no read but the fetch a reader asked for.
+  // As the host lists them: every write, and no read but the fetch that a reader asked for.
   listed: kind === "write" || title === "Pull requests",
 });
 
@@ -66,7 +66,7 @@ const SUBMIT = start(1, "Submit stack", "write");
 const FETCH = start(2, "Pull requests", "background");
 const SUBMIT_AGAIN = start(7, "Submit b", "write");
 
-test("with nothing running, the slot is the freshness note's and the bar is still", () => {
+test("with nothing running, the slot shows the freshness note and the bar is still", () => {
   const slot = slotView(NO_ACTIVITY, 0);
   assert.equal(slot.text, null);
   assert.equal(slot.busy, false);
@@ -92,7 +92,7 @@ test("a background read under a second moves the bar and leaves the slot alone",
   const slot = slotView(state, BACKGROUND_NAMED_AFTER - 1);
   assert.equal(slot.text, null);
   assert.equal(slot.busy, true);
-  // The slot has to be drawn again when the second is up, though no event will say so.
+  // The slot has to be drawn again when the second is up, although no event arrives then.
   assert.equal(slot.redrawIn, 1);
 });
 
@@ -123,7 +123,7 @@ test("a write comes before older background work, and the rest is counted", () =
 });
 
 test("a read that has run for under a second is not counted beside a write", () => {
-  // The read after a file save would otherwise flick the count to +1 and back.
+  // The read after a file save would otherwise change the count to +1 and back.
   const state = after([
     [0, SUBMIT],
     [900, FETCH],

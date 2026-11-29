@@ -1,14 +1,14 @@
 /**
- * Tailwind, and the theme it draws from.
+ * Tailwind, and the theme that it reads.
  *
- * Every colour here is a VS Code theme token with a fallback, so the smartlog follows
- * whatever theme the editor is on rather than shipping a palette of its own. `@theme` maps
- * them once to Tailwind names, which is what lets a component write `bg-card text-muted`
- * instead of `bg-[var(--vscode-editorWidget-background)]` — the latter would be strictly
- * worse than the hand-written CSS it replaced.
+ * Nearly every colour here is a VS Code theme token with a fallback, so the smartlog follows
+ * the editor's theme and ships no palette of its own. `@theme` maps the tokens once to
+ * Tailwind names, so a component can write `bg-card text-muted` and not
+ * `bg-[var(--vscode-editorWidget-background)]`. The second form would be strictly worse than
+ * the hand-written CSS that it replaced.
  *
- * The `--color-*` prefix is what Tailwind keys its colour utilities off, so a token added
- * here becomes `bg-`, `text-`, and `border-` without further wiring.
+ * Tailwind builds its colour utilities from the `--color-*` prefix, so a token added here
+ * becomes `bg-`, `text-`, and `border-` with no further work.
  */
 @import "tailwindcss";
 
@@ -36,15 +36,15 @@
   --color-merged: #a371f7;
   --color-merged-fg: #c297ff;
   /**
-   * The graph's rails, which answer to legibility rather than to the theme.
+   * The graph's rails, whose colour is chosen for legibility and not taken from the theme.
    *
-   * Every other colour here defers to a VS Code token. This one cannot: the rails were
-   * drawn in `--vscode-editorWidget-border`, a hairline meant for a 1px divider, and on a
-   * dark theme that is dark grey on near-black — so the lanes and fork curves the view
-   * exists to show read as almost nothing. Full contrast against the editor background is
-   * what lets the eye follow one lane down thirty rows.
+   * Apart from the merged purple, every other colour here comes from a VS Code token. This
+   * one cannot. The rails were drawn in `--vscode-editorWidget-border`, a hairline colour
+   * meant for a 1px divider. On a dark theme that is dark grey on near-black, so the lanes and
+   * fork curves, which the view exists to show, were almost invisible. Full contrast against
+   * the editor background lets the eye follow one lane down thirty rows.
    *
-   * A light theme flips it to black; see the rule in `@layer base` below.
+   * A light theme changes it to black, in the `body.vscode-light` rule in `@layer base`.
    */
   --color-rail: #fff;
 
@@ -57,11 +57,11 @@
   );
 
   /**
-   * The three sizes the Config drawer scales, as Tailwind names.
+   * The three sizes that the Config drawer scales, as Tailwind names.
    *
-   * Kept as custom properties the panel writes at runtime rather than as fixed values,
-   * because that is the whole point of the sliders: `text-ui` resolves through
-   * `--text-font`, so moving a slider restyles every row without a re-render.
+   * Each stays a custom property that the drawer writes at runtime, and not a fixed value,
+   * because the sliders depend on it. `text-ui` resolves through `--text-font`, so moving a
+   * slider restyles every row without a re-render.
    */
   --text-ui: var(--text-font, 13px);
   --text-sha: calc(var(--text-font, 13px) - 2px);
@@ -69,18 +69,19 @@
   --text-badge: var(--badge-font, 10px);
 
   /**
-   * The chrome's own three steps, which the sliders do not scale.
+   * The chrome's own three text sizes, which the sliders do not scale.
    *
-   * Fixed values, unlike the four above: the sliders size the *graph*, and a panel heading
-   * that grew with them would push the tree around for a setting about the tree.
+   * Fixed values, unlike the four `--text-*` sizes that the sliders scale. The sliders size
+   * the *graph*, and a panel heading that grew with them would move the tree for a setting
+   * that is about the tree.
    *
-   * `meta` and `body` are a real distinction rather than drift, and the clearest example is
-   * two adjacent lines: `Shortcuts.tsx` prints a shortcut's keys at `body` and the
-   * sentence explaining it at `meta`.
+   * `meta` and `body` differ on purpose, and are not drift. The clearest example is two
+   * adjacent lines: `Shortcuts.tsx` prints a shortcut's keys at `body` and the sentence that
+   * explains it at `meta`.
    *
-   * Deliberately no `--text-*--line-height` beside any of them. That pairing is what makes
-   * Tailwind's own `text-xs` shorten a button by a pixel, so the line height stays a separate
-   * channel a caller states — `/auto`, `/none`, `/tip`.
+   * No `--text-*--line-height` is set beside any of them, on purpose. That pairing makes
+   * Tailwind's own `text-xs` shorten a button by a pixel. So the line height stays a separate
+   * value that a caller states: `/auto`, `/none`, `/tip`.
    */
   --text-meta: 11px;
   --text-body: 12px;
@@ -89,21 +90,21 @@
   /**
    * The browser's default `<input>` size, which is not a design value.
    *
-   * Two thirds of a pixel off `--text-title`, and pinned rather than rounded because these
-   * boxes inherited it until Tailwind's preflight set inputs to `inherit`; normalising it
-   * reflows the text in both.
+   * Two thirds of a pixel off `--text-title`, and pinned, not rounded. These boxes inherited
+   * the size until Tailwind's preflight set inputs to `inherit`, and normalising it reflows
+   * the text in both.
    */
   --text-native-input: 13.3333px;
 
   /**
    * The browser's own line-height, as a name.
    *
-   * Tailwind's `leading-normal` is 1.5, not CSS `normal` — a different thing, and a whole
-   * pixel apart at these sizes. These rules were written without a line-height at all, so
-   * `leading-auto` is how a size utility says "leave it alone": `text-body/auto`.
+   * Tailwind's `leading-normal` is 1.5, not CSS `normal`. The two differ by a whole pixel at
+   * these sizes. These rules were written with no line-height at all, so a size utility uses
+   * `leading-auto` to leave the line-height alone: `text-body/auto`.
    */
   --leading-auto: normal;
-  /** The three specific line heights the panels ask for, named where they are used. */
+  /** The three specific line heights that the panels use, each named for where it is used. */
   --leading-tip: 1.4;
   --leading-diff: 1.45;
   --leading-key: 1.5;
@@ -112,20 +113,21 @@
   --tracking-caps: 0.04em;
 
   /**
-   * Three corner sizes, by what the box *is* rather than by how round it looks.
+   * Three corner sizes, named for what the box *is* and not for how round it looks.
    *
-   * `sm` is every small control corner — a button, a menu item, a tree row, a segmented
-   * control — because 3px against 5px is invisible on an 18px square, so a second small step
-   * would only invite a coin toss. `graph.css` reads the token directly for the tree rows,
-   * which is why it is spelled out here rather than left implicit at Tailwind's own 0.25rem.
+   * `sm` is the corner of every small control: a button, a menu item, a tree row, a segmented
+   * control. The difference between 3px and 5px is invisible on an 18px square, so a second
+   * small step would leave an author to pick between the two at random. `graph.css` reads the
+   * token directly for the tree rows, so the value is written out here and not left at
+   * Tailwind's own 0.25rem.
    *
-   * The split that remains is about depth rather than size: `card` marks something that floats
-   * over the content it belongs to, `shell` marks a modal that covers it.
+   * The other two sizes mark depth, not size. `card` marks a box that floats over the content
+   * that it belongs to, and `shell` marks a modal that covers the content.
    */
   --radius-sm: 4px;
   --radius-card: 6px;
   --radius-shell: 8px;
-  /** The capsule shape. Not a step on the scale — it has to exceed half the pill's height. */
+  /** The capsule shape. Not a step on the scale: it has to exceed half the pill's height. */
   --radius-capsule: 10px;
 
   /** The activity bar's stripe, crossing the top bar's width and starting again. */
@@ -142,15 +144,15 @@
 }
 
 /**
- * `hover:` without the `@media (hover: hover)` gate Tailwind wraps it in.
+ * `hover:` without the `@media (hover: hover)` gate that Tailwind wraps around it.
  *
- * Hover is how the file rows and the goto button are *reached*, not decoration, so a device
- * that cannot hover must not lose them entirely. Redefining the variant ungates every form
- * of it at once — `hover:`, `group-hover:`, and the named `group-hover/file:` — which is why
- * this is one line rather than a parallel variant per group.
+ * A reader *reaches* the file rows and the goto button by hovering, so hover is not decoration
+ * here, and a device that cannot hover must not lose them. Redefining the variant removes the
+ * gate from every form of it at once: `hover:`, `group-hover:`, and the named
+ * `group-hover/file:`. So one line is enough, and no group needs a variant of its own.
  *
- * Any reveal-on-hover still needs a focus path for the same reason: `IconButton` pairs
- * `group-hover/file:visible` with `focus-visible:visible`.
+ * A control that appears on hover still needs a focus path, so that a device that cannot hover
+ * can reach it: `IconButton` pairs `group-hover/file:visible` with `focus-visible:visible`.
  */
 @custom-variant hover (&:hover);
 
@@ -161,15 +163,16 @@
   }
 
   /**
-   * `line-height: normal`, against Tailwind's preflight.
+   * `line-height: normal`, which overrides Tailwind's preflight.
    *
-   * Preflight sets `1.5` on `html`, which every element then inherits — and this UI has
-   * rows whose height is pinned in pixels while their contents are not. The Activity panel's
-   * bar is 11px text: at `normal` it measures 28px, at `1.5` it measures 29.5px, and that
-   * half pixel propagates until the page is a pixel taller than every recorded screenshot.
-   * The rules this replaces never set a line-height, so `normal` is what they all assumed.
-   * Anything that needs a specific one sets it: the graph's rows use `line-height: 1` so a
-   * pill's padding grows around its own text rather than around the leading.
+   * Preflight sets `1.5` on `html`, and every element inherits it. This UI has rows whose
+   * height is fixed in pixels while the height of their contents is not. The Activity panel's
+   * bar is 11px text: at `normal` it measures 28px, and at `1.5` it measures 29.5px. That half
+   * pixel carries through the layout until the page is a pixel taller than every recorded
+   * screenshot. The rules this replaces never set a line-height, so they all assumed
+   * `normal`. A rule that needs a specific line-height sets it: the graph's rows use
+   * `line-height: 1`, so a pill's padding grows around its own text and not around the
+   * leading.
    */
   html {
     line-height: normal;
@@ -184,14 +187,15 @@
   }
 
   /**
-   * A light editor theme draws its rails in black; every dark one keeps the white above.
+   * A light editor theme gets black rails, and every dark theme keeps the white that
+   * `--color-rail` sets in `@theme`.
    *
-   * Nothing detects the mode, and nothing should: VS Code stamps the theme kind on the
-   * webview's body as a class, so the cascade answers the question. Only the light kinds
-   * get a rule. A high-contrast light body can carry `vscode-high-contrast` as well as
-   * `vscode-high-contrast-light`, and one rule leaves no equal-specificity race for it to
-   * lose. The standalone web host sets no class at all and paints from the dark
-   * fallbacks above, so white is already right there.
+   * No code detects the mode, and none should. VS Code sets the theme kind as a class on the
+   * webview's body, so the cascade selects the colour. Only the light kinds get a rule. A
+   * high-contrast light body can carry `vscode-high-contrast` as well as
+   * `vscode-high-contrast-light`, and with one rule, no second rule of equal specificity can
+   * override it. The standalone web host sets no class and uses the dark fallbacks in
+   * `@theme`, so white is already correct there.
    */
   body.vscode-light,
   body.vscode-high-contrast-light {
@@ -199,9 +203,9 @@
   }
 
   /*
-   * React mounts here, so #root is the flex column the top bar and #main are children of.
-   * `min-height: 0` as well as the full height: without it the Activity panel's percentage
-   * height resolves against an auto-sized parent and the tree stops scrolling.
+   * React mounts here, so #root is the flex column that holds the top bar and #main. It needs
+   * `min-height: 0` as well as the full height. Without it, the Activity panel's percentage
+   * height resolves against an auto-sized parent, and the tree stops scrolling.
    */
   #root {
     display: flex;

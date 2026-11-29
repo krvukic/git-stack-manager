@@ -1,19 +1,20 @@
 /**
- * pruneMerged — delete the local branches whose pull request merged, and say why the rest stay.
+ * `pruneMerged` deletes the local branches whose pull request merged, and reports why the rest
+ * stay.
  *
- * A squash or rebase merge lands new commits on trunk, so the branch that was merged keeps
- * its own and goes on drawing a row with a merged badge until someone deletes it. Deleting
- * the branch is what takes those commits out of the tree: they stay in the object store,
- * reachable from the reflog, and Undo recreates the branch.
+ * A squash or rebase merge puts new commits on trunk, so the merged branch keeps its own
+ * commits, and the tree draws them as a row with a merged badge until someone deletes the
+ * branch. Deleting the branch takes those commits out of the tree. They stay in the object
+ * store, reachable from the reflog, and Undo recreates the branch.
  *
- * The proof that a branch holds nothing new is that its tip is the exact commit GitHub
- * reports as the pull request's head. A branch amended after the merge, or one that gained
- * a commit, points elsewhere and is kept — deleting it would lose the only copy of that work.
- * The check runs twice: once against the snapshot, and again inside the deletion itself,
+ * A branch holds nothing new when its tip is the exact commit that GitHub reports as the pull
+ * request's head. A branch that was amended after the merge, or that gained a commit, points
+ * elsewhere, and `pruneMerged` keeps it, because deleting it would lose the only copy of that
+ * work. The check runs twice: once against the snapshot, and again inside the deletion,
  * because `update-ref` refuses to delete a ref whose value is not the one it was given.
  *
- * Every branch it keeps carries the reason, because a merged badge next to a branch that
- * stays otherwise reads as a broken setting. The reason is written once here, on
+ * Every kept branch carries its reason, because a merged badge next to a branch that stays
+ * would read as a broken setting without one. `pruneMerged` writes the reason once, on
  * `RenderModel.mergedBranches`.
  */
 import { errorMessage, shortSha } from "#core/values";
@@ -22,25 +23,25 @@ import { RawData } from "#git/snapshot";
 import { BranchTip, PullRequestStatus } from "#github/pullRequests";
 
 export type MergedBranch = BranchTip & {
-  /** Why the branch stays, naming what would let it go. Null when it can be deleted. */
+  /** Why the branch stays, and what would allow its deletion. Null when it can be deleted. */
   keptReason: string | null;
 };
 
 export type MergedDeletion = {
   /** The branches deleted, in the order they were asked for. */
   deleted: string[];
-  /** Every merged branch that stayed, each carrying its reason. */
+  /** Every merged branch that stayed, each with its reason. */
   kept: MergedBranch[];
 };
 
 /**
- * Why `branch` stays, or null when nothing stands in the way.
+ * Why `branch` stays, or null when nothing prevents the deletion.
  *
- * Ordered by how long each obstacle lasts. A stopped rebase covers the whole repository and
- * moves branches when it finishes, so a deletion now makes it fail. A tip past the merged
- * commit is a property of the branch itself, and outranks the two transient rules below it:
- * telling a reader to check out trunk first, when checking out trunk still would not let the
- * branch go, sends them the wrong way.
+ * The checks run in order of how long each obstacle lasts. A stopped rebase covers the whole
+ * repository and moves branches when it finishes, so a deletion now would make it fail. A tip
+ * past the merged commit is a property of the branch itself, so `keptReason` checks it before
+ * the two transient rules below. Otherwise the reason would tell a reader to check out trunk
+ * first, when that still would not allow the deletion.
  */
 function keptReason(
   snapshot: RawData,
@@ -61,22 +62,24 @@ function keptReason(
   }
   const worktree = snapshot.heldBranches.get(branch.name);
   if (worktree) {
-    // git refuses to delete it for the same reason the checked-out branch is refused.
+    // Git refuses to delete it, as git refuses a branch that is checked out here.
     return `another worktree holds it (${worktree})`;
   }
   return null;
 }
 
 /**
- * Every branch in the tree whose pull request merged: the ones safe to delete carry a null
- * reason, the rest carry theirs.
+ * Every branch in the tree whose pull request merged. A branch that is safe to delete has a
+ * null reason, and every other branch has its reason.
  *
- * Reaches only the branches the tree drew, since it walks the snapshot's commits. A branch
- * merged by a merge commit or a fast-forward already sits on trunk, so the walk never returns
- * its commit and nothing here names it — it draws no row to clear either.
+ * `mergedBranches` walks the snapshot's commits, so it reaches only the branches that the tree
+ * drew. A branch that was merged by a merge commit or a fast-forward is already on trunk, so
+ * the walk never returns its commit and `mergedBranches` does not list it. Such a branch
+ * draws no row to clear either.
  *
- * Trunk is left out rather than reported: a fork's trunk can carry a merged pull request, and
- * deleting the branch the tree measures everything against is never the intent.
+ * `mergedBranches` leaves trunk out and does not report it. A fork's trunk can have a merged
+ * pull request, and nobody intends to delete the branch that the tree measures everything
+ * against.
  */
 export function mergedBranches(
   snapshot: RawData,
@@ -97,10 +100,11 @@ export function mergedBranches(
 }
 
 /**
- * Delete one batch of branches, answering git's complaint, or null when every ref went.
+ * Delete one batch of branches. Returns git's error message, or null when git deleted every
+ * ref.
  *
- * Each `delete` names the sha the branch is expected to hold, so `update-ref` refuses the
- * whole batch when one branch has moved since the snapshot was read.
+ * Each `delete` names the sha that the branch should hold, so `update-ref` refuses the whole
+ * batch when one branch has moved since the snapshot was read.
  */
 async function deleteRefs(
   git: GitRunner,
@@ -119,22 +123,23 @@ async function deleteRefs(
 }
 
 /**
- * Delete the merged branches `requested` names, and answer what went alongside what stayed.
+ * Delete the merged branches that `requested` names, and return which went and which stayed.
  *
- * An explicit name list lets the automatic path skip one Undo brought back: it asks for the
- * branches it has not asked for before, so nothing deletes a hand-restored branch again when the
- * next pull request merges. Skips a requested branch that no longer qualifies rather than refusing
- * it: the rule is the host's, and the request may predate a commit on it.
+ * An explicit name list lets the automatic path skip a branch that Undo brought back. The
+ * automatic path asks only for branches that it has not asked for before, so a branch that
+ * the reader restored by hand is not deleted again when the next pull request merges. A
+ * requested branch that no longer qualifies is skipped and not refused, because the host owns
+ * the rule, and the request may be older than a commit on the branch.
  *
- * One `update-ref --stdin` batch in the ordinary case, and one call per branch only after that
- * batch is refused. The batch used to be the whole story, which meant a single branch committed
- * to between the read and the delete kept every other branch in the batch — and the webview had
- * already recorded them all as asked for, so they were never offered again. Retrying one by one
- * costs an extra process per branch on a path that runs almost never, and keeps the refusal to
- * the branch that earned it.
+ * The ordinary case runs one `update-ref --stdin` batch. One call per branch runs only after
+ * git refuses that batch. The batch used to be the only attempt. One branch that gained a
+ * commit between the read and the delete then kept every other branch in the batch, and the
+ * webview had already recorded them all as asked for, so they were never offered again. The
+ * retry costs an extra process per branch on a path that almost never runs, and limits the
+ * refusal to the branch that caused it.
  *
- * Each deleted branch's `branch.<name>` config goes too, as `git branch -D` would remove it:
- * left behind, a branch later created under the same name silently inherits the old upstream.
+ * Each deleted branch's `branch.<name>` config goes too, as `git branch -D` would remove it.
+ * A section left behind gives its old upstream to a branch later created under the same name.
  */
 export async function deleteMergedBranches(
   git: GitRunner,
@@ -168,7 +173,7 @@ export async function deleteMergedBranches(
     }
   }
   for (const branch of deleted) {
-    // Absent for a branch that never had an upstream, which is not a failure.
+    // The section is absent for a branch that never had an upstream, and that is not a failure.
     await git.tryRun(["config", "--remove-section", `branch.${branch}`]);
   }
   return { deleted, kept };

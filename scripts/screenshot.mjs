@@ -1,17 +1,20 @@
 /**
  * Record the README picture from the demo repository.
  *
- * The picture is the README's main claim, so it is taken from the same web host `just web`
- * runs, against the same generated repository the end-to-end suite photographs. Reusing
- * that fixture is what stops the picture from showing a layout the product no longer
- * produces: a stale hand-cropped image is the one part of a README nothing checks.
+ * The picture is the README's main claim. This script takes it from the same web host that
+ * `just web` runs, against the same generated repository that the end-to-end suite
+ * photographs. Because the script reuses that fixture, the picture cannot show a layout that
+ * the product no longer produces. A stale, hand-cropped image is the one part of a README
+ * that nothing checks.
  *
- * The frame differs from a test baseline in three ways, all on purpose. It runs at a
- * device scale factor of 2, because a README image is displayed at half its pixel width
- * and a 1x capture reads blurred there. It opens the commit panel on one commit, because
- * a closed panel spends a third of the width on an empty column. And it closes the
- * command log, which starts empty and would otherwise spend a third of the height saying
- * so.
+ * The frame differs from a test baseline in three ways, all on purpose:
+ *
+ * - It runs at a device scale factor of 2, because a README image is displayed at half its
+ *   pixel width, and a 1x capture looks blurred there.
+ * - It opens the commit panel on one commit, because a closed panel leaves a third of the
+ *   width as an empty column.
+ * - It closes the command log, which starts empty and would otherwise fill a third of the
+ *   height with a note that it is empty.
  *
  * Usage: just screenshot
  */
@@ -29,26 +32,26 @@ const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const output = join(repositoryRoot, "media", "screenshot.png");
 
 /**
- * Matches `playwright.config.mjs`, so the picture is framed like every recorded
- * baseline and a layout change shows up in both places at once.
+ * Matches `playwright.config.mjs`, so the picture is framed like every recorded baseline,
+ * and a layout change appears in both places at once.
  */
 const VIEWPORT = { width: 1400, height: 1000 };
 
 /**
- * The commit the panel opens on: mid-chain in the three-branch `case-utils` stack, so the
- * frame shows a branch pill, a sync badge, and a pull request badge above and below it.
+ * The commit that the panel opens on. It is mid-chain in the three-branch `case-utils` stack,
+ * so the frame shows a branch pill, a sync badge, and a pull request badge above and below it.
  */
 const SUBJECT = "feat(case): add camelCase";
 
 /**
- * Shrink the window to the height the two panels actually fill.
+ * Shrink the window to the height that the two panels fill.
  *
- * At the test viewport this demo leaves a fifth of the frame as empty tree, which a README
- * image renders as dead space above the fold. The measurement is the last child of each
- * panel rather than the panel's own `scrollHeight`: both panels are flex children sized to
- * the window, so a container that does not overflow reports exactly the height being
- * trimmed. The taller of the two wins, since trimming to the tree alone would crop the
- * commit panel on a fixture with fewer rows.
+ * At the test viewport, this demo leaves a fifth of the frame as empty tree, which a README
+ * image shows as blank space. The script measures the last child of each panel and not the
+ * panel's own `scrollHeight`. Both panels are flex children sized to the window, so a panel
+ * that does not overflow reports the window's height, which is the height to trim. The
+ * script uses the taller of the two measurements, because trimming to the tree alone would
+ * crop the commit panel on a fixture with fewer rows.
  *
  * @param {import("@playwright/test").Page} page
  */
@@ -71,10 +74,10 @@ async function trimViewportToContent(page) {
 async function main() {
   const template = await buildDemoTemplate();
   const gitHub = writeStandInGitHub(join(template, "fake-gh"));
-  // The top bar names the served directory, and the fixture calls its checkout "work".
-  // Copying it under the demo repository's own name is what puts "strkit" on screen, so
-  // the picture and the text describing it agree. The copy keeps the template's origin
-  // URL, which still resolves, so every sync badge stays as recorded.
+  // The top bar names the served directory, and the fixture calls its checkout "work". A
+  // copy under the demo repository's own name puts "strkit" on screen, so the picture and
+  // the text that describes it agree. The copy keeps the template's origin URL, which still
+  // resolves, so every sync badge stays as recorded.
   const checkout = join(template, "strkit");
   cpSync(join(template, "work"), checkout, { recursive: true });
   const server = await serveRepository(checkout, gitHub.environment);
@@ -83,21 +86,21 @@ async function main() {
     const page = await browser.newPage({
       viewport: VIEWPORT,
       deviceScaleFactor: 2,
-      // The sidebar formats the commit date through `toLocaleString`, so both pins
-      // decide what the picture says. Same reason the Playwright config sets them.
+      // The sidebar formats the commit date through `toLocaleString`, so the picture
+      // depends on both pins. `playwright.config.mjs` sets them for that reason too.
       locale: "en-US",
       timezoneId: "UTC",
     });
     await page.goto(`http://127.0.0.1:${server.port}/`);
-    // Two paints, not one: the model first, then the pull request badges the `gh` call
-    // fills in. Shooting after the first leaves every badge blank.
+    // The page paints twice: the model first, then the pull request badges that the `gh`
+    // call fills in. A screenshot after the first paint would leave every badge blank.
     await page.waitForSelector("#tree .row");
     await page.waitForSelector("#btn-refresh:not([disabled])");
     await page.getByText(SUBJECT).click();
     await page.waitForSelector("#sidebar.open #filelist .file");
     await page.getByRole("button", { name: "Hide log" }).click();
-    // The freshness indicator counts from the moment the fetch landed, so it would put a
-    // wall clock in a committed file.
+    // The freshness indicator counts from the moment the fetch finished, so it would put a
+    // wall-clock time in a committed file.
     await page.evaluate(() => {
       const freshness = document.getElementById("pr-freshness");
       if (freshness) {

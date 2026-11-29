@@ -1,10 +1,10 @@
 /**
  * ESLint configuration.
  *
- * The rules here are the machine-checkable subset of `STYLE_GUIDE.md`. Anything that
- * guide states and a linter can verify belongs in this file rather than in a reviewer's
- * head. The rest stays a review concern: naming that carries domain meaning, and comments
- * that explain why.
+ * The rules here are the part of `STYLE_GUIDE.md` that a linter can check. A rule that the
+ * guide states and a linter can verify belongs in this file, so that no reviewer has to
+ * remember it. The rest stays with the reviewer: naming that carries domain meaning, and
+ * comments that explain why.
  */
 import js from "@eslint/js";
 import betterTailwind from "eslint-plugin-better-tailwindcss";
@@ -14,9 +14,9 @@ import typescriptEslint from "typescript-eslint";
 /**
  * Style-guide rules that apply to every file, TypeScript or not.
  *
- * `as const` so each entry keeps its tuple shape. Without it `["error", "all"]` widens to
- * `string[]`, which no longer satisfies ESLint's own `RuleEntry`, and the working config
- * type-checks as one error.
+ * `as const` keeps each entry's tuple shape. Without it, `["error", "all"]` widens to
+ * `string[]`, which does not satisfy ESLint's own `RuleEntry`, so the type check reports the
+ * working config as one error.
  *
  * @satisfies {import("eslint").Linter.RulesRecord}
  */
@@ -44,21 +44,22 @@ const sharedRules = /** @type {const} */ ({
 });
 
 /**
- * The type-aware rules worth having, picked rather than taken as a preset.
+ * The type-aware rules, picked one by one and not taken as a preset.
  *
- * `recommendedTypeChecked` reports 67 findings here and `strictTypeChecked` 268, but 150 of
- * the latter are two stylistic rules that would be switched straight back off. These are the
- * ones that find something a reviewer would want to know about:
+ * `recommendedTypeChecked` reports 67 findings here and `strictTypeChecked` reports 268. Two
+ * stylistic rules account for 150 of the 268, and this project would switch both off again.
+ * The following rules find something that a reviewer would want to know about:
  *
- * - `no-misused-promises` catches an async function handed to a slot typed `void`, which is
- *   13 of the webview's event handlers. `no-floating-promises` is already on and cannot see
- *   them: the promise is not dropped but passed somewhere that ignores it.
- * - `no-base-to-string` caught a real one — `String()` on an `unknown` from parsed JSON in
- *   `pullRequests.ts`, which would yield `"[object Object]"` and silently fail every status
- *   comparison below it if GitHub ever returned an object there.
- * - The four `no-unsafe-*` rules cover the two places untyped data enters: the VS Code API
- *   and the RPC bridge. They report values that became `any` by inference rather than by
- *   annotation, which is exactly what `no-explicit-any` cannot see.
+ * - `no-misused-promises` catches an async function passed where the type expects a function
+ *   that returns `void`, which is 13 of the webview's event handlers. `no-floating-promises`
+ *   is already on and cannot see them, because the code does not drop the promise. The code
+ *   passes the promise to a caller that ignores it.
+ * - `no-base-to-string` caught a real bug: `String()` on an `unknown` from parsed JSON in
+ *   `pullRequests.ts`. If GitHub ever returned an object there, the call would yield
+ *   `"[object Object]"` and silently fail every status comparison below it.
+ * - The four `no-unsafe-*` rules cover the two places where untyped data enters: the VS Code
+ *   API and the RPC bridge. They report values that became `any` by inference and not by
+ *   annotation, which `no-explicit-any` cannot see.
  */
 const typedRules = /** @type {const} */ ({
   "@typescript-eslint/no-misused-promises": "error",
@@ -73,14 +74,14 @@ const typedRules = /** @type {const} */ ({
 });
 
 /**
- * DOM globals for the Node files that stringify a reader and evaluate it in the page.
+ * DOM globals for the Node files that pass a function to `page.evaluate`.
  *
  * `page.evaluate` takes a function whose body runs in the browser, so `document` is in
- * scope there and nowhere else in the same file. Without these, `no-undef` reports every
- * such reader.
+ * scope there and nowhere else in the same file. Without these globals, `no-undef` reports
+ * every such function.
  *
- * `as const` for the same reason `sharedRules` needs it: each value widens to `string`
- * otherwise, which no longer satisfies ESLint's `GlobalsConfig`.
+ * `as const` keeps each value's literal type, as it keeps each tuple in `sharedRules`.
+ * Without it, each value widens to `string`, which does not satisfy ESLint's `GlobalsConfig`.
  *
  * @satisfies {import("eslint").Linter.Globals}
  */
@@ -109,10 +110,10 @@ export default typescriptEslint.config(
   ...typescriptEslint.configs.recommended,
 
   {
-    // `.mts` as well as `.ts`. The webview's model and graph modules use that extension
-    // so Node can run them directly in the tests, and a glob of `*.ts` matched none of
-    // them — the recommended presets alone linted nine files, with no `no-console`, no
-    // `curly`, and none of the react-hooks rules.
+    // The glob takes `.mts` as well as `.ts`. The webview's model and graph modules use
+    // `.mts` so that Node can run them directly in the tests. A glob of `*.ts` matched none
+    // of them, so only the recommended presets linted those nine files, with no
+    // `no-console`, no `curly`, and none of the react-hooks rules.
     files: ["src/**/*.{ts,mts}"],
     languageOptions: {
       parserOptions: {
@@ -127,13 +128,14 @@ export default typescriptEslint.config(
       // lets distant code silently alter a shape.
       "@typescript-eslint/consistent-type-definitions": ["error", "type"],
 
-      // "Never use any": it disables checking for the value and propagates.
+      // "Never use any": it disables checking for the value and spreads to everything that
+      // the value touches.
       "@typescript-eslint/no-explicit-any": "error",
 
-      // "No top-level arrow functions": declarations hoist, carry their name in
-      // stack traces, and read as code rather than data. The guide scopes this to
-      // module level — a closure that captures local state has no declaration
-      // equivalent — so this targets only `const f = () => …` at the top level.
+      // "No top-level arrow functions": declarations hoist, carry their name in stack traces,
+      // and read as code rather than data. The guide covers module level only, because a
+      // closure that captures local state has no declaration equivalent. So this selector
+      // matches only `const f = () => …` at the top level.
       "no-restricted-syntax": [
         "error",
         {
@@ -148,15 +150,15 @@ export default typescriptEslint.config(
         },
       ],
 
-      // Unused code is either a leftover or a mistake. Leading underscore opts out,
-      // for the deliberately-ignored parameter.
+      // Unused code is either a leftover or a mistake. A leading underscore exempts a
+      // parameter that the code ignores on purpose.
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
 
-      // A dropped promise loses its rejection; every call here either awaits or
-      // explicitly discards.
+      // A dropped promise loses its rejection, so every call here either awaits the promise
+      // or discards it explicitly.
       "@typescript-eslint/no-floating-promises": "error",
       "@typescript-eslint/await-thenable": "error",
       ...typedRules,
@@ -165,12 +167,12 @@ export default typescriptEslint.config(
 
   {
     /**
-     * The webview runs in a browser, so it gets the DOM globals the Node side never
-     * touches, and its own tsconfig — `src/tsconfig.json` covers Node code
-     * and excludes this directory.
+     * The webview runs in a browser, so it gets the DOM globals that the Node side never
+     * uses, and its own tsconfig. The root `tsconfig.json` covers the Node code and excludes
+     * this directory.
      *
-     * `no-console` stays on, as everywhere else: the browser console is for debugging,
-     * and the command log panel is where this UI reports what it did.
+     * `no-console` stays on here too. The browser console is for debugging, and the Activity
+     * panel is where this UI reports what it did.
      */
     files: ["src/webview/**/*.{ts,mts,tsx}"],
     languageOptions: {
@@ -193,10 +195,10 @@ export default typescriptEslint.config(
       "@typescript-eslint/await-thenable": "error",
       ...typedRules,
       /**
-       * The Node side bans top-level arrow functions, and a component is exactly that
-       * shape — but React components are conventionally `function` declarations anyway,
-       * so the rule carries over unchanged. This block drops only the enum clause: it
-       * lives in the same rule, and nothing here needs an exemption from it.
+       * The Node side bans top-level arrow functions, and a component could be written as
+       * one. But React components are `function` declarations by convention, so the rule
+       * applies here unchanged. This block repeats the enum clause too, because the clause
+       * is part of the same rule and nothing here needs an exemption from it.
        */
       "no-restricted-syntax": [
         "error",
@@ -218,18 +220,18 @@ export default typescriptEslint.config(
     /**
      * Tailwind class checks, resolved against this project's own theme.
      *
-     * Six rules of the plugin's fifteen. The rest are noise here: `enforce-logical-properties`
-     * suggests `ms-`/`me-` over `ml-`/`mr-`, which is 112 findings for a UI that never flips
-     * direction.
+     * This block turns on six of the plugin's fifteen rules. The rest are noise here. For
+     * example, `enforce-logical-properties` suggests `ms-`/`me-` over `ml-`/`mr-`, which is
+     * 112 findings for a UI that never flips direction.
      *
-     * `callees` names `classes()`, the helper every conditional class list goes through. The
-     * plugin reads class strings in a `className` attribute and in the helpers it knows by
-     * name, and `classes` is not one of those, so without this every rule below skips the
-     * class lists most likely to hold a mistake.
+     * `callees` names `classes()`, the helper that builds every conditional class list. The
+     * plugin reads class strings in a `className` attribute and in the helpers that it knows
+     * by name, and `classes` is not one of those. Without `callees`, every rule below would
+     * skip the class lists that are most likely to hold a mistake.
      *
-     * `enforce-canonical-classes` takes the root font size, which is what lets it see that
-     * `min-h-[110px]` is `min-h-27.5`. Without one it compares no pixel value with the spacing
-     * scale.
+     * `enforce-canonical-classes` takes the root font size, which lets the rule see that
+     * `min-h-[110px]` is `min-h-27.5`. Without a root font size, the rule compares no pixel
+     * value with the spacing scale.
      */
     files: ["src/webview/**/*.tsx"],
     plugins: { "better-tailwindcss": betterTailwind },
@@ -241,28 +243,28 @@ export default typescriptEslint.config(
     },
     rules: {
       /**
-       * The typo net: the rule that would have caught the `class="rowhead"` fusion
-       * `classes.ts` exists to prevent.
+       * This rule catches a mistyped class name. It would have caught `class="rowhead"`,
+       * two names fused into one, which `classes.ts` exists to prevent.
        *
-       * Every name below is a deliberate hook rather than a style, which is why an
-       * allowlist had to come first. Three kinds, and the kind determines whether removing
-       * one is safe:
+       * Every name below is a deliberate hook and not a style, so the rule could go on only
+       * after this allowlist existed. The names are of three kinds, and the kind determines
+       * whether removing a name is safe:
        *
-       * - Selected by the end-to-end suite (`activity-command`, `activity-entry`,
+       * - Names that the end-to-end suite selects (`activity-command`, `activity-entry`,
        *   `activity-title`, `chip`, `chooselines`, `ci`, `dffile`, `dfimage`, `dfline`,
        *   `excluded`, `fp`, `hunk`, `hunk-head`, `iconbtn`, `item`, `linecount`, `ln`, `open`,
        *   `pick`, `pickfile`, `pickhunk`, `pickline`, `prbadge`, `review`, `seg`). Deleting one
-       *   breaks a test rather than the appearance.
-       * - Targeted by a descendant selector from a parent's class string (`code`, `mark`, and
-       *   the `graph.css` set). `[&>.mark]:text-add` in `ChangesOverlay` is the shape — the
-       *   parent names the child, so nothing here is dead.
-       * - Styled by `graph.css`, which is hand-written CSS Tailwind never emitted
-       *   (`badge`, `basehint`, `clickable`, `content`, `ellipsis-label`, `ellipsis-row`,
-       *   `foreign`, `goto-btn`, `halo`, `node`, `pill`, `pillgroup`, `rail`, `railfill`,
-       *   `row`, `sha`, `subject`, `youarehere`).
+       *   breaks a test and not the appearance.
+       * - Names that a parent's class string targets with a descendant selector (`code`,
+       *   `mark`, and the `graph.css` set). `[&>.mark]:text-add` in `ChangesOverlay` is an
+       *   example. The parent names the child, so none of these names is unused.
+       * - Names that `graph.css` styles (`badge`, `basehint`, `clickable`, `content`,
+       *   `ellipsis-label`, `ellipsis-row`, `foreign`, `goto-btn`, `halo`, `node`, `pill`,
+       *   `pillgroup`, `rail`, `railfill`, `row`, `sha`, `subject`, `youarehere`). `graph.css`
+       *   is hand-written CSS that Tailwind never emitted.
        *
-       * Anchored patterns, not bare names: the option takes regular expressions, so
-       * `row` unanchored would also excuse a misspelled `rowhead`.
+       * The patterns are anchored and are not bare names. The option takes regular
+       * expressions, so an unanchored `row` would also allow a misspelled `rowhead`.
        */
       "better-tailwindcss/no-unknown-classes": [
         "error",
@@ -330,9 +332,9 @@ export default typescriptEslint.config(
         { rootFontSize: 16 },
       ],
       /**
-       * `il0`–`il8` are hand-written in `graph.css`, not generated, so building the name
-       * by interpolation cannot purge a class Tailwind never emitted. The rule is right
-       * in general and wrong for this one line.
+       * `il0`–`il8` are hand-written in `graph.css` and not generated. Tailwind never emitted
+       * these classes, so a name built by interpolation cannot make Tailwind purge one. The
+       * rule is right in general and wrong for this one line.
        */
       "better-tailwindcss/no-concatenated-classes": "off",
     },
@@ -360,10 +362,9 @@ export default typescriptEslint.config(
   },
 
   {
-    // Prettier resolves its config through `require`, so this one file is CommonJS
-    // while everything else here is ESM. `module` and `require` are genuinely in
-    // scope there; without declaring them, `no-undef` reports the working config as
-    // two errors.
+    // Prettier resolves its config through `require`, so this one file is CommonJS while
+    // everything else here is ESM. `module` and `require` are in scope there. Unless this
+    // block declares them, `no-undef` reports the working config as two errors.
     files: ["prettier.config.js"],
     languageOptions: {
       globals: { module: "writable", require: "readonly" },
@@ -378,17 +379,16 @@ export default typescriptEslint.config(
   },
 
   {
-    // The end-to-end suite spans two runtimes: most of it is Node, but the serializer
-    // stringifies its page reader and evaluates it in the browser, so `document` is
-    // legitimately in scope there.
+    // The end-to-end suite runs in two runtimes. Most of it is Node, but a function passed
+    // to `evaluate` runs in the browser, so `document` is in scope there.
     files: ["test/e2e/**/*.mjs"],
     languageOptions: { globals: pageEvaluationGlobals },
     rules: {
-      // Playwright's fixture signature is `async ({}, use)` for a fixture that
-      // depends on nothing — the empty pattern is the API, not an oversight.
+      // Playwright's fixture signature is `async ({}, use)` for a fixture that depends on
+      // nothing. The empty pattern is the API, not an oversight.
       "no-empty-pattern": "off",
-      // Git's own field and record separators are control characters; matching
-      // them to render a readable snapshot is the point.
+      // Git's own field and record separators are control characters, and the suite matches
+      // them to render a readable snapshot.
       "no-control-regex": "off",
     },
   }

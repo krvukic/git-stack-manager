@@ -1,13 +1,13 @@
 /**
- * What the uncommitted changes can become: a new commit, an amend into a commit already in the
- * stack, or an absorb that spreads each change into whichever commit its lines came from.
+ * What the uncommitted changes can become: a new commit, an amend into a commit already in
+ * the stack, or an absorb that puts each change into the commit that its lines came from.
  *
- * Which paths are ticked and what the message says live in `useSmartlog`, because the browser
- * host's five-second poll must not disturb either. What lives here is everything transient: the
- * commit form's visibility and the absorb preview, both of which an action closes when it lands.
+ * `useSmartlog` holds the ticked paths and the message text, because the browser host's
+ * five-second poll must not disturb either. This hook holds the transient state: whether the
+ * commit form is open, and the absorb preview. An action closes both when it succeeds.
  *
- * Every action takes the ticked paths as they are at the click rather than as a rendered value,
- * so an untouched working copy costs nothing.
+ * Every action reads the ticked paths at the click and does not take them as a rendered
+ * value, so no render computes them for a working copy that the reader leaves alone.
  */
 import type { FileChange } from "#git/snapshot";
 import type { RenderModel, UICommit } from "#ui/renderModel";
@@ -20,7 +20,7 @@ import type { Smartlog } from "./useSmartlog";
 
 export function useWorkingCopy(
   smartlog: Smartlog,
-  /** The commit *Amend into…* writes to, or null for HEAD. */
+  /** The commit that *Amend into…* writes to, or null for HEAD. */
   amendTarget: UICommit | null,
   lineChoices: LineChoices
 ) {
@@ -78,8 +78,8 @@ export function useWorkingCopy(
         {
           modelFrom: data => data.model,
           selectSha: data => data.newSha,
-          // A refusal for a file that changed after its lines were chosen is only fixed by a
-          // re-read, which is also what resets that file's choice.
+          // Only a re-read fixes a refusal for a file that changed after its lines were
+          // chosen. The re-read also resets that file's choice.
           reloadOnError: true,
           onSuccess: data => {
             forget(paths);
@@ -91,10 +91,10 @@ export function useWorkingCopy(
               false
             );
             setCommitFormOpen(false);
-            // The message belongs to the commit that now exists; leaving it would
-            // pre-fill the next commit with the previous one's summary. The branch goes
-            // with it: HEAD is on it now, so the next commit extends it rather than
-            // forking a second branch off the same name.
+            // The message belongs to the commit that now exists. Leaving it would pre-fill
+            // the next commit with the previous commit's summary. The branch name is cleared
+            // too: HEAD is on that branch now, so the next commit extends it and does not
+            // fork a second branch off the same name.
             setCommitDraft({ subject: "", body: "", branch: "" });
           },
         }
@@ -167,10 +167,10 @@ export function useWorkingCopy(
   /**
    * Discard one change, in two steps.
    *
-   * The confirmation is not politeness: no other action here destroys anything Undo cannot
-   * restore, so this is the one place the reader gets a second look. The target is held as the
-   * whole `FileChange` rather than a path, because the card's wording turns on the status
-   * letter — a discard deletes an untracked file and restores a modified one.
+   * The confirmation is necessary. No other action here destroys anything that Undo cannot
+   * restore, so this is the one place where the reader confirms first. The target is the
+   * whole `FileChange` and not a path, because the card's wording depends on the status
+   * letter: a discard deletes an untracked file and restores a modified one.
    */
   const requestDiscard = useCallback(
     (file: FileChange) => setDiscardTarget(file),
@@ -189,9 +189,9 @@ export function useWorkingCopy(
         { paths: [path] },
         {
           modelFrom: data => data.model,
-          // A discard is exactly what a stale list gets refused for, and the refusal names a
-          // path the reader can no longer see. Re-reading turns that into a list they can act
-          // on again.
+          // The host refuses a discard from a stale list, and the refusal names a path that
+          // the reader can no longer see. A re-read gives them a list that they can act on
+          // again.
           reloadOnError: true,
           onSuccess: data => {
             showMessage(

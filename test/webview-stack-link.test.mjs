@@ -1,8 +1,8 @@
 /**
  * What the message says after a stack's pull requests are linked on GitHub.
  *
- * The four kinds are four different things that happened on GitHub, and a reader who clicked
- * Link stack has no other place to learn which one it was.
+ * The four kinds are four different outcomes on GitHub, and a reader who clicked Link stack
+ * has no other place to learn which one happened.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";

@@ -1,8 +1,8 @@
 /**
- * absorb — fold working-copy changes into the stack commits they belong to.
+ * Absorb folds working-copy changes into the stack commits that they belong to.
  *
- * `absorbAnalysis` decides *where* each hunk goes; this module gets the data in
- * and the result out. Three jobs:
+ * `absorbPlacement` works out where each hunk goes. This module reads the data and writes the
+ * result, in the following three steps:
  *
  *   1. Read each changed file's content at every stack commit, in one
  *      `cat-file --batch` rather than a `git show` per revision.
@@ -10,14 +10,15 @@
  *      every commit above the stack that the rebuild moves.
  *   3. Rebuild the stack with `commit-tree` and move the refs atomically.
  *
- * Step 3 cannot conflict, which is the whole point. Because the new content is
- * computed per commit rather than replayed as a patch, rewriting an ancestor is a
- * pure object-graph operation — no checkout, no merge, no rebase. Ports that emit
- * `fixup!` commits and defer to `rebase --autosquash` give this up: a
- * misattributed hunk becomes a rebase conflict instead of a wrong-but-clean
- * result the user can inspect and undo. The one merge absorb does, carrying a
- * change up through commits above the stack, runs in step 2, so absorb declines
- * a file it cannot carry cleanly before it writes anything.
+ * Step 3 cannot conflict, and absorb is built this way for that reason. Absorb computes each
+ * commit's new content and does not replay a patch, so rewriting an ancestor only writes
+ * objects. It needs no checkout, no merge, and no rebase. Ports that emit `fixup!` commits and
+ * defer to `rebase --autosquash` lose this property. There, a misattributed hunk becomes a
+ * rebase conflict. Here, it becomes a wrong but clean result that the user can inspect and undo.
+ *
+ * Absorb does run one merge, which carries a change up through the commits above the stack.
+ * That merge runs in step 2, so absorb declines a file that it cannot carry cleanly before it
+ * writes anything.
  *
  * Nothing writes the working copy. Hunks that absorb could not place stay exactly
  * where they are, and the tally reports them, so a re-run is safe.
@@ -69,9 +70,9 @@ export type AbsorbResult = {
 /**
  * Work out where every uncommitted change belongs, without touching anything.
  *
- * Only tracked, modified, text files take part. Additions, deletions, renames,
- * binaries, and symlinks are skipped — absorb operates on line ownership, which
- * none of those have in a useful form. Absorb proper skips them too.
+ * Only tracked, modified, text files take part. Absorb places a change by the ownership of its
+ * lines, and an addition, a deletion, a rename, a binary, or a symlink has no line ownership in
+ * a useful form. Sapling's absorb skips them too.
  */
 export async function planAbsorb(
   git: GitRunner,
@@ -80,8 +81,8 @@ export async function planAbsorb(
 ): Promise<AbsorbPlan> {
   const stack = stackFor(snapshot, targetSha);
   if (!stack.length) {
-    // Almost always trunk is checked out: absorb walks down from HEAD, so no local
-    // commit lies beneath it. Name the branch to switch to.
+    // The usual cause is that trunk is checked out. Absorb walks down from HEAD, so it finds
+    // no local commit below trunk. The message names the branches to switch to.
     const candidates = snapshot.commits
       .flatMap(commit => commit.branches)
       .slice(0, 3);
@@ -179,7 +180,7 @@ function recordContents(
   fixups: Fixup[],
   path: string
 ): void {
-  // Index 0 is the immutable base; only stack commits are rewritten.
+  // Index 0 is the base, which never changes. Absorb rewrites only stack commits.
   file.owners.forEach((sha, index) => {
     const owner = index + 1;
     const targeted = fixups.filter(fixup => fixup.owner === owner).length;
@@ -204,7 +205,7 @@ function recordContents(
   });
 }
 
-/** A commit above the stack, and the stack commit its first parents lead down to. */
+/** A commit above the stack, and the stack commit that its first parents lead down to. */
 type CommitAbove = {
   commit: RawCommit;
   fork: string;
@@ -216,12 +217,13 @@ type CommitAbove = {
  *
  * `rebuildStack` recreates each of them on its rewritten parent, and keeps its old tree unless
  * absorb hands it a new one. A kept old tree would put the absorbed lines back as they were, so the
- * change would reach the commit it was absorbed into and be undone one commit up.
+ * change would reach the commit that it was absorbed into and be undone one commit up.
  */
 function commitsAbove(snapshot: RawData, stack: RawCommit[]): CommitAbove[] {
   const onStack = new Set(stack.map(commit => commit.sha));
   const bySha = new Map(snapshot.commits.map(commit => [commit.sha, commit]));
-  // Memoised, so each commit's first parents are walked once however many branches share them.
+  // Memoised, so the walk visits each commit's first parents once, however many branches share
+  // them.
   const forkOf = new Map<string, string | null>();
   const findFork = (start: RawCommit): string | null => {
     const walked: string[] = [];
@@ -264,7 +266,7 @@ function carryAbove(
   contents: string[][],
   above: CommitAbove[]
 ): Map<string, string> | { reason: string } {
-  // Revision 0 is the base, so a stack commit's revision sits one past its position.
+  // Revision 0 is the base, so a stack commit's revision is one past its position.
   const revisionOf = new Map(file.owners.map((sha, index) => [sha, index + 1]));
   const carried = new Map<string, string>();
   for (const { commit, fork } of above) {
@@ -340,9 +342,9 @@ export async function applyAbsorb(
   );
   const rewritten = await rebuildStack(git, snapshot, { treeBySha });
 
-  // Drop the absorbed changes from the working copy by checking out the new
-  // content for the touched paths. Their content now lives in the commits, so
-  // leaving them modified would show the same change twice.
+  // Drop the absorbed changes from the working copy by checking out the new content for the
+  // touched paths. The commits now hold that content, so leaving the paths modified would show
+  // the same change twice.
   await refreshAbsorbedPaths(git, plan);
 
   return { outcomes: plan.outcomes, rewritten, appliedHunks, skippedHunks };
@@ -358,7 +360,7 @@ async function writeTree(
   await git.run(["read-tree", sha], { env: environment });
   for (const [path, content] of perPath) {
     const blob = await writeBlob(git, content);
-    // Keep the existing mode so an executable bit survives absorb.
+    // Keep the existing mode, so an executable file stays executable after absorb.
     await stageBlob(git, environment, {
       path,
       mode: await fileMode(git, sha, path),
@@ -371,9 +373,9 @@ async function writeTree(
 /**
  * Bring the working copy in line for fully absorbed files.
  *
- * A file whose every hunk was absorbed now matches its commit, so checking it out
- * clears the modification. A file with leftovers is left alone — overwriting it
- * would discard the changes absorb declined to place.
+ * A file whose every hunk was absorbed now matches its commit, so checking it out clears the
+ * modification. A file with leftover hunks stays as it is, because overwriting it would discard
+ * the changes that absorb declined to place.
  */
 async function refreshAbsorbedPaths(
   git: GitRunner,
@@ -400,8 +402,8 @@ type FileHistory = {
 /**
  * Read one file at the base and at every stack commit.
  *
- * `cat-file --batch` streams every blob through a single process; a `git show`
- * per revision would dominate the runtime on a deep stack.
+ * `cat-file --batch` streams every blob through a single process. A `git show` per revision
+ * would take most of the runtime on a deep stack.
  */
 async function readFileHistory(
   git: GitRunner,
@@ -443,7 +445,7 @@ async function readFileHistory(
   };
 }
 
-/** The file as it is on disk — absorb folds in what the user actually has. */
+/** The file as it is on disk, because absorb folds in what the user has there. */
 async function readWorkingCopy(
   git: GitRunner,
   path: string
@@ -478,10 +480,10 @@ function join(lines: string[]): string {
 }
 
 /**
- * The commits absorb may rewrite: the local stack, oldest first.
+ * The commits that absorb may rewrite: the local stack, oldest first.
  *
- * With no target this is everything reachable from HEAD that is not on trunk —
- * the same set the graph draws. With a target, only that commit and its
+ * With no target, the stack is everything reachable from HEAD that is not on trunk, which is
+ * the same set that the graph draws. With a target, the stack is only that commit and its
  * ancestors within the stack, so "absorb into this commit and below" is possible.
  */
 function stackFor(snapshot: RawData, targetSha?: string): RawCommit[] {
@@ -490,8 +492,8 @@ function stackFor(snapshot: RawData, targetSha?: string): RawCommit[] {
   let current = bySha.get(targetSha ?? snapshot.headSha);
   while (current) {
     headChain.push(current);
-    // A root commit has no parents, which ends the walk — the same outcome as a
-    // parent outside the stack, since neither is in the map.
+    // A root commit has no parents, which ends the walk. A parent outside the stack ends it
+    // the same way, because the map holds neither.
     const parent = current.parents[0];
     current = parent === undefined ? undefined : bySha.get(parent);
   }

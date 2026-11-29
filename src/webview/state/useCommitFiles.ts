@@ -1,12 +1,12 @@
 /**
  * What a commit changed, and every way of looking at it: the panel's file list, one file's
- * diff, the file as it is now, and the whole-commit diff overlay. The working copy's own changes
- * travel the same paths, one read and one opener apart.
+ * diff, the file as it is now, and the whole-commit diff overlay. The working copy's own
+ * changes use the same code, with a read and an opener of their own.
  *
- * Reads only — nothing here changes the repository, which is why it is separate from the action
- * hooks. The host decides how a diff opens: VS Code has a diff editor, the web host has none,
- * so a refusal falls back to the overlay scoped to one file. That keeps the button meaningful
- * in both hosts rather than disabled in one.
+ * The hook only reads. Nothing here changes the repository, so the hook is separate from the
+ * action hooks. The host chooses how a diff opens: VS Code has a diff editor, and the web
+ * host has none. So when the host refuses, the diff opens in the overlay, scoped to one file.
+ * The button then works in both hosts and is not disabled in one.
  */
 import type { CommitDiff } from "#git/diff";
 import type { FileChange } from "#git/snapshot";
@@ -26,13 +26,14 @@ export function useCommitFiles(smartlog: Smartlog) {
   /**
    * The files of whichever commit is selected.
    *
-   * `current` discards a response whose selection has moved on, so a slow read for one commit
-   * cannot land in the panel of another — the reason this is not simply awaited at the click.
+   * `current` discards a response when the selection has changed since the request, so a
+   * slow read for one commit cannot fill the panel of another. That is why the click does not
+   * simply await the read.
    *
-   * The lint rule objects to the `setFiles` below because a state write in an effect is
-   * usually derived state that wants computing in the render instead. This is not that: it is
-   * a request to the host keyed on a prop, and the "loading" write is what puts the panel in
-   * that state while the round trip is in flight.
+   * The lint rule flags the `setFiles` below, because a state write in an effect is usually
+   * derived state that the render should compute. This write is different: the effect sends a
+   * request to the host that is keyed on a prop, and the "loading" write puts the panel in
+   * that state while the request is pending.
    */
   useEffect(() => {
     if (!selectedSha) {
@@ -56,8 +57,8 @@ export function useCommitFiles(smartlog: Smartlog) {
     };
   }, [selectedSha]);
 
-  // What the overlay was last opened on when it shows the uncommitted changes, and null
-  // otherwise, so a refresh knows whether there is anything to read again.
+  // The scope that the overlay was last opened on while it shows the uncommitted changes,
+  // and null otherwise. A refresh reads it to find whether it has anything to read again.
   const workingCopyScope = useRef<{ onlyPath: string | null } | null>(null);
 
   const closeChanges = useCallback(() => {
@@ -66,9 +67,10 @@ export function useCommitFiles(smartlog: Smartlog) {
   }, []);
 
   /**
-   * The checked-out commit's whole diff goes to the host first, whose multi-diff editor keeps
-   * the files editable; a refusal, from the web host or a HEAD that moved, lands in the overlay.
-   * A scoped read is itself the fallback of a refused `openDiff`, so it skips the host.
+   * The checked-out commit's whole diff goes to the host first, because the host's
+   * multi-diff editor keeps the files editable. When the host refuses, as the web host does
+   * and as any host does once HEAD has moved, the diff opens in the overlay. A scoped read is
+   * itself the fallback of a refused `openDiff`, so it skips the host.
    */
   const showChanges = useCallback(
     async (sha: string, onlyPath: string | null = null) => {
@@ -94,8 +96,9 @@ export function useCommitFiles(smartlog: Smartlog) {
       setChanges({
         state: "ready",
         title,
-        // The sha rides along because a file the viewer can draw rather than diff — an
-        // image — has to fetch its own blobs, and the diff alone does not say where from.
+        // The state includes the sha, because a file that the viewer draws and does not
+        // diff, such as an image, has to fetch its own blobs. The diff alone does not say
+        // where from.
         sha,
         files: onlyPath ? all.filter(file => file.path === onlyPath) : all,
       });
@@ -104,10 +107,10 @@ export function useCommitFiles(smartlog: Smartlog) {
   );
 
   /**
-   * The same read for the changes no commit holds: the working copy against HEAD, staged changes
-   * included. `onlyPath` scopes the read rather than filtering its answer, unlike `showChanges`
-   * above — an untracked file is read from disk to be shown, so asking for one row must not read
-   * every other one first.
+   * The same read for the changes that no commit holds: the working copy against HEAD, staged
+   * changes included. `onlyPath` scopes the read itself, where `showChanges` above filters
+   * the response. The host reads an untracked file from disk to show it, so a request for one
+   * row must not read every other row first.
    */
   const showWorkingCopyChanges = useCallback(
     async (onlyPath: string | null = null, quiet = false) => {
@@ -122,7 +125,8 @@ export function useCommitFiles(smartlog: Smartlog) {
         "workingCopyDiff",
         onlyPath ? { path: onlyPath } : {}
       );
-      // The reader may have closed the overlay, or opened a commit's, while this was in flight.
+      // The reader may have closed the overlay, or opened a commit's, while this request was
+      // pending.
       if (workingCopyScope.current?.onlyPath !== onlyPath) {
         return;
       }
@@ -130,8 +134,8 @@ export function useCommitFiles(smartlog: Smartlog) {
         setChanges({ state: "error", title, error: response.error });
         return;
       }
-      // Null where a commit's read carries a sha, which is what tells an image to fetch its
-      // after side from disk.
+      // Null where a commit's read has a sha. The null tells an image to fetch its after
+      // side from disk.
       setChanges({
         state: "ready",
         title,
@@ -143,8 +147,8 @@ export function useCommitFiles(smartlog: Smartlog) {
   );
 
   /**
-   * Reads the uncommitted changes again when the overlay shows them, without the loading state
-   * in between, so a file whose choice was reset redraws in place rather than scrolling away.
+   * Reads the uncommitted changes again when the overlay shows them. The read skips the
+   * loading state, so a file whose choice was reset redraws in place and does not scroll away.
    */
   const refreshWorkingCopyChanges = useCallback(() => {
     const scope = workingCopyScope.current;
@@ -155,7 +159,7 @@ export function useCommitFiles(smartlog: Smartlog) {
 
   /**
    * `background` asks the host for a tab that does not take focus, which is what a
-   * modifier-click means; the web host has no tabs and ignores it.
+   * modifier-click means. The web host has no tabs and ignores it.
    */
   const openFileDiff = useCallback(
     async (sha: string, file: FileChange, background = false) => {
@@ -174,9 +178,9 @@ export function useCommitFiles(smartlog: Smartlog) {
   );
 
   /**
-   * One uncommitted change in the diff editor: HEAD's version against the file on disk. No sha
-   * in the request is what says so, and the web host — which has no diff editor at all — falls
-   * back to the overlay scoped to this file, exactly as a commit's diff does.
+   * One uncommitted change in the diff editor: HEAD's version against the file on disk. A
+   * request with no sha means the working copy. The web host has no diff editor at all, so it
+   * falls back to the overlay scoped to this file, exactly as a commit's diff does.
    */
   const openWorkingCopyDiff = useCallback(
     async (file: FileChange, background = false) => {
@@ -207,11 +211,11 @@ export function useCommitFiles(smartlog: Smartlog) {
   /**
    * Open every file of the commit whose list is on screen, in the order the list shows them.
    *
-   * The paths ride along instead of the host re-reading the commit, so the tabs are exactly the
-   * rows the reader was looking at — a refresh between the read and the click would otherwise
-   * open a different set from the one they clicked on. One request rather than one per file,
-   * because the host opens them in sequence and a race between requests would scramble the tab
-   * order.
+   * The request sends the paths, and the host does not read the commit again. So the tabs
+   * are exactly the rows that the reader was looking at. Otherwise a refresh between the read
+   * and the click would open a different set from the one they clicked on. The hook sends one
+   * request and not one per file, because the host opens the files in sequence, and a race
+   * between requests would scramble the tab order.
    */
   const openAllFiles = useCallback(
     (sha: string) => {

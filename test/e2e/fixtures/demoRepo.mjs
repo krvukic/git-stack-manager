@@ -1,18 +1,17 @@
 /**
  * Per-test demo repository and web server.
  *
- * Every test gets its own working copy, because the operations under test rewrite
- * history. Generating the fixture from scratch each time costs ~330ms of git
- * subprocesses, so `globalSetup` builds one template and each test copies it —
- * a 1.2MB directory copy, roughly a hundred times cheaper. The copy carries the
- * template's absolute origin URL, so the remote is repointed at the new clone.
+ * Every test gets its own working copy, because the operations under test rewrite history.
+ * Generating the fixture from scratch each time costs ~330ms of git subprocesses. So
+ * `globalSetup` builds one template and each test copies it, a 1.2MB directory copy that is
+ * roughly a hundred times cheaper. The copy carries the template's absolute origin URL, so the
+ * fixture points the remote at the new copy.
  *
- * The server is the same `out/hosts/server.js` that `just web` runs, one per test
- * on its own port. Its environment is pinned so history rewrites produce the same
- * shas on every machine: `GIT_COMMITTER_DATE` and `GIT_AUTHOR_DATE` fix the two
- * fields git would otherwise stamp with the current time, and the neutralised git
- * config keeps a developer's `commit.gpgsign`, `rebase.autosquash`, or custom
- * mergetool out of the result.
+ * The server is the same `out/hosts/server.js` that `just web` runs, one per test on its own
+ * port. Its environment is pinned so that history rewrites produce the same shas on every
+ * machine. `GIT_COMMITTER_DATE` and `GIT_AUTHOR_DATE` fix the two fields that git would
+ * otherwise stamp with the current time. The empty git config keeps a developer's
+ * `commit.gpgsign`, `rebase.autosquash`, or custom mergetool out of the result.
  */
 import { execFile, spawn } from "node:child_process";
 import {
@@ -40,23 +39,24 @@ const REPOSITORY_ROOT = resolve(
 );
 
 /**
- * Fixed identity and clock for anything the server commits. The demo generator
- * uses the same author identity, so a rewritten commit keeps reading as "mine".
+ * Fixed identity and clock for anything that the server commits. The demo generator uses the
+ * same author identity, so a rewritten commit still counts as "mine".
  */
 const DETERMINISTIC_GIT_ENVIRONMENT = {
   GIT_COMMITTER_NAME: "Test Dev",
   GIT_COMMITTER_EMAIL: "dev@example.com",
   GIT_COMMITTER_DATE: "1700009999 +0000",
   /**
-   * The author date, pinned for the same reason as the committer date above.
+   * The author date, pinned like the committer date. The file header gives the reason.
    *
    * A history *rewrite* carries the original author date across, so the two commands that
-   * do it need nothing here. A brand-new commit does not: `git commit` stamps the wall
-   * clock, which changes both the sha and the date the commit panel prints. The
-   * `after-commit` baseline recorded those, so it matched only for as long as the wall
-   * clock stayed near the moment it was recorded and then drifted — 900-odd pixels against
-   * a ~800-pixel threshold, so it passed or failed on the luck of which sha git produced.
-   * A different value from the committer date, so a test that mixes them up shows it.
+   * rewrite need nothing here. A brand-new commit has no author date to carry. `git commit`
+   * stamps the wall clock, which changes both the sha and the date that the commit panel
+   * prints. The `after-commit` baseline recorded both. It matched only while the wall clock
+   * stayed near the moment of recording, and then it drifted. The drift was 900-odd pixels
+   * against a ~800-pixel threshold, so the test passed or failed by chance, on whichever sha
+   * git produced. The value differs from the committer date, so a mix-up of the two is visible
+   * in a test.
    */
   GIT_AUTHOR_DATE: "1700009998 +0000",
   // An empty config file, not a missing one: git rejects an unreadable path.
@@ -98,10 +98,10 @@ function execGit(cwd, args) {
 /**
  * Run git in the working copy, retrying while the index is locked.
  *
- * `git status` takes `index.lock` to refresh the index, so a test's own
- * `git checkout` can collide with a read the server started a millisecond
- * earlier — the first paint, or a Refresh the test just clicked. Waiting is what
- * a person would do; failing here would report contention as a product bug.
+ * `git status` takes `index.lock` to refresh the index. So a test's own `git checkout` can
+ * collide with a read that the server started a millisecond earlier, such as the first paint
+ * or a Refresh that the test just clicked. A person would wait, so this waits too. A failure
+ * here would report contention as a product bug.
  *
  * @param {string} cwd
  * @param {string[]} args
@@ -126,10 +126,10 @@ async function runGit(cwd, args, attemptsLeft = 40) {
 /**
  * Ask the kernel for an unused port, then release it for the server to claim.
  *
- * Inherently racy: between the close and the server's bind, another worker can be
- * handed the same port — which is why `serveRepository` retries on EADDRINUSE
- * rather than treating a lost race as a failure. There is no way to hand a bound
- * socket to a child process here, since the server opens its own listener.
+ * The hand-over is racy. Between the close and the server's bind, the kernel can give another
+ * worker the same port. That is why `serveRepository` retries on EADDRINUSE and does not treat
+ * a lost race as a failure. This function cannot hand a bound socket to the child process,
+ * because the server opens its own listener.
  *
  * @returns {Promise<number>}
  */
@@ -147,12 +147,11 @@ function reserveFreePort() {
 }
 
 /**
- * Spawn the web host the UI is served from, and resolve once it is listening.
+ * Spawn the web host that serves the UI, and resolve once it is listening.
  *
- * Readiness comes from the line the server prints rather than from a fixed sleep,
- * and a premature exit rejects with everything the process wrote — a compile that
- * never ran, or a port that was taken, then reads as itself instead of as a
- * timeout twenty seconds later.
+ * Readiness comes from the line that the server prints, not from a fixed sleep. An early exit
+ * rejects with everything that the process wrote. So a compile that never ran, or a port that
+ * was taken, fails with its own error and not as a timeout twenty seconds later.
  *
  * @param {string} repository
  * @param {number} port
@@ -199,7 +198,7 @@ function startServer(repository, port, extraEnvironment = {}) {
     };
     child.stdout.on("data", collect);
     child.stderr.on("data", collect);
-    // Only an exit *before* readiness is a failure; the kill below is expected.
+    // Only an exit *before* readiness is a failure. The fixture's own kill is expected.
     child.on("exit", code =>
       settle(() =>
         reject(
@@ -214,13 +213,12 @@ function startServer(repository, port, extraEnvironment = {}) {
 /**
  * Serve `repository`, retrying on a lost port race.
  *
- * Workers run in parallel, so two can be handed the same just-freed port and the
- * loser exits with EADDRINUSE. Asking for another port is the fix; without it a
- * clean suite fails a random test every few runs.
+ * Workers run in parallel, so the kernel can give two of them the same just-freed port, and
+ * the server that binds second exits with EADDRINUSE. The fix is to ask for another port.
+ * Without the retry, a clean suite fails a random test every few runs.
  *
- * Exported for `scripts/screenshot.mjs`, which frames the README picture against
- * this same fixture so the picture cannot show a state the product stopped
- * producing.
+ * Exported for `scripts/screenshot.mjs`, which takes the README picture against this same
+ * fixture, so the picture cannot show a state that the product no longer produces.
  *
  * @param {string} repository
  * @param {NodeJS.ProcessEnv} [environment]
@@ -251,13 +249,12 @@ export async function serveRepository(
 /**
  * Wait until the page has finished painting and will not re-render on its own.
  *
- * Loading takes two renders, not one: the first paints the model, then the pull
- * request fetch lands and `render()` rebuilds the tree from scratch. Every row and
- * button is a fresh element afterwards, so clicking one located before that second
- * render dispatches the event into a detached node and nothing happens — which
- * showed up as the absorb preview silently staying empty in roughly one run in
- * eight. `#tree .row` alone does not distinguish the two paints; the button the
- * fetch re-enables does.
+ * Loading takes two renders, not one. The first paints the model. Then the pull request fetch
+ * arrives and `render()` rebuilds the tree from scratch. Every row and button is a new element
+ * afterwards, so a click on one that was located before that second render goes to a detached
+ * node and does nothing. That showed up as an absorb preview that stayed empty, with no
+ * error, in roughly one run in eight. `#tree .row` alone does not distinguish the two paints,
+ * but the button that the fetch re-enables does.
  *
  * @param {import("@playwright/test").Page} page
  */
@@ -267,12 +264,12 @@ async function settle(page) {
 }
 
 /**
- * What the page is showing about work in flight, read while it is still open.
+ * What the page shows about work that has not finished, read while the page is still open.
  *
- * A gerund label — "Continuing…", "Committing…" — is a button whose busy flag is still set,
- * so a set of them is the whole of "some action never finished". Reading them here rather
- * than in `assertNothingLeftBehind` is what lets the server be stopped before git is asked
- * anything, so no read of the extension's can race the checks.
+ * A gerund label, such as "Continuing…" or "Committing…", is on a button whose busy flag is
+ * still set. So the set of those labels lists every action that never finished. This function
+ * reads the labels, and `assertNothingLeftBehind` does not, so that the fixture can stop the
+ * server before it asks git anything. No read by the server can then race the checks.
  *
  * @param {import("@playwright/test").Page} page
  */
@@ -285,17 +282,18 @@ async function readWorkInFlight(page) {
 }
 
 /**
- * What no test may leave behind, whatever it drove.
+ * Assert that a test left nothing behind, whatever it drove.
  *
- * Each operation plants scratch state — marker refs under `refs/heads/gsm-rebase`, a plan
- * file and scratch index files in the git directory — and removes it in a `finally`. Every
- * suite drives its own operation and checks its own result, so a leak survives as long as the
- * failure it causes is in *another* test: a marker left on abandoned history sends the next
- * rebase's chains back onto it. Sweeping here turns all of them into detectors.
+ * Each operation creates scratch state and removes it in a `finally`: marker refs under
+ * `refs/heads/gsm-rebase`, a plan file, and scratch index files in the git directory. Every
+ * suite drives its own operation and checks its own result. So a leak goes unnoticed for as
+ * long as the failure that it causes is in *another* test. A marker left on abandoned
+ * history, for example, sends the next rebase's chains back onto that history. This check
+ * runs after every test, so every test detects a leak.
  *
  * A rebase stopped on a conflict is the one state that keeps its scratch state, because the
- * operation is still running — and the UI has to be showing that, which is what pairs the
- * banner with git's own view.
+ * operation is still running. The UI has to show that state, so this function asserts that
+ * the banner and git's own view agree.
  *
  * @param {DemoRepository} repository
  * @param {Awaited<ReturnType<typeof readWorkInFlight>>} shown
@@ -322,10 +320,10 @@ async function assertNothingLeftBehind(repository, shown) {
     scratch: readdirSync(gitDirectory).filter(entry =>
       entry.startsWith("gsm-")
     ),
-    // Every rewrite stages into a scratch index, and the one command that stages for real —
-    // commit — commits in the same breath. No test stages anything, so an entry here is an
-    // operation that stopped between `git add` and its commit and left the reader's index
-    // holding changes they never staged.
+    // Every rewrite stages into a scratch index. Commit is the one command that stages in the
+    // real index, and it commits in the same step. No test stages anything, so an entry here
+    // means that an operation stopped between `git add` and its commit. The reader's index
+    // then holds changes that they never staged.
     staged: await repository.git(["diff", "--cached", "--name-only"]),
   }).toEqual({ markers: "", scratch: [], staged: "" });
 }
@@ -333,10 +331,10 @@ async function assertNothingLeftBehind(repository, shown) {
 /**
  * Everything an interaction could change, in one value.
  *
- * Read before and after a gesture that must change nothing: refs and HEAD cover a rewrite or
- * a checkout, the branch name covers a detach that moved no commit, and the porcelain status
- * covers the working copy. One value rather than four assertions, so a difference reports
- * itself — `toEqual` prints which field moved.
+ * Read it before and after a gesture that must change nothing. Refs and HEAD cover a rewrite
+ * or a checkout, the branch name covers a detach that moved no commit, and the porcelain
+ * status covers the working copy. It is one value and not four assertions, so `toEqual`
+ * prints which field changed.
  *
  * @param {DemoRepository} repository
  */
@@ -358,33 +356,32 @@ export async function stateOf(repository) {
 /**
  * Canned pull request statuses, one record per pull request, newest first.
  *
- * The demo repository's origin is a local bare repository, so nothing here can come
- * from GitHub — which is why every `.prbadge` variant renders in this demo and nowhere
- * else. `checksState` is GitHub's own rollup enum (`SUCCESS` | `FAILURE` | `PENDING`, or
- * absent when nothing ran) — the same shape `Commit.statusCheckRollup.state` answers with
- * in the real API, which `#github/pullRequests` reads directly.
+ * The demo repository's origin is a local bare repository, so nothing here can come from
+ * GitHub, which is why every `.prbadge` variant renders in this demo and nowhere else.
+ * `checksState` is GitHub's own rollup enum: `SUCCESS`, `FAILURE`, `PENDING`, or absent when
+ * nothing ran. `Commit.statusCheckRollup.state` has the same shape in the real API, and
+ * `#github/pullRequests` reads it directly.
  *
- * Branch name is the only key, so the demo generator stays free to add and remove
- * branches: a record whose branch is gone is never looked up, and a branch with no
- * record keeps a bare sync badge. #189 below names a branch the demo has never
- * produced, so that tolerance is asserted rather than assumed. escape-html,
- * mask-utils and redact-utils are absent on purpose — `submit.spec.mjs` drives those
- * down the "open a new pull request" path, and an open record would send them to
- * `gh pr edit` instead.
+ * The branch name is the only key, so the demo generator can add and remove branches freely.
+ * Nothing looks up a record whose branch is gone, and a branch with no record keeps a bare
+ * sync badge. #189 below names a branch that the demo has never produced, so the suite
+ * exercises that tolerance and does not assume it. escape-html, mask-utils, and redact-utils
+ * have no record on purpose. `submit.spec.mjs` submits those branches to open new pull
+ * requests, and an open record would send them to `gh pr edit` instead.
  *
- * The order pins `preferPullRequest`, which resolves a branch that has carried
- * several pull requests over time. case-utils lists its closed #204 before its open
- * #198, so taking the first match shows the wrong one; fix-slugify-unicode lists its
- * merged #142 before its closed #118, so taking the last match does too.
+ * The order tests `preferPullRequest`, which chooses among the pull requests that one branch
+ * has had over time. case-utils lists its closed #204 before its open #198, so taking the
+ * first match shows the wrong one. fix-slugify-unicode lists its merged #142 before its closed
+ * #118, so taking the last match shows the wrong one too.
  *
- * The demo pushes only four branches, and the variants outnumber them, so the two
- * closed records sit on branches that have no upstream. That pairing is not a
- * contrived one: closing a pull request and pruning the remote branch leaves exactly
- * a local branch with no upstream and a closed pull request still bearing its name.
+ * The demo pushes only four branches, and the variants outnumber them, so the two closed
+ * records are on branches that have no upstream. That pairing happens in real use. Closing a
+ * pull request and pruning the remote branch leaves a local branch with no upstream, and a
+ * closed pull request that still has its name.
  */
 /**
- * Stands for the commit origin holds for the record's branch, which the stand-in `gh` reads
- * when it answers. A literal sha would pin the demo generator's output, and resolving it per
+ * Stands for the commit that origin holds for the record's branch. The stand-in `gh` resolves
+ * it on each call. A literal sha would pin the demo generator's output, and resolving it per
  * call lets a test move the branch to what was pushed.
  */
 const PUSHED_TIP = "<pushed tip>";
@@ -466,7 +463,7 @@ const CANNED_PULL_REQUESTS = [
     baseRefName: "pad-utils",
     reviewDecision: null,
     // Every check on this pull request was cancelled, and GitHub's own rollup counts a
-    // cancelled check as a failure rather than as nothing having run.
+    // cancelled check as a failure, not as a check that never ran.
     checksState: "FAILURE",
   },
   {
@@ -475,8 +472,8 @@ const CANNED_PULL_REQUESTS = [
     isDraft: false,
     title: "feat: add words",
     url: "https://github.com/example/strkit/pull/189",
-    // Deleted after merging, which is the ordinary end of a pull request's life and
-    // the state a stale record has to survive.
+    // The branch was deleted after the merge, which is how most pull requests end. The lookup
+    // has to tolerate the stale record that the deletion leaves.
     headRefName: "add-words",
     baseRefName: "main",
     reviewDecision: "APPROVED",
@@ -510,35 +507,35 @@ const CANNED_PULL_REQUESTS = [
 ];
 
 /**
- * Install a stand-in `gh` in `directory` and answer how to reach it.
+ * Install a stand-in `gh` in `directory`, and return how to reach it.
  *
- * Exported so `just demo` can install the same stand-in it does here: the demo's
- * origin is a local bare repository, so a real `gh pr list` there reports "no GitHub
- * remote" and a person clicking through the demo never sees a pull request badge.
- * Putting this directory first on PATH is the whole of that fix, and it needs no
- * production code — nothing in `src/` refers to a stand-in, and a shim that only a
- * recipe's own process can see cannot reach a real repository.
+ * Exported so that `just demo` can install the same stand-in. The demo's origin is a local
+ * bare repository, so a real `gh pr list` there reports "no GitHub remote", and a person who
+ * clicks through the demo never sees a pull request badge. The whole fix is to put this
+ * directory first on PATH, and it needs no production code. Nothing in `src/` refers to a
+ * stand-in, and a shim that only a recipe's own process can see cannot reach a real
+ * repository.
  *
- * Two lookups reach `gh api graphql`, each with its own aliases. Submit asks for every
- * layer's pull requests by name, aliased `l{index}`, in one query. The badge fetch asks for
- * every branch twice over — by name and by tip commit, aliased `n{index}`/`c{index}` — in one
- * query per batch. `#github/submit` and `#github/pullRequests` build and parse those queries,
- * so this reads them back with a regex rather than a GraphQL parser.
+ * Two lookups reach `gh api graphql`, each with its own aliases. Submit asks for every layer's
+ * pull requests by name, aliased `l{index}`, in one query. The badge fetch asks for every
+ * branch twice, by name and by tip commit, aliased `n{index}` and `c{index}`, in one query per
+ * batch. `#github/submit` and `#github/pullRequests` build and parse those queries, so the
+ * stand-in reads them back with a regex and not a GraphQL parser.
  *
- * Every canned record's `headRefOid` is resolved here, against the demo repository's
- * actual local branch tips, rather than hardcoded: a literal sha would drift the moment
- * the demo generator changed anything upstream of that commit. `PUSHED_TIP` is the
- * exception, resolved against the *remote* branch instead, for a record whose local tip
- * has moved past what was pushed — found only by the name lookup, since a lookup by commit
- * cannot find a pull request at a commit the branch has moved past.
+ * The stand-in resolves every canned record's `headRefOid` against the demo repository's
+ * actual local branch tips. A hardcoded sha would go stale the moment the demo generator
+ * changed anything upstream of that commit. `PUSHED_TIP` is the exception. The stand-in
+ * resolves it against the *remote* branch, for a record whose local tip has moved past what
+ * was pushed. Only the name lookup finds such a record, because a lookup by commit cannot find
+ * a pull request at a commit that the branch has moved past.
  *
  * @param {string} directory
  */
 export function writeStandInGitHub(directory) {
-  // Each invocation is its own `gh` process, and a fetch's batches — or a submit
-  // running alongside a background refresh — can have two invocations writing at
-  // once. One file per call, rather than one shared file appended by many
-  // processes, needs no atomic-append guarantee from the filesystem underneath.
+  // Each invocation is its own `gh` process. A fetch's batches, or a submit that runs beside
+  // a background refresh, can have two invocations writing at once. One file per call needs no
+  // atomic-append guarantee from the filesystem, which one shared file appended by many
+  // processes would need.
   const logDirectory = join(directory, "calls");
   mkdirSync(logDirectory, { recursive: true });
   writeFileSync(
@@ -601,7 +598,7 @@ function nodeFrom(pullRequest) {
     headRefOid: pullRequest.headRefOid,
     reviewDecision: pullRequest.reviewDecision,
     stackEntry: pullRequest.stackEntry ?? null,
-    // The by-name lookup reads checks from here, the pull request's own head rollup; the
+    // The by-name lookup reads checks from here, the pull request's own head rollup. The
     // by-commit lookup reads the same rollup off the commit object directly, in
     // \`answerGraphql\` below.
     commits: {
@@ -679,14 +676,14 @@ function answerGraphql() {
  */
 
 /**
- * `demoRepository` exposes the working copy so a test can set up state git owns
- * (a dirty file, a checked-out branch) before driving the UI, and `smartlog`
- * opens the served page. `reopen` re-enters after changing something git owns.
+ * `demoRepository` exposes the working copy, so a test can set up state that git owns (a dirty
+ * file, a checked-out branch) before it drives the UI. `smartlog` opens the served page.
+ * `reopen` reloads the page after a test changes something that git owns.
  *
- * The `Fixtures` annotation is what lets a spec destructure these names. Playwright
- * infers nothing from the object literal, so without it every `{ smartlog }` reads
- * as a property missing from `PlaywrightTestArgs` — 124 errors across the suite from
- * this one call.
+ * The `Fixtures` annotation lets a spec destructure these names. Playwright infers nothing
+ * from the object literal, so without the annotation the type checker reports every
+ * `{ smartlog }` as a property missing from `PlaywrightTestArgs`. That was 124 errors across
+ * the suite from this one call.
  *
  * @type {import("@playwright/test").TestType<
  *   import("@playwright/test").PlaywrightTestArgs &
@@ -705,8 +702,8 @@ export const test = base.extend({
     const root = join(testInfo.outputDir, "demo");
     cpSync(template, root, { recursive: true });
     const work = join(root, "work");
-    // The copy inherited the template's origin path; point it at this copy's own
-    // bare remote so pushes and fetches stay inside the test's directory.
+    // The copy inherited the template's origin path. Point origin at this copy's own bare
+    // remote, so that pushes and fetches stay inside the test's directory.
     await runGit(work, [
       "remote",
       "set-url",
@@ -718,17 +715,17 @@ export const test = base.extend({
   },
 
   /**
-   * A stand-in `gh` on the server's PATH, recording every call.
+   * A stand-in `gh` on the server's PATH, which records every call.
    *
-   * Submitting is the one action that reaches GitHub, so driving it end to end needs
-   * a `gh` that answers without a network or an account. The pushes stay real — they
-   * go to the copy's own bare origin — because the push is half of what submit does;
-   * only the pull request side is faked.
+   * Submitting is the one action that reaches GitHub, so driving it end to end needs a `gh`
+   * that answers without a network or an account. The pushes stay real and go to the copy's
+   * own bare origin, because the push is half of what submit does. Only the pull request side
+   * is faked.
    *
-   * Installed for every test, not just the submit ones. The alternative is the real
-   * `gh`, whose answer here depends on whether the developer happens to be logged
-   * in: it reports no pull requests for the demo repository either way, but by two
-   * different paths, and one of them spends a network round trip on every page load.
+   * The stand-in is installed for every test, not just the submit tests. The alternative is
+   * the real `gh`, whose answer here depends on whether the developer is logged in. It reports
+   * no pull requests for the demo repository either way, but by two different paths, and one
+   * of them spends a network round trip on every page load.
    *
    * `writeStandInGitHub` above holds the canned answers and explains what they cover.
    */
@@ -743,16 +740,16 @@ export const test = base.extend({
     );
     // Stop the browser-mode background poll before any page script runs.
     //
-    // Every five seconds the UI re-reads the model, which can land between an
-    // action's result and a snapshot read and overwrite it. Worse, the reader
-    // spends several git processes per snapshot, so a poll straddling a
-    // concurrent commit can render a commit before the branch tip carrying it —
-    // a torn read the next poll corrects, but which a snapshot would capture as
-    // a wrong graph. The poll picks up external edits; it is not what these
-    // tests drive, and Refresh exercises the same `loadModel` path explicitly.
+    // Every five seconds the UI reads the model again. That read can arrive between an
+    // action's result and a picture, and overwrite the result. Worse, the reader runs several
+    // git processes per snapshot of the repository, so a poll that overlaps a commit can
+    // render a commit before the branch tip that carries it. The next poll corrects that torn
+    // read, but a picture would record it as a wrong graph. The poll picks up external edits,
+    // which these tests do not drive, and Refresh exercises the same `loadModel` path
+    // explicitly.
     await page.addInitScript(() => {
-      // Through `unknown`, because the Node types intersect an overload returning a
-      // `Timeout` object into this signature and no number-returning stub overlaps it.
+      // The cast goes through `unknown`. The Node types add an overload that returns a
+      // `Timeout` object to this signature, so no stub that returns a number overlaps it.
       window.setInterval = /** @type {typeof window.setInterval} */ (
         /** @type {unknown} */ (() => 0)
       );
@@ -771,10 +768,10 @@ export const test = base.extend({
 });
 
 /**
- * Re-read the page after changing something git owns.
+ * Reload the page after changing something that git owns.
  *
- * The UI's own poll is disabled above, and Refresh is itself under test, so a
- * reload is the neutral way to re-enter with the new repository state.
+ * The `smartlog` fixture disables the UI's own poll, and Refresh is itself under test, so a
+ * reload is the neutral way to show the new repository state.
  *
  * @param {import("@playwright/test").Page} page
  */

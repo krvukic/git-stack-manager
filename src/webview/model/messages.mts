@@ -1,9 +1,9 @@
 /**
  * What the message box holds: every error until it is dismissed, and the newest info message.
  *
- * A reducer apart from the component, so each rule is assertable without a tree: a new error
- * never moves the one on screen, a repeated error adds no entry, and a dismissal from the
- * middle lands on the error that took its place.
+ * The reducer is separate from the component, so a test can assert each rule without a tree:
+ * a new error never moves the one on screen, a repeated error adds no entry, and a dismissal
+ * from the middle shows the error that took its place.
  */
 export type BoxMessage = {
   id: number;
@@ -44,7 +44,8 @@ export function reduceMessages(
 ): MessageBoxState {
   switch (action.type) {
     case "error": {
-      // A read that fails after every save would otherwise fill the box with one message.
+      // Otherwise a read that fails after every save would fill the box with copies of one
+      // message.
       if (state.errors.some(error => error.text === action.text)) {
         return state;
       }
@@ -88,7 +89,7 @@ export function reduceMessages(
 
 /**
  * What **Copy** puts on the clipboard. An error that is a command's output goes under the
- * command, as a terminal shows it, so a paste into a bug report reads on its own.
+ * command, as a terminal shows it, so a paste into a bug report needs no other context.
  */
 export function copyText(message: BoxMessage): string {
   return message.command

@@ -1,13 +1,13 @@
 /**
  * What a branch pill's badges say.
  *
- * Two independent facts ride next to a branch pill: how it compares to its remote
- * (local-only, ahead, diverged, tracking trunk) and what its pull request is doing. Sync
- * state is free from the ref read; pull request state arrives later, so a row can render
+ * A branch pill shows two independent facts beside it: how the branch compares to its remote
+ * (local-only, ahead, diverged, tracking trunk), and the state of its pull request. The ref
+ * read already holds the sync state. The pull request state arrives later, so a row can draw
  * with the sync badge and gain the pull request badge on the next paint.
  *
- * These return descriptions rather than markup, so the legend and the tree can render
- * the same badge two different ways without either duplicating the wording.
+ * These functions return descriptions and not markup. So the legend and the tree can draw
+ * the same badge in two different ways, and neither duplicates the wording.
  */
 import type { BranchSync } from "#git/snapshot";
 import type { PullRequestStatus } from "#github/pullRequests";
@@ -22,16 +22,17 @@ export type SyncBadge = {
 };
 
 /**
- * Describe how a branch compares to its remote, or null when there is nothing worth
- * saying — so the common case adds no visual noise.
+ * Describe how a branch compares to its remote, or return null when there is nothing worth
+ * saying, so the common case adds no visual noise.
  *
- * Every label carrying a count also names the ref it was counted against. The counts are
- * meaningless without it: `1↑32↓` on an unpushed branch looks like lost work until you
- * see that the other side is origin/main. Only the countless badges stay bare, since
- * their descriptions already name the upstream and the pill has no room to spare.
+ * Every label that carries a count also names the ref that the count was taken against. The
+ * counts mean nothing without the ref: `1↑32↓` on an unpushed branch looks like lost work
+ * until you see that the other side is origin/main. Only the badges without a count leave
+ * the ref out, because their descriptions already name the upstream and the pill has no
+ * spare room.
  *
- * `tracksTrunk` comes from the render model rather than being derived here, because it
- * needs the trunk ref and the branch trunk resolves to; see `UIBranch`.
+ * `tracksTrunk` comes from the render model and is not derived here, because it needs the
+ * trunk ref and the branch that trunk resolves to. See `UIBranch`.
  */
 export function syncBadge(
   sync: BranchSync | null,
@@ -44,7 +45,7 @@ export function syncBadge(
   if (!sync.upstream) {
     // A missing upstream only means no local tracking ref. Sapling and `gh stack` push
     // under a server-side branch of their own, so a pull request is the stronger
-    // evidence — "not submitted" beside a merged #26403 is simply wrong.
+    // evidence. "not submitted" beside a merged #26403 is simply wrong.
     if (pullRequest) {
       return {
         variant: "unpushed",
@@ -70,11 +71,12 @@ export function syncBadge(
     };
   }
   /*
-   * Tracking trunk outranks every count below, and is not an error state despite moving
-   * both ways: nothing was rewritten, and usually nothing was even pushed. Reported
-   * before `diverged` because that is the shape it takes — one local commit against a
-   * trunk that has gained thirty — and "diverged", in red, reads as work about to be
-   * lost. Ranked after `gone`, since a vanished origin/main is the larger news.
+   * `syncBadge` checks for a branch that tracks trunk before every count below. Such a
+   * branch is ahead and behind at once, but that is not an error state: nothing was
+   * rewritten, and usually nothing was even pushed. The check comes before `diverged`,
+   * because the branch has that shape, one local commit against a trunk that has gained
+   * thirty, and a red "diverged" reads as work about to be lost. The check comes after
+   * `gone`, because a deleted origin/main matters more.
    */
   if (tracksTrunk && (sync.ahead || sync.behind)) {
     return {
@@ -124,16 +126,16 @@ export type TrunkBehindBadge = {
 };
 
 /**
- * How far the local trunk branch trails the ref the trunk row draws.
+ * How far the local trunk branch is behind the ref that the trunk row draws.
  *
- * It sits on the trunk row, whose Goto is the fix. The branch's own row further down shows
- * where the branch is, and a gap of forty commits between the two reads as spacing, not as
- * something to pull.
+ * The badge is on the trunk row, whose Goto is the fix. The branch's own row further down
+ * shows where the branch is, but a gap of forty commits between the two rows reads as
+ * spacing, not as something to pull.
  *
- * Amber rather than red: falling behind trunk is the ordinary state of a repository that
- * fetches on a timer, not work about to be lost. The description names the fix, and which
- * fix depends on where HEAD is: Pull only moves the branch you are on, and from anywhere
- * else this row's own Goto fast-forwards the branch as it checks it out.
+ * The badge is amber and not red. A branch behind trunk is the ordinary state of a
+ * repository that fetches on a timer, not work about to be lost. The description names the
+ * fix, which depends on where HEAD is. Pull moves only the branch that you are on. From
+ * anywhere else, this row's own Goto fast-forwards the branch as it checks the branch out.
  */
 export function trunkBehindBadge(
   branch: string | null,
@@ -183,9 +185,9 @@ export type PullRequestBadge = {
 /**
  * The clickable pull request badge for a branch, or null when it has none.
  *
- * `mergedKeptReason` adds a line to a merged badge's description. A merged badge beside a
- * branch that stays otherwise reads as a setting that did not work, and the tooltip is where a
- * reader looks for why.
+ * `mergedKeptReason` adds a line to a merged badge's description. Without that line, a
+ * merged badge beside a branch that stays reads as a setting that did not work. The tooltip
+ * is where a reader looks for the reason.
  */
 export function pullRequestBadge(
   pullRequest: PullRequestStatus | null,
@@ -244,9 +246,10 @@ export function stackStatusText(
 /**
  * The badge on a stack's top row: how the whole stack compares with GitHub.
  *
- * Painted with the sync badges' own colours, since it stands where one of them would: green
- * for in sync, amber for something to push, blue for a pending link, red where GitHub has
- * commits that this checkout does not. A closed pull request is red too, as its own badge is.
+ * The badge takes the sync badges' own colours, because it is drawn where one of them would
+ * be: green for in sync, amber for something to push, blue for a pending link, and red where
+ * GitHub has commits that this checkout does not. A closed pull request is red too, as its
+ * own badge is.
  */
 export function stackStatusBadge(
   status: UIStackStatus | "pending"
@@ -282,8 +285,8 @@ export type StackBadge = {
  * Where an open pull request is in its stack on GitHub, such as `2/3`, or null when it is in
  * none.
  *
- * Only an open pull request counts. A merged one keeps its entry on GitHub, and the branch
- * that carried it is no longer part of what the reader is stacking.
+ * Only an open pull request counts. A merged one keeps its entry on GitHub, but its branch
+ * is no longer part of what the reader is stacking.
  */
 export function stackBadge(
   pullRequest: PullRequestStatus | null

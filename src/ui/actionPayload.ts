@@ -1,13 +1,13 @@
 /**
- * actionPayload — read fields out of the untyped payloads the UI sends.
+ * Reads fields out of the untyped payloads that the UI sends.
  *
- * Action payloads arrive as JSON from a webview or an HTTP request, so their
- * shape is genuinely unknown at the type level. Typing them `any` would hide
- * that and let a missing field propagate silently into git arguments; these
- * readers narrow instead, and say what was wrong when a required field is absent.
+ * An action payload arrives as JSON from a webview or an HTTP request, so its shape is unknown
+ * to the type checker. Typing a payload as `any` would hide that, and a missing field would
+ * pass silently into git arguments. These readers narrow each field, and report what was
+ * wrong when a required field is absent.
  *
- * Only the payload readers live here. The generic narrowers sit in `#core/values`, because
- * `#github` and `#history` want them too and neither should import from the UI layer.
+ * This module holds only the payload readers. The generic narrowers are in `#core/values`,
+ * because `#github` and `#history` use them too and neither should import from the UI layer.
  * `errorMessage` is re-exported for the controller suite, which reads it through this module.
  */
 import { asRecord } from "#core/values";
@@ -21,13 +21,13 @@ export type ActionPayload = Record<string, unknown>;
 /**
  * One action request, as the webview posts it.
  *
- * This is what keeps the two ends of an untyped bridge agreeing on the envelope:
- * `webview/rpc.ts` builds it, and the extension host reads it. The reply travels
- * back as an `ActionResult` carrying the same `id`. The web host needs no envelope —
- * there the action is in the URL and the body is the payload alone.
+ * Both ends of an untyped bridge share this type, so they agree on the envelope:
+ * `webview/rpc.ts` builds it, and the extension host reads it. The reply comes back as an
+ * `ActionResult` with the same `id`. The web host needs no envelope, because there the action
+ * is in the URL and the body is the payload alone.
  */
 export type UIRequest = {
-  /** Correlates a reply with the call still waiting for it. */
+  /** Matches a reply to the call that still waits for it. */
   id: number;
   action: string;
   payload: ActionPayload;
@@ -42,8 +42,8 @@ export function toActionPayload(value: unknown): ActionPayload {
 export function requireString(payload: ActionPayload, field: string): string {
   const value = payload[field];
   if (typeof value !== "string" || !value) {
-    // A plain Error: nothing distinguishes this from any other action failure at
-    // the boundary, where every error becomes `{ok: false, error}` regardless.
+    // A plain Error is enough. The boundary turns every error into `{ok: false, error}`, so
+    // this failure needs no type of its own.
     throw new Error(`Action is missing the "${field}" value.`);
   }
   return value;
@@ -66,8 +66,8 @@ export function readFlag(payload: ActionPayload, field: string): boolean {
 /**
  * Read the lines left out of partly chosen files, defaulting to none.
  *
- * Strict where `readStringList` is lenient: skipping a malformed entry would commit that file
- * whole, so a lost exclusion reaches the commit instead of an error.
+ * Strict where `readStringList` is lenient. Skipping a malformed entry would commit that file
+ * whole, so the excluded lines would reach the commit and no error would report it.
  */
 export function readLineSelections(
   payload: ActionPayload,

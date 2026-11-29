@@ -1,11 +1,12 @@
 /**
  * Commit and amend-into-commit.
  *
- * The interesting cases are all about what the selection leaves behind. A commit that
- * takes two of three changes has to leave the third exactly as it was — including its
- * staged-ness, since a pathspec commit runs against whatever the user had in the index.
- * Amending into a commit below HEAD is the other half: the descendants need re-parenting
- * rather than orphaning, which is the failure a plain `git commit --amend` would produce.
+ * Most cases cover what the selection leaves out. A commit that takes two of three changes
+ * must leave the third exactly as it was. That includes whether the third change is staged,
+ * because a pathspec commit runs against whatever the user had in the index.
+ *
+ * The other cases amend into a commit below HEAD. The amend must re-parent the descendants,
+ * because a plain `git commit --amend` would orphan them.
  */
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -36,7 +37,7 @@ function buildFixture(t, prefix) {
   return fixture;
 }
 
-test("committing a subset takes only those paths and leaves the rest dirty", async t => {
+test("a commit of a subset takes only those paths and leaves the rest dirty", async t => {
   const { repo, repository } = buildFixture(t, "gsm-commit-");
   writeFileSync(join(repo, "picked.txt"), "picked\n");
   writeFileSync(join(repo, "left.txt"), "left\n");
@@ -53,9 +54,9 @@ test("committing a subset takes only those paths and leaves the rest dirty", asy
     run(repo, "git", ["log", "-1", "--format=%s"]),
     "feat: take two paths"
   );
-  // The untouched file is still untracked, not swept in and not deleted.
+  // The file left out is still untracked: the commit neither included nor deleted it.
   assert.equal(statusOf(repo), "?? left.txt");
-  // The new commit sits on top of the branch, carrying it along.
+  // The new commit is on top of the branch, and the branch moved to it.
   assert.equal(shaOf(repo, "top"), result.newSha);
 });
 
@@ -63,7 +64,7 @@ test("a commit message keeps its body and its quotes", async t => {
   const { repo, repository } = buildFixture(t, "gsm-commit-msg-");
   writeFileSync(join(repo, "new.txt"), "new\n");
   // The message goes to git on stdin rather than as `-m`, so a quote or a newline
-  // needs no escaping. Passing it through a shell is what this guards against.
+  // needs no escaping. This test guards against a message that passes through a shell.
   const message =
     'fix: don\'t drop the "quoted" path\n\nBody line one.\nBody line two.\n';
 
@@ -79,7 +80,7 @@ test("a commit message keeps its body and its quotes", async t => {
   );
 });
 
-test("committing leaves another file's staged state alone", async t => {
+test("a commit leaves another file's staged state alone", async t => {
   const { repo, repository } = buildFixture(t, "gsm-commit-index-");
   writeFileSync(join(repo, "picked.txt"), "picked\n");
   writeFileSync(join(repo, "staged.txt"), "staged\n");
@@ -88,12 +89,12 @@ test("committing leaves another file's staged state alone", async t => {
   await repository.commit(["picked.txt"], "feat: only the picked one");
 
   assert.deepEqual(filesIn(repo, "HEAD"), ["picked.txt"]);
-  // "A " is a staged addition: the file the user staged is still staged, neither
-  // committed alongside nor reset. A pathspec commit is what preserves this.
+  // "A " is a staged addition. The file that the user staged is still staged: the commit
+  // neither included it nor reset it. A pathspec commit preserves that state.
   assert.equal(statusOf(repo), "A  staged.txt");
 });
 
-test("committing a deletion records the removal", async t => {
+test("a commit of a deleted file records the removal", async t => {
   const { repo, repository } = buildFixture(t, "gsm-commit-delete-");
   rmSync(join(repo, "top.txt"));
 
@@ -106,7 +107,7 @@ test("committing a deletion records the removal", async t => {
   assert.equal(statusOf(repo), "");
 });
 
-test("amending with no target folds the changes into HEAD", async t => {
+test("an amend with no target folds the changes into HEAD", async t => {
   const { repo, repository } = buildFixture(t, "gsm-amend-head-");
   const before = shaOf(repo, "HEAD");
   writeFileSync(join(repo, "top.txt"), "top\nmore\n");
@@ -115,16 +116,16 @@ test("amending with no target folds the changes into HEAD", async t => {
 
   assert.notEqual(result.newSha, before);
   assert.equal(shaOf(repo, "HEAD"), result.newSha);
-  // The message is kept and no commit is added: amending is not committing.
+  // The amend keeps the message and adds no commit, because an amend is not a commit.
   assert.equal(run(repo, "git", ["log", "-1", "--format=%s"]), "later work");
   assert.equal(run(repo, "git", ["rev-list", "--count", "HEAD"]), "3");
   assert.equal(run(repo, "git", ["show", "HEAD:top.txt"]), "top\nmore");
   assert.equal(statusOf(repo), "");
 });
 
-test("amending everything at once needs no selection", async t => {
-  // The entry point behind the "amend all" command, as opposed to the pathspec amend
-  // above it: whatever is dirty goes in, including a file git has never seen.
+test("an amend of every change at once needs no selection", async t => {
+  // `amendChangesIntoHead` is the entry point behind the "amend all" command. Unlike the
+  // pathspec amend above, it takes whatever is dirty, including a file that git has never seen.
   const { repo, repository } = buildFixture(t, "gsm-amend-all-");
   writeFileSync(join(repo, "top.txt"), "top\nmore\n");
   writeFileSync(join(repo, "extra.txt"), "extra\n");
@@ -138,7 +139,7 @@ test("amending everything at once needs no selection", async t => {
   assert.equal(run(repo, "git", ["log", "-1", "--format=%s"]), "later work");
 });
 
-test("amending into a commit below HEAD re-parents the stack above it", async t => {
+test("an amend into a commit below HEAD re-parents the stack above it", async t => {
   const { repo, repository } = buildFixture(t, "gsm-amend-deep-");
   const snapshot = await repository.read();
   const feature = commitOn(snapshot, "feature");
@@ -158,9 +159,9 @@ test("amending into a commit below HEAD re-parents the stack above it", async t 
   );
   assert.equal(shaOf(repo, "feature"), result.newSha);
 
-  // This is the whole point: `top` moved onto the rewritten commit rather than
-  // being left on the one the amend replaced. A plain `git commit --amend` here
-  // would have orphaned it.
+  // The test exists for this assertion: `top` moved onto the rewritten commit, and did not
+  // stay on the commit that the amend replaced. A plain `git commit --amend` here would have
+  // orphaned `top`.
   assert.notEqual(shaOf(repo, "top"), topBefore);
   assert.equal(shaOf(repo, "top^"), result.newSha);
   // `top` keeps its own change and inherits the amended one from its new parent.
@@ -174,10 +175,10 @@ test("amending into a commit below HEAD re-parents the stack above it", async t 
 });
 
 test("a descendant does not revert what was amended below it", async t => {
-  // `rebuildStack` reuses a commit's original tree unless handed a new one, and that
-  // tree still holds the pre-amend content. Grafting only the target left `top`
-  // carrying a stale `feature.txt`, so the row above the amend showed a spurious
-  // "M feature.txt" and checking it out undid the change.
+  // `rebuildStack` reuses a commit's original tree unless it is given a new one, and that
+  // tree still holds the pre-amend content. Grafting only the target left `top` with a stale
+  // `feature.txt`, so the row above the amend showed a spurious "M feature.txt", and checking
+  // that row out undid the change.
   const { repo, repository } = buildFixture(t, "gsm-amend-revert-");
   const snapshot = await repository.read();
   const feature = commitOn(snapshot, "feature");
@@ -185,8 +186,8 @@ test("a descendant does not revert what was amended below it", async t => {
 
   await repository.amendInto(["feature.txt"], feature.sha);
 
-  // The amended content survives all the way up the stack, and no commit above the
-  // target lists the path as one of its own changes.
+  // Every commit above the target holds the amended content, and none of them lists the
+  // path as one of its own changes.
   assert.equal(
     run(repo, "git", ["show", "top:feature.txt"]),
     "feature\namended"
@@ -194,10 +195,10 @@ test("a descendant does not revert what was amended below it", async t => {
   assert.deepEqual(filesIn(repo, "top"), ["top.txt"]);
 });
 
-test("an edit to a line a later commit wrote is refused, with nothing changed", async t => {
-  // This used to graft the whole working file into `feature`, keep the later commit's own
-  // copy, and check HEAD out over the working file: `amended` landed in `feature`, the later
-  // commit reverted it, and the edit was gone from the working copy.
+test("amend refuses an edit to a line that a later commit wrote, and changes nothing", async t => {
+  // The amend used to graft the whole working file into `feature`, keep the later commit's
+  // own copy, and check HEAD out over the working file. So `amended` went into `feature`, the
+  // later commit reverted it, and the edit was gone from the working copy.
   const { repo, repository } = buildFixture(t, "gsm-amend-later-");
   writeFileSync(join(repo, "feature.txt"), "feature\nlater edit\n");
   run(repo, "git", ["commit", "-qam", "edit feature later"]);
@@ -256,9 +257,9 @@ test("an edit to the target's lines keeps what a later commit added to the same 
 });
 
 test("a branch forked above the target takes the amend too", async t => {
-  // `side` forks from `feature` next to `top`. It re-parents onto the amended commit, and it
-  // must carry the change rather than revert it — both when it left the file alone and when
-  // it edited other lines of it.
+  // `side` forks from `feature` next to `top`. The amend re-parents `side` onto the amended
+  // commit, and `side` must carry the change and not revert it. That holds when `side` left
+  // the file alone, and when it edited other lines of the file.
   const { repo, repository } = buildFixture(t, "gsm-amend-fork-");
   run(repo, "git", ["switch", "-qc", "side", "feature"]);
   writeFileSync(join(repo, "feature.txt"), "feature\nside line\n");
@@ -282,7 +283,7 @@ test("a branch forked above the target takes the amend too", async t => {
   assert.equal(statusOf(repo), "");
 });
 
-test("a branch forked above the target that edited the same line refuses the amend", async t => {
+test("amend refuses when a branch forked above the target edited the same line", async t => {
   const { repo, repository } = buildFixture(t, "gsm-amend-fork-clash-");
   run(repo, "git", ["switch", "-qc", "side", "feature"]);
   writeFileSync(join(repo, "feature.txt"), "side feature\n");
@@ -302,7 +303,7 @@ test("a branch forked above the target that edited the same line refuses the ame
   assert.equal(statusOf(repo), "M feature.txt");
 });
 
-test("a file a later commit added cannot be amended below it", async t => {
+test("a file that a later commit added cannot be amended below it", async t => {
   const { repo, repository } = buildFixture(t, "gsm-amend-added-later-");
   const snapshot = await repository.read();
   const feature = commitOn(snapshot, "feature");
@@ -315,10 +316,11 @@ test("a file a later commit added cannot be amended below it", async t => {
   assert.equal(statusOf(repo), "M top.txt");
 });
 
-test("amending into a commit on another branch is refused", async t => {
-  // Grafting working-copy content sideways left the change in two places: the commit
-  // got it, and the file stayed dirty, because the checkout that clears the working
-  // copy reads HEAD — which never received it. Only an ancestor of HEAD is valid.
+test("amend refuses a target commit on another branch", async t => {
+  // Grafting working-copy content into a commit on another branch left the change in two
+  // places. The commit got it, and the file stayed dirty, because the checkout that clears the
+  // working copy reads HEAD, and HEAD never received the change. Only an ancestor of HEAD is a
+  // valid target.
   const { repo, repository } = buildFixture(t, "gsm-amend-sideways-");
   run(repo, "git", ["switch", "-q", "main"]);
   run(repo, "git", ["switch", "-qc", "sibling"]);
@@ -337,7 +339,7 @@ test("amending into a commit on another branch is refused", async t => {
   assert.equal(statusOf(repo), "M sibling.txt");
 });
 
-test("amending into a commit already on trunk is refused", async t => {
+test("amend refuses a target commit that is already on trunk", async t => {
   const { repo, repository } = buildFixture(t, "gsm-amend-trunk-");
   const trunkSha = shaOf(repo, "origin/main");
   writeFileSync(join(repo, "top.txt"), "top\nmore\n");
@@ -346,12 +348,12 @@ test("amending into a commit already on trunk is refused", async t => {
     () => repository.amendInto(["top.txt"], trunkSha),
     /not a local-only commit/i
   );
-  // Refusing must change nothing: the edit is still unstaged in the working copy,
-  // so the refusal happens before anything is staged.
+  // A refusal must change nothing. The edit is still unstaged in the working copy, so the
+  // refusal happens before anything is staged.
   assert.equal(statusOf(repo), "M top.txt");
 });
 
-test("an empty selection is refused rather than making an empty commit", async t => {
+test("commit and amend refuse an empty selection, and make no empty commit", async t => {
   const { repo, repository } = buildFixture(t, "gsm-commit-empty-");
   writeFileSync(join(repo, "new.txt"), "new\n");
 
@@ -360,7 +362,7 @@ test("an empty selection is refused rather than making an empty commit", async t
     /select at least one/i
   );
   await assert.rejects(() => repository.amendInto([]), /select at least one/i);
-  // A path git does not report as changed would otherwise commit nothing at all.
+  // A path that git does not report as changed would otherwise commit nothing at all.
   await assert.rejects(
     () => repository.commit(["absent.txt"], "feat: ghost"),
     /not an uncommitted change/i
@@ -381,10 +383,11 @@ test("a commit with a blank message is refused", async t => {
 /**
  * A commit made while HEAD is on trunk.
  *
- * The protected-branch case: a commit advances whatever branch HEAD is on, so one made on
- * `main` leaves work on a branch the remote refuses a push to, and getting it off again is a
- * reset this extension deliberately offers no button for. The refusal is what the commit form
- * reads to insist on a name, through `RenderModel.commitNeedsBranch`.
+ * This is the protected-branch case. A commit advances whatever branch HEAD is on, so a
+ * commit made on `main` leaves work on a branch that the remote refuses a push to. Moving that
+ * work off `main` again takes a reset, and this extension deliberately offers no button for
+ * one. The commit form reads the refusal through `RenderModel.commitNeedsBranch`, and then
+ * requires a branch name.
  */
 test("a commit on trunk is refused until it is given a branch", async t => {
   const { repo, repository } = trunkRepository(t, "gsm-commit-trunk-");
@@ -423,7 +426,7 @@ test("a branch takes the commit, and trunk stays where it was", async t => {
   assert.equal(filesIn(repo, "HEAD").includes("new.txt"), true);
 });
 
-test("a branch forks the stack even where the commit needed none", async t => {
+test("a branch name forks the stack even where the commit needed no branch", async t => {
   const { repo, repository } = buildFixture(t, "gsm-commit-branch-opt-");
   writeFileSync(join(repo, "new.txt"), "new\n");
   const topBefore = shaOf(repo, "top");
@@ -435,19 +438,21 @@ test("a branch forks the stack even where the commit needed none", async t => {
     "side"
   );
 
-  // The branch HEAD was on stays put: this forks rather than extending the stack.
+  // The branch that HEAD was on does not move, because this commit forks the stack and does
+  // not extend it.
   assert.equal(shaOf(repo, "top"), topBefore);
   assert.equal(shaOf(repo, "side"), result.newSha);
 });
 
 /**
- * A commit that fails after its branch exists, which is the rollback `withNewBranch` owns.
+ * A commit that fails after its branch exists, which is the case that `withNewBranch` rolls
+ * back.
  *
- * Every other refusal here lands before any ref moves. Reaching the rollback therefore needs
- * git itself to refuse once the branch exists, and a rejecting `pre-commit` hook is how a real
- * repository does that.
+ * Every other refusal here happens before any ref moves. So reaching the rollback needs git
+ * itself to refuse once the branch exists. In a real repository, a `pre-commit` hook that
+ * rejects the commit does that.
  */
-test("a commit that fails after its branch exists takes the branch away again", async t => {
+test("when a commit fails after its branch exists, the rollback removes the branch", async t => {
   const { repo, repository } = trunkRepository(t, "gsm-commit-rollback-");
   const hook = join(repo, ".git", "hooks", "pre-commit");
   writeFileSync(hook, "#!/bin/sh\necho refusing\nexit 1\n", { mode: 0o755 });
@@ -462,8 +467,8 @@ test("a commit that fails after its branch exists takes the branch away again", 
   assert.equal(run(repo, "git", ["branch", "--show-current"]), "main");
   assert.equal(shaOf(repo, "main"), trunkBefore);
   assert.equal(run(repo, "git", ["branch", "--list", "kres/doomed"]), "");
-  // With the hook removed the same commit succeeds, so the rollback left a repository that
-  // works rather than one that only looks right.
+  // With the hook removed, the same commit succeeds. So the rollback left a repository that
+  // works, and not one that only looks right.
   rmSync(hook);
   const result = await repository.commit(
     ["new.txt"],
@@ -492,7 +497,7 @@ test("a commit that fails on a detached HEAD leaves HEAD where it was", async t 
     /./
   );
 
-  // Detached as before, rather than parked on the branch the rollback removed.
+  // HEAD is detached as before, and is not on the branch that the rollback removed.
   assert.equal(run(repo, "git", ["branch", "--show-current"]), "");
   assert.equal(shaOf(repo, "HEAD"), detachedAt);
   assert.equal(run(repo, "git", ["branch", "--list", "doomed"]), "");
@@ -505,13 +510,13 @@ test("a branch name that git or the tree would reject is refused", async t => {
   /** @param {string} branch */
   const commitOnto = branch => () =>
     repository.commit(["new.txt"], "feat: named badly", [], branch);
-  // `..` is what `check-ref-format` rejects, and a leading dash is what it accepts while
-  // `switch` reads it as an option — two different checks, so both are named.
+  // `check-ref-format` rejects `..`. It accepts a leading dash, but `switch` reads that name
+  // as an option. These are two different checks, so the test covers both.
   await assert.rejects(commitOnto("feature..x"), /not a valid branch name/i);
   await assert.rejects(commitOnto("--force"), /starts with a dash/i);
   await assert.rejects(commitOnto("main"), /already exists here/i);
   // Every refusal happened before the commit, so trunk is untouched and the file is still
-  // dirty — the state a second attempt with a good name needs.
+  // dirty. A second attempt with a good name needs that state.
   assert.equal(run(repo, "git", ["branch", "--show-current"]), "main");
   assert.equal(statusOf(repo), "?? new.txt");
 });

@@ -1,11 +1,11 @@
 /**
- * Which column each row's dot sits in, and which dots are joined.
+ * Which column each row's dot is in, and which dots are joined.
  *
- * A screenshot was the only thing standing behind this for a long time, and a screenshot
- * reports "these pixels moved" rather than "two independent stacks collided in one column".
- * The two tests carrying the most weight are the pair about sharing a lane: one says
- * overlapping stacks must not, the other says non-overlapping stacks must, and together they
- * pin the allocator's only interesting decision.
+ * For a long time a screenshot was the only test of this, and a screenshot reports "these
+ * pixels moved" and not "two independent stacks collided in one column". The two most
+ * important tests are the pair about sharing a lane. One asserts that overlapping stacks must
+ * not share a lane, and the other asserts that non-overlapping stacks must. Together they
+ * cover the allocator's only interesting decision.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -29,12 +29,12 @@ test("every row of a chain gets an edge down to its parent", () => {
 });
 
 /**
- * The rule the lane allocator exists for. Two stacks off one base must occupy separate
- * columns for their whole height and only converge at the base row — freeing the lane at
- * the fork point instead lets the second stack reuse the column, and its rail then cuts
- * straight through the first stack's rows.
+ * The rule that the lane allocator exists for. Two stacks on one base must occupy separate
+ * columns for their whole height and converge only at the base row. If the allocator freed
+ * the lane at the fork point, the second stack would reuse the column, and its rail would
+ * cross the first stack's rows.
  */
-test("two stacks sharing a base fan into separate lanes", () => {
+test("two stacks that share a base take separate lanes", () => {
   const rows = [
     commit("a2", "a1"),
     commit("a1", "bs"),
@@ -57,8 +57,8 @@ test("two stacks sharing a base fan into separate lanes", () => {
 });
 
 test("a lane is reused once the stack holding it has converged", () => {
-  // Two stacks that do NOT overlap vertically: the first ends at its base before the
-  // second begins, so the column is free to take again.
+  // Two stacks that do NOT overlap vertically: the first ends at its base before the second
+  // begins, so the column is free again.
   const rows = [commit("a1", "b1"), base("b1"), commit("a2", "b2"), base("b2")];
   const { laneAtRow, maxLane } = layoutGraph(rows);
   assert.deepEqual(laneAtRow, [1, 0, 1, 0]);
@@ -69,7 +69,7 @@ test("a lane is reused once the stack holding it has converged", () => {
   );
 });
 
-test("the trunk spine links consecutive anchors through what sits between them", () => {
+test("the trunk spine links consecutive anchors through the rows between them", () => {
   const rows = [trunkTip("tt"), ellipsis(4), commit("aa", "bs"), base("bs")];
   const { edges } = layoutGraph(rows);
   const spine = edges.filter(

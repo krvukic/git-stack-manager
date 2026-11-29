@@ -1,17 +1,17 @@
 /**
  * The smartlog's state, and every action that changes it.
  *
- * One hook rather than a store: the whole UI reads one `RenderModel` and the actions all
- * do the same thing to it — run one RPC, report its outcome, adopt the model it
- * returns. Nothing here reaches into the DOM, so what the previous version needed a
- * `sync…` function for (button labels, disabled states, selection counts) is now derived
- * where it is rendered.
+ * The state is one hook and not a store. The whole UI reads one `RenderModel`, and every
+ * action does the same thing to it: run one RPC, report its outcome, and adopt the model that
+ * the RPC returns. Nothing here touches the DOM. The previous version needed a `sync…`
+ * function for button labels, disabled states, and selection counts, and each of those is
+ * now derived where it is rendered.
  *
- * The working-copy selection and the commit draft still live here rather than in the
- * inputs that show them, and for the original reason: the browser host polls every five
- * seconds, so a draft held only in the DOM was destroyed mid-sentence. Keeping them in
- * state is what makes the poll invisible — React reconciles the input rather than
- * rebuilding it, so the caret no longer needs saving and restoring either.
+ * The working-copy selection and the commit draft are still kept here and not in the inputs
+ * that show them, for the original reason: the browser host polls every five seconds, so a
+ * draft held only in the DOM was destroyed mid-sentence. With both in state, the reader does
+ * not notice the poll. React reconciles the input and does not rebuild it, so the caret no
+ * longer needs saving and restoring either.
  */
 import type { FileChange } from "#git/snapshot";
 import type { RenderModel } from "#ui/renderModel";
@@ -28,7 +28,7 @@ const POLL_INTERVAL = 5_000;
  * What the commit form holds between keystrokes.
  *
  * `branch` is a branch to start for the commit. Empty means "extend the branch HEAD is on",
- * which is what building a stack does; the form insists on a name only where the host would
+ * which is what building a stack does. The form requires a name only where the host would
  * refuse the commit without one, which `model.commitNeedsBranch` reports.
  */
 export type CommitDraft = { subject: string; body: string; branch: string };
@@ -51,12 +51,12 @@ export function useSmartlog() {
     branch: "",
   });
   /**
-   * When the model on screen was read, as a timestamp, or 0 before the first one arrives.
+   * When the model on screen was read, as a timestamp, or 0 before the first model arrives.
    *
-   * Recorded on adoption rather than read where it is used: a commit's age belongs to the
-   * data it describes, and `Date.now()` in a render would make that render impure. The
-   * enrichment paths below leave it alone — a pull request status arriving does not make the
-   * commits any younger.
+   * The time is recorded when the model is adopted, and not read where it is used. A commit's
+   * age belongs to the data that it describes, and `Date.now()` in a render would make that
+   * render impure. The enrichment paths below leave the time alone, because a pull request
+   * status that arrives does not make the commits any younger.
    */
   const [modelReadAt, setModelReadAt] = useState(0);
   const [pullRequestsLoading, setPullRequestsLoading] = useState(false);
@@ -64,8 +64,8 @@ export function useSmartlog() {
   /**
    * Paths git reported as dirty at the last reconcile.
    *
-   * A ref, not state: it is only read to decide whether a path is newly dirty, and making
-   * it state would re-render on every poll that changed nothing.
+   * A ref, not state. It is read only to find whether a path is newly dirty, and as state
+   * it would re-render on every poll that changed nothing.
    */
   const knownPaths = useRef<Set<string>>(new Set());
   const pullRequestsRequested = useRef(false);
@@ -86,7 +86,7 @@ export function useSmartlog() {
     [showInBox]
   );
 
-  /** Run `report`, with each message it shows filed under the operation `response` names. */
+  /** Run `report`, with each message it shows filed under the operation that `response` names. */
   const reportingFor = useCallback(
     <T>(response: RpcResult<unknown>, report: () => T): T => {
       reportingOn.current = response.activity ?? null;
@@ -102,14 +102,15 @@ export function useSmartlog() {
   /**
    * Reconcile the selection with what git now reports.
    *
-   * A path that stopped being dirty — committed, reverted, absorbed — is dropped, and a
-   * newly dirty one arrives ticked. Without the drop, a stale path would be sent to
-   * `commit`, which refuses anything git does not report as changed.
+   * A path that is no longer dirty (committed, reverted, or absorbed) is dropped, and a
+   * newly dirty path arrives ticked. Without the drop, a stale path would be sent to
+   * `commit`, which refuses any path that git does not report as changed.
    *
-   * The previous set is read into `known` before the ref moves, because React may run an
-   * updater more than once and long after the call that queued it. An updater that read
-   * `knownPaths.current` itself would see the set this call just installed, count every path
-   * as already seen, and leave a file the reader started editing unticked.
+   * `known` holds the previous set, read before the ref changes, because React may run an
+   * updater more than once, and long after the call that queued it. An updater that read
+   * `knownPaths.current` itself would read the set that this call just stored. It would
+   * count every path as already seen, and leave unticked a file that the reader started
+   * editing.
    */
   const syncSelection = useCallback((uncommitted: FileChange[]) => {
     const changed = new Set(uncommitted.map(file => file.path));
@@ -118,7 +119,7 @@ export function useSmartlog() {
     setPickedPaths(picked => {
       const next = new Set<string>();
       for (const path of changed) {
-        // Newly dirty arrives ticked; an existing path keeps whatever it was.
+        // A newly dirty path arrives ticked, and an existing path keeps its state.
         if (!known.has(path) || picked.has(path)) {
           next.add(path);
         }
@@ -131,7 +132,7 @@ export function useSmartlog() {
   const shownSequence = useRef(0);
 
   /**
-   * Put `next` on screen, unless a newer read is already there. Answers whether it did.
+   * Put `next` on screen, unless a newer read is already there. Returns whether it did.
    */
   const adoptModel = useCallback(
     (next: RenderModel): boolean => {
@@ -154,8 +155,8 @@ export function useSmartlog() {
   /**
    * Fetch pull request status and adopt the model it returns.
    *
-   * Only a full model is adopted: pull request status is an enrichment, so a malformed
-   * response leaves what is on screen alone rather than blanking the tree.
+   * Only a full model is adopted. Pull request status is an enrichment, so a malformed
+   * response leaves the screen as it is and does not blank the tree.
    */
   const loadPullRequests = useCallback(
     async (force: boolean) => {
@@ -166,8 +167,8 @@ export function useSmartlog() {
         if (force) {
           reportingFor(response, () => showMessage(response.error));
         }
-        // The transport failed, so no model arrived to carry the outcome. Say so in the
-        // header anyway, or a timeout leaves it reading as a success.
+        // The transport failed, so no model arrived with the outcome. Record the failure
+        // for the header anyway, or the header would read as a success after a timeout.
         setModel(current =>
           current
             ? {
@@ -186,16 +187,16 @@ export function useSmartlog() {
       if (!response.data || !Array.isArray(response.data.rows)) {
         return;
       }
-      // This read began before the fetch did, so a write can have landed since. The pull
-      // request status is cached on the host, and a fresh read picks it up.
+      // This read began before the fetch did, so a write can have finished since. The pull
+      // request status is cached on the host, and a fresh read includes it.
       if (!adoptModel(response.data)) {
         const fresh = await rpc<RenderModel>("model");
         if (fresh.ok && fresh.data) {
           adoptModel(fresh.data);
         }
       }
-      // Explain an empty result only when it was asked for, so a plain git repository
-      // does not nag on every open.
+      // Explain an empty result only when the reader asked for it, so a plain git
+      // repository shows no notice on every open.
       const notice = response.data.pullRequestNotice;
       if (force && notice) {
         reportingFor(response, () => showMessage(notice, false));
@@ -215,8 +216,8 @@ export function useSmartlog() {
         if (!silent) {
           reportingFor(response, () => showMessage(response.error));
         }
-        // Replace the placeholder so a first-load failure carries its reason instead of
-        // freezing; a later poll that recovers re-renders.
+        // Replace the placeholder, so a first-load failure shows its reason and the screen
+        // does not stay on the placeholder. A later poll that succeeds re-renders.
         setModel(current => {
           if (!current) {
             setLoadError(response.error);
@@ -228,7 +229,7 @@ export function useSmartlog() {
       setLoadError(null);
       adoptModel(response.data!);
       // Pull request status costs a ~1s `gh` round trip, so the first paint uses whatever
-      // is cached and the fetch happens once, out of band, afterwards.
+      // is cached, and the fetch runs once afterwards, apart from the read.
       if (!pullRequestsRequested.current) {
         pullRequestsRequested.current = true;
         void loadPullRequests(false);
@@ -249,18 +250,19 @@ export function useSmartlog() {
   }, [loadModel, loadPullRequests]);
 
   /**
-   * First paint, then keep up with the host. The browser polls; in the webview the extension's
+   * First paint, then follow the host. The browser polls. In the webview, the extension's
    * file watcher drives the re-read, which is cheaper and immediate.
    *
-   * Fetching in an effect is what the lint rule warns about, and here it is the right shape
-   * anyway: this is a subscription to something outside React — a git repository that changes
-   * under us — not state derived from a prop. The `loaded` guard is what keeps it to one read,
-   * since `loadModel`'s identity changes whenever its own dependencies do.
+   * The lint rule warns about a fetch in an effect, but an effect is the right shape here.
+   * The effect subscribes to something outside React, a git repository that changes while the
+   * page is open, and does not derive state from a prop. The `loaded` guard limits the first
+   * load to one read, because `loadModel`'s identity changes whenever its own dependencies
+   * do.
    *
-   * `setInterval` rather than a recursive `setTimeout`, deliberately: the end-to-end suite
-   * stubs `window.setInterval` before any page script runs, which is how it stops the poll
-   * from landing between an action and a snapshot read. A timeout chain would slip past that
-   * and reintroduce torn reads in the pictures.
+   * The poll uses `setInterval` and not a recursive `setTimeout`, deliberately. The
+   * end-to-end suite stubs `window.setInterval` before any page script runs, which stops the
+   * poll from arriving between an action and a snapshot read. The stub would not stop a
+   * timeout chain, and the pictures would have torn reads again.
    */
   const loaded = useRef(false);
   useEffect(() => {
@@ -279,9 +281,9 @@ export function useSmartlog() {
    * Run a mutating action: one RPC, then the model it returns. Each message that the reply
    * raises is filed under the action's operation in the Activity panel.
    *
-   * `selectSha` follows the commit a rewrite produced, because every history edit
-   * replaces the commit it touched — so the sha the panel was open on no longer exists,
-   * and acting on it would fail with "not a local-only commit".
+   * `selectSha` selects the commit that a rewrite produced. Every history edit replaces the
+   * commit that it touched, so the sha that the panel was open on no longer exists, and an
+   * action on it would fail with "not a local-only commit".
    */
   const runAction = useCallback(
     async <T>(
@@ -289,10 +291,10 @@ export function useSmartlog() {
       payload: Record<string, unknown>,
       options: {
         onSuccess?: (data: T) => void;
-        /** Model carried inside `data`, which most edits return. */
+        /** The model inside `data`, which most edits return. */
         modelFrom?: (data: T) => RenderModel | undefined;
         selectSha?: (data: T) => string | null | undefined;
-        /** Re-read after a failure, since the repository may have moved anyway. */
+        /** Re-read after a failure, because the repository may have changed anyway. */
         reloadOnError?: boolean;
       } = {}
     ): Promise<RpcResult<T>> => {
@@ -334,8 +336,8 @@ export function useSmartlog() {
   }, []);
 
   /**
-   * One button for both directions: with everything ticked the only useful action is
-   * clearing, and a second button would sit disabled half the time.
+   * One button for both directions. With everything ticked, the only useful action is to
+   * clear, and a second button would be disabled half the time.
    */
   const toggleAllPicked = useCallback(() => {
     const paths = model?.uncommitted ?? [];

@@ -43,8 +43,8 @@ function pushedStack(t, prefix) {
 }
 
 /**
- * Advance trunk and replay every layer onto it from the clone, then force-push — what GitHub's
- * own restack does to the branches of a stack whose bottom pull request merged.
+ * Advances trunk, replays every layer onto it from the clone, and force-pushes. GitHub's own
+ * restack does the same to the branches of a stack whose bottom pull request merged.
  *
  * @param {string} clone
  */
@@ -89,7 +89,7 @@ test("every layer moves onto the commit that its remote holds", async t => {
   );
 });
 
-test("the outcome lists a layer already on its remote's commit rather than moving it", async t => {
+test("a layer already on its remote's commit is listed as current, and does not move", async t => {
   const { repository } = pushedStack(t, "gsm-adopt-current-");
 
   const outcome = await repository.adoptRemoteStack("lower");
@@ -117,7 +117,7 @@ test("the move refuses the whole stack when one layer holds an unpushed commit",
   );
 });
 
-test("the move refuses a locally reworded layer, because a copy is judged by its change alone", async t => {
+test("the move refuses a locally reworded layer, because it would replace the local wording", async t => {
   const { repo, other, repository } = pushedStack(t, "gsm-adopt-reword-");
   restackFromClone(other);
   run(repo, "git", ["switch", "-q", "lower"]);
@@ -139,9 +139,10 @@ test("the move refuses a locally reworded layer, because a copy is judged by its
 test("the move still runs when layers carry trunk commits from a local rebase", async t => {
   const { repo, other, repository } = pushedStack(t, "gsm-adopt-rebased-");
   restackFromClone(other);
-  // The half-finished sync this action repairs: trunk fetched and the layers replayed onto it
-  // locally, so each one carries trunk's new commit while the remote's copies do not. Those
-  // commits belong to trunk, and counting them as local work refused the one case that needs this.
+  // This action repairs a half-finished sync. The user fetched trunk and replayed the layers
+  // onto it locally, so each layer carries trunk's new commit and the remote's copies do not.
+  // Those commits belong to trunk, and counting them as local work refused the one case that
+  // needs this action.
   run(repo, "git", ["fetch", "-q", "origin"]);
   run(repo, "git", ["switch", "-q", "main"]);
   run(repo, "git", ["merge", "-q", "--ff-only", "origin/main"]);
@@ -183,7 +184,7 @@ test("the move still runs when trunk changed a line beside a layer's own", async
   run(other, "git", ["switch", "-qc", "lower", "origin/lower"], OTHER);
   run(other, "git", ["rebase", "-q", "main"], OTHER);
   run(other, "git", ["push", "-qf", "origin", "lower"], OTHER);
-  // Trunk changes the line again, and the local rebase lands on that.
+  // Trunk changes the line again, and the local rebase replays the layer onto that commit.
   commitFile(other, "elsewhere.txt", "x\n", "unrelated", OTHER);
   run(other, "git", ["switch", "-q", "main"], OTHER);
   commitFile(
@@ -234,7 +235,7 @@ test("the move refuses uncommitted changes on the checked-out layer before any r
   );
 });
 
-test("a branch with nothing stacked on it is a stack of one, and the others stay put", async t => {
+test("an unstacked branch is a stack of one, and no other branch moves", async t => {
   const { repo, repository, other } = pushedStack(t, "gsm-adopt-unstacked-");
   restackFromClone(other);
   run(repo, "git", ["switch", "-qc", "solo", "main"]);
@@ -243,7 +244,8 @@ test("a branch with nothing stacked on it is a stack of one, and the others stay
 
   const outcome = await repository.adoptRemoteStack("solo");
 
-  // Never pushed, so it has no remote commit to take, and the stack beside it is not asked.
+  // `solo` was never pushed, so it has no remote commit to take. The move leaves the stack
+  // beside it alone.
   assert.deepEqual(outcome.moved, []);
   assert.deepEqual(
     outcome.skipped.map(layer => layer.branch),

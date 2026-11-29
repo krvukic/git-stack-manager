@@ -1,17 +1,17 @@
 /**
- * A VS Code stand-in, and the compiled extension host loaded against it.
+ * A stub of VS Code, and the compiled extension host loaded against it.
  *
- * `hosts/extension.ts` is where the panel meets the editor, and it was the only file with no
- * test at all — which is where the stale-working-copy bug lived: the host subscribed to git's
- * own writes and to nothing else, so no amount of testing the pieces underneath it would have
- * caught a file save going unnoticed. Covering it needs only the handful of API surfaces the
- * host actually touches, which is what this file provides.
+ * `hosts/extension.ts` connects the panel to the editor, and it was the only file with no
+ * test at all. The stale-working-copy bug was in that file: the host subscribed to git's own
+ * writes and to nothing else, so no test of the modules below it would have caught a file
+ * save that went unnoticed. A test of the host needs only the few API surfaces that the host
+ * uses, and this file provides them.
  *
- * The host is a CommonJS module that `require`s `"vscode"`, a specifier no package provides —
- * VS Code injects it at run time. So it is evaluated here with a `require` that answers that
- * one specifier from this file and delegates the rest to Node, rather than through an import
- * hook that would apply to the whole suite. Every load produces a fresh instance, because the
- * host keeps the open panel in module state.
+ * The host is a CommonJS module that `require`s `"vscode"`, a specifier that no package
+ * provides, because VS Code injects it at run time. So this file evaluates the host with a
+ * `require` that answers that one specifier itself and delegates the rest to Node. An import
+ * hook would apply to the whole suite. Every load produces a fresh instance, because the host
+ * keeps the open panel in module state.
  */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -21,8 +21,8 @@ const PROJECT_ROOT = join(import.meta.dirname, "..");
 const HOST_PATH = join(PROJECT_ROOT, "out", "hosts", "extension.js");
 
 /**
- * VS Code's `EventEmitter`, and the shape every `onDid…` in the API has: subscribing returns
- * a disposable, and the emitter's `event` is itself the subscribe function.
+ * VS Code's `EventEmitter`, and the shape that every `onDid…` in the API has: subscribing
+ * returns a disposable, and the emitter's `event` is itself the subscribe function.
  *
  * @template T
  */
@@ -111,7 +111,8 @@ function createWatcher(/** @type {unknown} */ pattern) {
 }
 
 /**
- * Everything the host asks of VS Code, plus the handles a test drives it through.
+ * Everything that the host asks of VS Code, plus the handles that a test drives the host
+ * through.
  *
  * `repositoryPath` becomes the one workspace folder, which is where the host reads the
  * repository from. `configuration` answers `workspace.getConfiguration("gsm")`.
@@ -283,7 +284,7 @@ export function createVscodeStub({ repositoryPath, configuration = {} }) {
     panel,
     /** Every message the host posted into the webview, oldest first. */
     posted,
-    /** The refresh messages among them, which is what a re-read looks like from here. */
+    /** The refresh messages among them. A re-read shows here as a refresh message. */
     refreshes: () =>
       posted.filter(
         message =>
@@ -296,9 +297,9 @@ export function createVscodeStub({ repositoryPath, configuration = {} }) {
     executed,
     terminalCommands,
     /**
-     * Post one action into the host and wait for the reply carrying its id — the same round
-     * trip `webview/rpc.ts` makes. Driving an action any other way is not possible: the
-     * dispatcher is closed over inside the panel's listener.
+     * Post one action into the host and wait for the reply that carries its id, which is the
+     * same round trip that `webview/rpc.ts` makes. A test cannot drive an action any other
+     * way, because the dispatcher is closed over inside the panel's listener.
      *
      * @param {string} action
      * @param {Record<string, unknown>} payload
@@ -317,7 +318,7 @@ export function createVscodeStub({ repositoryPath, configuration = {} }) {
         if (reply) {
           return /** @type {{ ok: boolean }} */ (reply);
         }
-        // The listener awaits git, so the reply lands a macrotask or several later.
+        // The listener awaits git, so the reply arrives one or more macrotasks later.
         await new Promise(resolve => setTimeout(resolve, 5));
       }
       throw new Error(`The host never answered ${action}.`);
@@ -391,10 +392,10 @@ export function loadExtensionHost(stub) {
 }
 
 /**
- * The host, activated, with its panel open — the state every test below starts from.
+ * The host, activated, with its panel open, which is the state that every test starts from.
  *
- * Opening goes through the registered command rather than a direct call, because that is the
- * only way in: the panel is module state the host does not export.
+ * The panel opens through the registered command and not through a direct call, because the
+ * panel is module state that the host does not export.
  *
  * @param {{ repositoryPath: string, configuration?: Record<string, unknown> }} options
  */

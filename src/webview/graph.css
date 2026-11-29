@@ -1,15 +1,15 @@
 /**
  * The commit graph's geometry.
  *
- * Hand-written, and staying that way: most rules here record a bug that shipped once, and a
- * Tailwind class in JSX has nowhere to put that reasoning. Read the comments as history rather
- * than as guarantees — an earlier version of this header claimed *every* paragraph was such a
- * record, and vouching for them collectively is what let four stale ones survive review,
- * including one that forbade a change the code below it had already made.
+ * This file is hand-written and stays hand-written. Most rules here record a bug that shipped
+ * once, and a Tailwind class in JSX has no place for that reasoning. Read the comments as
+ * history and not as guarantees. An earlier version of this header claimed that *every*
+ * paragraph was such a record. That blanket claim let four stale paragraphs pass review,
+ * including one that forbade a change which the code below it had already made.
  *
- * The rest of the UI is Tailwind utilities on the components. This file is the exception,
- * loaded as a component layer so utilities still win over it where a component needs to
- * override one.
+ * The rest of the UI is Tailwind utilities on the components. This file is the exception. It
+ * loads as a component layer, so a utility still overrides a rule here where a component needs
+ * one to.
  */
 @layer components {
   .row {
@@ -19,47 +19,48 @@
     display: flex;
     align-items: center;
   }
-  /* Everything on one centre line. A row mixes four font sizes — 13px subject, 11px pill and
-     sha, 10px badge — and `center` puts each one's midpoint on the same horizontal line, so a
-     pill reads as sitting *with* its subject. `baseline` aligns the glyphs' feet instead, which
-     is right for text alone but not for a box whose height is its own padding: it left the four
-     midpoints spread over 1.5px and the whole line 1px from the row's top edge. `line-height: 1`
-     on the text children is what keeps this honest, growing a pill's padding around its glyphs
-     rather than around the leading. */
+  /* Everything is on one centre line. A row mixes four font sizes (13px subject, 11px pill
+     and sha, 10px badge), and `center` puts the midpoint of each on the same horizontal line,
+     so a pill reads as belonging *with* its subject. `baseline` aligns the bottoms of the
+     glyphs, which is right for text alone but not for a box whose height comes from its own
+     padding. It left the four midpoints spread over 1.5px and the whole line 1px from the
+     row's top edge. `line-height: 1` on the text children makes the centring exact: a pill's
+     padding then grows around its glyphs and not around the leading. */
   .row .content {
     display: flex;
     align-items: center;
     flex-wrap: nowrap;
-    /* Column only, so the wrapping block below is the one place that sets how far apart
-       two lines of the same row sit. `gap` set both, which made a wrapped row's own lines
-       8px apart while neighbouring rows touched — the grouping a reader needs, inverted. */
+    /* Column only, so the `body.wrap-rows` block is the one place that sets the distance
+       between two lines of the same row. `gap` set both, which put a wrapped row's own lines
+       8px apart while neighbouring rows touched. That is the opposite of the grouping that a
+       reader needs. */
     column-gap: 8px;
     padding: 0 6px;
-    /* Takes the width the trailing slot leaves. `min-width: 0` is what lets it shrink past
-       its content and clip rather than pushing that slot off the row. */
+    /* Takes the width that the trailing slot leaves. `min-width: 0` lets it shrink below its
+       content and clip, so it does not push that slot off the row. */
     flex: 1 1 auto;
     min-width: 0;
     height: var(--row-height, 26px);
-    /* Indent past this row's own rightmost rail, so a branch pill hugs its own dot rather
-       than clearing the whole gutter. `--lane` comes from the render, which already knows
-       the number. */
+    /* Indents past this row's own rightmost rail, so a branch pill is next to its own dot
+       and not past the whole gutter. `--lane` comes from the render, which already has the
+       number. */
     margin-left: calc(var(--lane, 0) * 18px + 20px);
-    /* Whatever does not fit is clipped. `nowrap` alone still let the pills overflow the
-       row and print across its neighbours, because a flex item that cannot shrink simply
-       sticks out; hiding the overflow is what actually keeps a row to its own line. */
+    /* Clips whatever does not fit. `nowrap` alone still let the pills overflow the row and
+       print across its neighbours, because a flex item that cannot shrink extends past its
+       container. Hiding the overflow keeps a row to its own line. */
     overflow: hidden;
   }
-  /* The subject is the one item allowed to give up space, so the pills and sha it shares a
-     row with stay whole and it ellipses instead. */
+  /* The subject is the one item that may shrink. So the pills and the sha in its row stay
+     whole, and the subject ends in an ellipsis. */
   .row .content .subject {
     flex: 0 1 auto;
     min-width: 0;
   }
-  /* The one marker that names the row you are on, so it has to survive a tree too narrow
-     for the row. Pinned to the clipped edge rather than carried out to Goto's slot, because it
-     describes the commit and reads as part of the row's text; the pills clip under it.
-     `overflow: hidden` on the content is itself the scrollport this sticks to, which is why
-     it needs no positioned ancestor of its own. */
+  /* The one marker that names the row you are on, so it has to stay visible in a tree that is
+     too narrow for the row. It is pinned to the clipped edge and not moved out to Goto's slot,
+     because it describes the commit and reads as part of the row's text. The pills clip under
+     it. `overflow: hidden` on the content makes the content the scrollport that this sticks
+     to, so the marker needs no positioned ancestor of its own. */
   .row .content .youarehere {
     position: sticky;
     right: 0;
@@ -67,16 +68,16 @@
   /**
    * Goto's own slot, outside the clipped content.
    *
-   * Goto is an action rather than part of the commit's description, and hovering the row is
-   * how a reader reaches it. Inside `.content` it was the last flex item behind pills that
-   * cannot shrink, which broke it two ways:
+   * Goto is an action and not part of the commit's description, and a reader reaches it by
+   * hovering the row. Inside `.content` it was the last flex item, behind pills that cannot
+   * shrink, which broke it in two ways:
    *
    *   - A 433px tree clipped it away, on 7 rows of 21.
-   *   - **Wrap onto more lines** gave it a flex line of its own, on 12 of 21, growing those
-   *     rows by a row-height of empty space for an invisible button.
+   *   - **Wrap onto more lines** gave it a flex line of its own, on 12 of 21. Each of those
+   *     rows grew by a row-height of empty space for an invisible button.
    *
-   * One row tall and top-aligned, so on a wrapped row it stays beside the first line and
-   * that row's own dot rather than floating down the middle of three.
+   * The slot is one row tall and top-aligned. So on a wrapped row it stays beside the first
+   * line and that row's own dot, and not beside the middle of three lines.
    */
   .row .trailing {
     display: flex;
@@ -90,12 +91,13 @@
    * How many characters a pill or badge may show.
    *
    * A 30-character branch name and the `diverged 1↑1↓ vs origin/<same name>` badge beside it
-   * can take a narrow tree's whole row, leaving no room for the subject the row is about. The
-   * cap is set as a number of characters, not pixels, because the limit a reader wants is
-   * "about this many letters" at whatever size the pill slider is on.
+   * can take the whole row of a narrow tree, which leaves no room for the subject that the row
+   * is about. The cap is a number of characters and not of pixels, because a reader wants a
+   * limit of "about this many letters" at any setting of the pill slider.
    *
    * `pillMaxWidth` emits the value and says why its unit is `ch`. This rule skips the pull
-   * request badge: `#206 ✓ ✓` has nothing to clip but the glyphs that are the point of it.
+   * request badge, because clipping `#206 ✓ ✓` would cut the glyphs that the badge exists to
+   * show.
    */
   .row .pill,
   .row .badge {
@@ -112,15 +114,16 @@
   /**
    * Wrapping, in one block.
    *
-   * Every rule the mode changes lives here, because the last bug in it was a rule left behind
-   * somewhere else. `flex-wrap: nowrap` and `overflow: hidden` stayed set while `height` became
-   * `auto`, so 25 of 28 rows laid their second line out *outside* their own box and painted it
-   * over the row below. `LEARNINGS.md` carries that investigation.
+   * Every rule that the mode changes is in this block, because the last bug in the mode was a
+   * rule that stayed behind in another block. `flex-wrap: nowrap` and `overflow: hidden`
+   * stayed set while `height` became `auto`. So 25 of 28 rows laid their second line out
+   * *outside* their own box and painted it over the row below. `LEARNINGS.md` has that
+   * investigation.
    *
    * The two gaps have to differ, or a wrapped row stops reading as one group. The gap inside a
    * row used to be the larger of the two, at 8px against 4px between rows. The first-line pin
-   * now supplies the leading inside a row, so `row-gap` adds none, and a quarter of a row
-   * separates two rows — which follows the text size.
+   * now supplies the leading inside a row, so `row-gap` adds none. A quarter of a row
+   * separates two rows, so the separation follows the text size.
    */
   body.wrap-rows .row {
     /* Bottom only. Padding at the top would push the content down the row while the rail SVG
@@ -135,21 +138,21 @@
     row-gap: 0;
   }
   /**
-   * Hold the first line at a full row, whatever is on it.
+   * Hold the first line at the height of a full row, whatever is on it.
    *
-   * A zero-width flex item is the only way to state a flex line's height. Without it the first
-   * line is as tall as its tallest pill — about 17px — so `align-items: center` put the pills
-   * 4px above the dot the rail draws at the row's own middle, and a subject that wrapped left
-   * the dot stranded between two lines. It also gives the second line the leading it needs,
-   * which is why `row-gap` above is zero.
+   * A zero-width flex item is the only way to set the height of a flex line. Without it, the
+   * first line is as tall as its tallest pill, about 17px. `align-items: center` then put the
+   * pills 4px above the dot, which the rail draws at the middle of the row, and a subject that
+   * wrapped left the dot between two lines. The item also gives the second line the leading
+   * that it needs, so `row-gap` on `body.wrap-rows .row .content` is zero.
    */
   body.wrap-rows .row .content::before {
     content: "";
     width: 0;
     height: var(--row-height, 26px);
   }
-  /* Wrapping is pointless if the subject still ellipses at one line's worth: let it use
-     the full width and break, which is the whole reason to turn this on. */
+  /* Wrapping has no use if the subject still ends in an ellipsis after one line. So the
+     subject uses the full width and breaks, which is the reason to turn the mode on. */
   body.wrap-rows .subject {
     white-space: normal;
     overflow: visible;
@@ -160,10 +163,10 @@
     white-space: normal;
     overflow: visible;
   }
-  /* A wrapped row is taller than the SVG was drawn for, which would leave its vertical
-     rail stopping partway down and a visible gap before the next row's. The extra height
-     is added as a plain vertical line under the drawn rail — stretching the SVG instead
-     would letterbox its viewBox and float the dot away from the first line's text, since
+  /* A wrapped row is taller than the height that the SVG was drawn for. Its vertical rail
+     would stop partway down and leave a visible gap before the next row's rail. A plain
+     vertical line under the drawn rail covers the extra height. Stretching the SVG would
+     letterbox its viewBox and move the dot away from the first line's text, because
      `preserveAspectRatio` centres content in a taller box. */
   body.wrap-rows .row .railfill {
     position: absolute;
@@ -179,8 +182,8 @@
   .row.clickable:hover {
     background: var(--color-card);
   }
-  /* Lift above neighbours so the outline (which bleeds 1px into the adjacent row)
-     is not painted over when that neighbour gets its hover background. */
+  /* Raised above its neighbours. The outline extends 1px into the adjacent row, and that
+     row's hover background would otherwise paint over it. */
   .row.selected {
     background: var(--color-card);
     outline: 1px solid var(--color-accent);
@@ -192,12 +195,12 @@
     stroke-width: 2;
     fill: none;
   }
-  /* An ordinary dot is a bulge in its lane, so it takes the lane's colour rather than a
-     text colour of its own. That also settles legibility: `--color-rail` is the
-     one value already known to stand out on any editor background, and a dot painted in
-     `--vscode-descriptionForeground` read dimmer than the line running through it.
-     The base dot keeps the editor background inside its ring, which is what hides the
-     lane behind it — a transparent middle would show the line and stop reading as open. */
+  /* An ordinary dot is a wider part of its lane, so it takes the lane's colour and not a text
+     colour of its own. That choice also makes the dot legible. `--color-rail` is the one
+     value that is known to stand out on any editor background, and a dot painted in
+     `--vscode-descriptionForeground` looked dimmer than the line through it. The base dot
+     keeps the editor background inside its ring, which hides the lane behind it. A
+     transparent middle would show the line, and the dot would stop looking hollow. */
   .rail .node {
     fill: var(--color-rail);
     stroke: none;
@@ -207,10 +210,10 @@
     stroke: var(--color-rail);
     stroke-width: 2;
   }
-  /* The two dots that must stand apart from their lane rather than belong to it. Both
-     name a token meant to be read against the editor background: a focus ring, and the
-     explorer's colour for an added file. Trunk used to borrow `--color-pill-fg`, which
-     is guaranteed to contrast with a badge and nothing else — VS Code's Dark Modern and
+  /* The two dots that must stand out from their lane and not match it. Each uses a token
+     that is meant to be read against the editor background: the focus ring's colour, and the
+     explorer's colour for an added file. Trunk used to use `--color-pill-fg`, which is
+     guaranteed to contrast with a badge and with nothing else. VS Code's Dark Modern and
      Light Modern both set it to white, so trunk's dot vanished on every light theme. */
   .rail .node.head {
     fill: var(--color-accent);
@@ -221,52 +224,54 @@
   .rail .halo {
     fill: color-mix(in srgb, var(--color-accent) 30%, transparent);
   }
-  /* Pills as one movable unit. `display: contents` keeps each pill a direct flex item
-     of the row in the default layout, so nothing about the existing spacing changes;
-     the right-hand mode below promotes the group to a real box it can push aside. */
+  /* The pills as one unit that can move. `display: contents` keeps each pill a direct flex
+     item of the row in the default layout, so the existing spacing does not change. The
+     `body.pills-right` mode turns the group into a real box that it can move. */
   .pillgroup {
     display: contents;
   }
   .pillgroup:empty {
     display: none;
   }
-  /* Pills after the subject. Two things move together here, and both are the point of the mode.
+  /* Pills after the subject. The mode changes two things together, and both are its purpose.
      The subjects line up on ONE left edge, and the pills collect into their own column on the
-     right — so the eye reads a list of messages down one side and branch state down the other,
-     instead of hunting for each subject at whatever depth its lane sits.
+     right. So the eye reads a list of messages down one side and branch state down the other,
+     and does not search for each subject at the depth of its lane.
 
-     The per-row graph indent is what fights this: hugging its own dot is right when a
-     pill sits beside it, and wrong here, because it starts the subjects at as many
-     offsets as there are lanes. */
+     The per-row graph indent works against this mode. An indent that ends at the row's own
+     dot is right when a pill is beside the dot, and wrong here, because it starts the
+     subjects at as many offsets as the graph has lanes. */
   body.pills-right .row .content {
-    /* One shared edge instead of the per-row lane. `--gutter` comes from the render, as
-       the widest rail in the whole graph, so every subject clears the deepest lane rather
-       than only its own. */
+    /* One shared edge, and not the per-row lane. `--gutter` comes from the render as the
+       widest rail in the whole graph, so every subject starts past the deepest lane and not
+       only past its own. */
     margin-left: var(--gutter, 20px);
   }
-  /* The pills follow the sha directly, a normal gap away — not pinned to the right edge in a
-     fixed column, which an earlier version tried. At 1500px that put 700-850px of nothing
-     between a subject and its own pills, and the grouping a reader needs is
-     subject-to-its-own-badges rather than badge-to-badge down the column. */
+  /* The pills follow the sha directly, a normal gap away. An earlier version pinned them to
+     the right edge in a fixed column. At 1500px that put 700-850px of empty space between a
+     subject and its own pills. A reader needs each subject grouped with its own badges, and
+     not the badges grouped with each other down a column. */
   body.pills-right .pillgroup {
     display: inline-flex;
-    /* `center`, matching `.row .content` above — the group is promoted to a real box
-       here, so it aligns its own children and would otherwise reintroduce the mismatch
-       that rule removes. */
+    /* `center`, to match `.row .content`. The group becomes a real box here, so it aligns
+       its own children, and another value would bring back the mismatch that
+       `.row .content` removes. */
     align-items: center;
     gap: 6px;
     order: 3;
     flex: none;
   }
-  /* Nothing takes the slack, so the row ends where its content ends. The subject keeps
-     `min-width: 0` so a long one ellipses instead of pushing its pills off the edge. */
+  /* No item takes the spare width, so the row ends where its content ends. The subject keeps
+     `min-width: 0`, so a long subject ends in an ellipsis and does not push its pills off the
+     edge. */
   body.pills-right .row .content .subject {
     order: 1;
     flex: 0 1 auto;
     min-width: 0;
   }
-  /* The line counts and the date take the sha's own order, and document order then places
-     them after it. Without one they would default to 0 and jump ahead of the subject. */
+  /* The line counts and the date take the same `order` as the sha, and document order then
+     places them after it. Without an `order` they would default to 0 and move ahead of the
+     subject. */
   body.pills-right .row .content .sha,
   body.pills-right .row .content .linecounts,
   body.pills-right .row .content .commitdate {
@@ -290,9 +295,9 @@
     color: var(--color-muted);
   }
 
-  /* `nowrap` on the row stops its *items* wrapping, not the text inside one, so the base
-     hint still broke across two lines and pushed the row over. It is a fixed phrase, so
-     truncating it loses nothing a reader needs. */
+  /* `nowrap` on the row stops its *items* from wrapping, not the text inside an item. So the
+     base hint still broke across two lines and pushed the row over. It is a fixed phrase, so
+     truncating it loses nothing that a reader needs. */
   .basehint {
     font-size: calc(var(--text-font, 13px) - 2px);
     line-height: 1;
@@ -309,8 +314,8 @@
     font-size: calc(var(--text-font, 13px) - 2px);
     line-height: 1;
   }
-  /* Dragging the panel divider across the tree would otherwise select commit subjects, and
-     the cursor would snap back to a text caret the moment it left the strip. */
+  /* A drag of the panel divider across the tree would otherwise select commit subjects, and
+     the cursor would change back to a text caret as soon as it left the strip. */
   body.resizing {
     user-select: none;
     cursor: col-resize;

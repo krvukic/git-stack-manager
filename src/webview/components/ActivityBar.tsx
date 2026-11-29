@@ -1,7 +1,8 @@
 /**
- * A thin moving bar along the top bar's lower edge, for as long as anything runs.
+ * A thin moving bar along the top bar's lower edge, shown for as long as anything runs.
  *
- * It is the whole indication for work too short to name, such as the read after a file save.
+ * The bar is the only indication of work too short to name, such as the read after a file
+ * save.
  * The stripe fades in after a delay, so a read of a few milliseconds draws nothing at all.
  */
 import { classes } from "../classes";
@@ -13,7 +14,7 @@ export function ActivityBar() {
     <div
       id="activity-bar"
       aria-hidden
-      // No height in the layout: the bar draws over the top bar's own border.
+      // The bar takes no height in the layout, because it draws over the top bar's own border.
       className="relative z-1 -mt-px h-px flex-none overflow-hidden"
     >
       <div

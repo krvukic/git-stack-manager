@@ -1,10 +1,16 @@
 /**
- * stackStatus — what a stack's state against GitHub means, and what to do next.
+ * Works out what a stack's state against GitHub means, and what to do next.
  *
- * A per-branch sync badge counts commits, and a count cannot tell a rebase from a teammate's
- * push: both leave a branch ahead and behind. Three commits can. For each branch this compares
- * its local tip, the commit its remote-tracking ref was left on by the last fetch or push, and
- * the head of its open pull request, which is the newest thing known about GitHub:
+ * A per-branch sync badge counts commits, and a count cannot tell a rebase apart from a
+ * teammate's push: both leave a branch ahead and behind. Three commits can. For each branch,
+ * `layerState` compares the following three commits:
+ *
+ *   - The local tip.
+ *   - The commit that the last fetch or push left the branch's remote-tracking ref on.
+ *   - The head of the branch's open pull request, which is the newest thing known about
+ *     GitHub.
+ *
+ * The comparison gives one of the following results:
  *
  *   - The tip is what GitHub has: in sync.
  *   - GitHub has not moved since the last fetch, and the tip has: only the local branch moved,
@@ -12,23 +18,24 @@
  *   - GitHub moved and the tip did not: GitHub is newer.
  *   - Both moved, and the fetch has not brought GitHub's commits in: GitHub moved.
  *
- * A branch that the last fetch left both ahead and behind needs a fourth fact, which the
- * repository read supplies as its `divergence`: whether the remote's commits are ones that
- * the branch held, copies that GitHub's restack made, or commits that exist nowhere else.
+ * A branch that the last fetch left both ahead and behind needs a fourth fact. The
+ * repository read supplies it as the branch's `divergence`: whether the remote's commits are
+ * ones that the branch held, copies that GitHub's restack made, or commits that exist
+ * nowhere else.
  *
- * None of this fetches. The remote-tracking commit comes from the repository read, and the
- * pull request head from the query that already draws the badges.
+ * This module runs no fetch. The remote-tracking commit comes from the repository read, and
+ * the pull request head comes from the query that already supplies the badges.
  */
 import { BranchSync, RemoteDivergence } from "#git/snapshot";
 import { PullRequestStatus } from "#github/pullRequests";
 
-/** One branch of a stack, bottom first, with the three commits the comparison needs. */
+/** One branch of a stack, bottom first, with the three commits that the comparison needs. */
 export type StackStatusLayer = {
   branch: string;
   /** The local tip. */
   sha: string;
   sync: BranchSync | null;
-  /** The commit the branch's own remote-tracking ref is on, or null when it has none. */
+  /** The commit that the branch's own remote-tracking ref is on, or null when it has none. */
   upstreamSha: string | null;
   pullRequest: PullRequestStatus | null;
   /** Null for a branch that is not both ahead of and behind its remote. */
@@ -59,8 +66,9 @@ export type StackStatus = {
 type LayerState = Exclude<StackState, "unlinked" | "closed">;
 
 /**
- * A branch that the last fetch left both ahead and behind. Without a `divergence` it reads as
- * a local change, which is what a rebase or an amend leaves.
+ * The state of a branch that the last fetch left both ahead and behind. Without a
+ * `divergence`, the branch counts as a local change, which is what a rebase or an amend
+ * leaves.
  */
 function divergedState(layer: StackStatusLayer): LayerState {
   if (layer.divergence === "copies") {
@@ -89,9 +97,9 @@ function layerState(layer: StackStatusLayer): LayerState {
     // GitHub moved since the last fetch, so its commits are not here to inspect.
     return layer.sha === pushed ? "remote" : "moved";
   }
-  // GitHub is where the last fetch left it, or no pull request says otherwise. A tip that is
-  // only behind was never moved here: the fetch brought in commits that the branch has not
-  // taken yet.
+  // GitHub is where the last fetch left it, or no open pull request shows otherwise. A tip
+  // that is only behind did not move locally: the fetch brought in commits that the branch
+  // has not taken yet.
   const ahead = layer.sync?.ahead ?? 0;
   const behind = layer.sync?.behind ?? 0;
   if (ahead && behind) {
@@ -101,17 +109,17 @@ function layerState(layer: StackStatusLayer): LayerState {
 }
 
 /**
- * The status of the stack `layers` make up.
+ * The status of the stack that `layers` make up.
  *
- * `linked` says whether GitHub links the stack's pull requests in this order, which only
- * matters once every branch is in sync: a stack with changes to push gets linked by the
- * Submit stack that pushes them.
+ * `linked` is whether GitHub links the stack's pull requests in this order. It matters only
+ * once every branch is in sync, because the Submit stack that pushes a stack's changes also
+ * links the stack.
  *
- * When several states apply, the first of these is reported: a closed pull request, nothing
- * pushed, local changes, a restack, GitHub newer, both changed, GitHub moved. A closed pull
- * request comes first because Submit stack stops at it, which makes every later sentence's
- * advice wrong for the branches above it. Local changes come next because Submit stack
- * resolves the most.
+ * When several states apply, `stackStatus` reports the first of the following: a closed pull
+ * request, nothing pushed, local changes, a restack, GitHub newer, both changed, GitHub
+ * moved. A closed pull request comes first because Submit stack stops at it, which makes
+ * the advice of every later state wrong for the branches above it. Local changes come next
+ * because Submit stack resolves the most.
  */
 export function stackStatus(
   layers: StackStatusLayer[],

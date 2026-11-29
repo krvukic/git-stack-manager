@@ -1,16 +1,17 @@
 /**
  * What every refusal has in common: it changes nothing.
  *
- * The suites beside this one check that each guard fires and what it says. The property a
- * reader actually leans on is the other half — a refusal that has already staged a file,
- * moved a branch, or left a rebase half-applied is worse than one that never ran, because
- * the message promises nothing happened. Sideways `amend into` was exactly that: it reported
- * the refusal and left the change in the target commit as well as in the working copy.
+ * The suites beside this one check that each guard fires, and check its message. A reader
+ * depends on the other half: a refusal changes nothing. A refusal that has already staged a
+ * file, moved a branch, or left a rebase half-applied is worse than one that never ran,
+ * because the message promises that nothing happened. Sideways `amend into` had that bug: it
+ * reported the refusal and left the change in the target commit as well as in the working
+ * copy.
  *
- * One case per guard, all driven through the controller, so the payload narrowing and the
- * `{ok: false}` contract sit in the path too. `arrange` runs before the state is recorded,
- * which leaves a case free to check out a branch, dirty a file, or make a successful edit on
- * the way to the guard it is after.
+ * One case per guard. Every case runs through the controller, so it also covers the payload
+ * narrowing and the `{ok: false}` contract. `arrange` runs before the test records the state,
+ * so a case can check out a branch, dirty a file, or make a successful edit to reach the
+ * guard that it tests.
  */
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
@@ -41,8 +42,9 @@ import {
  */
 
 /**
- * A pushed trunk commit, two local commits above it with a branch each, HEAD on the upper
- * one — the position a reader acts from. Cases that need more build it in `arrange`.
+ * A pushed trunk commit, two local commits above it with a branch each, and HEAD on the
+ * upper one. A reader usually acts from that position. A case that needs more builds it in
+ * `arrange`.
  *
  * @param {import("node:test").TestContext} t
  */
@@ -56,14 +58,15 @@ function refusalRepository(t) {
 }
 
 /**
- * Everything a refusal has to leave alone, in one comparable value.
+ * Everything that a refusal has to leave alone, in one comparable value.
  *
- * The field names carry the failure: a diff that names `markers` is a leaked scratch ref,
- * one that names `status` is a file staged on the way out.
+ * The field names identify the failure. A diff that names `markers` means a leftover
+ * temporary ref, and one that names `status` means a file that the action staged before it
+ * refused.
  *
- * Local refs only. Rebasing onto trunk fetches before it plans, so a refusal downstream of
- * that fetch legitimately writes `refs/remotes/*` — and writes `origin/HEAD` for the first
- * time. What the reader stands to lose is their own history, which is what these fields hold.
+ * Local refs only. A rebase onto trunk fetches before it plans, so a refusal after that
+ * fetch legitimately writes `refs/remotes/*`, and writes `origin/HEAD` for the first time.
+ * The reader can lose only their own history, and these fields hold it.
  *
  * @param {string} repo
  */
@@ -77,7 +80,7 @@ function stateOf(repo) {
       "refs/stash",
     ]),
     head: shaOf(repo, "HEAD"),
-    // "HEAD" itself when detached, which is what makes a stray checkout visible here.
+    // "HEAD" itself when detached, so a stray checkout shows in this field.
     branch: run(repo, "git", ["rev-parse", "--abbrev-ref", "HEAD"]),
     status: statusOf(repo),
     markers: markerRefs(repo),
@@ -88,7 +91,7 @@ function stateOf(repo) {
 }
 
 /**
- * Edit a tracked file, for the guards that need a dirty working copy.
+ * Edits a tracked file, for the guards that need a dirty working copy.
  *
  * @param {string} repo
  * @param {string} [file]
@@ -97,7 +100,8 @@ const dirty = (repo, file = "b.txt") =>
   writeFileSync(join(repo, file), "edited\n");
 
 /**
- * A branch off trunk with a commit of its own, which no ancestry connects to HEAD.
+ * A branch off trunk with a commit of its own, which is neither an ancestor nor a descendant
+ * of HEAD.
  *
  * @param {string} repo
  */
@@ -134,7 +138,7 @@ const REFUSALS = [
     error: /not a local commit/,
   },
   {
-    what: "folding into a commit two branches share",
+    what: "folding into a commit that two branches share",
     arrange: ({ repo }) => {
       run(repo, "git", ["switch", "-qc", "feature-fork", "feature-a"]);
       writeFileSync(join(repo, "fork.txt"), "fork\n");
@@ -164,7 +168,7 @@ const REFUSALS = [
     error: /merge commit/,
   },
   {
-    what: "rebasing commits that already sit on the destination",
+    what: "rebasing commits that are already on the destination",
     act: ({ controller, repo }) =>
       controller.handle("rebase", {
         sha: shaOf(repo, "feature-a"),
@@ -183,7 +187,7 @@ const REFUSALS = [
     error: /uncommitted changes/,
   },
   {
-    what: "amending into a commit on a stack HEAD does not descend from",
+    what: "amending into a commit on a stack that HEAD does not descend from",
     arrange: ({ repo }) => {
       siblingStack(repo);
       dirty(repo);
@@ -203,7 +207,7 @@ const REFUSALS = [
     error: /Select at least one change/,
   },
   {
-    what: "committing a path git does not report as changed",
+    what: "committing a path that git does not report as changed",
     arrange: ({ repo }) => dirty(repo),
     act: ({ controller }) =>
       controller.handle("commit", {
@@ -226,7 +230,7 @@ const REFUSALS = [
     error: /Select at least one change/,
   },
   {
-    what: "discarding a path git does not report as changed",
+    what: "discarding a path that git does not report as changed",
     arrange: ({ repo }) => dirty(repo),
     act: ({ controller }) =>
       controller.handle("discard", { paths: ["never-touched.txt"] }),
@@ -235,7 +239,8 @@ const REFUSALS = [
   {
     what: "discarding a path that is still being merged",
     arrange: async ({ controller, repo }) => {
-      // Trunk takes over a file the stack already added, so replaying the stack stops on it.
+      // Trunk adds a file that the stack already added, so the replay of the stack stops on
+      // that file.
       run(repo, "git", ["switch", "-q", "main"]);
       writeFileSync(join(repo, "a.txt"), "trunk's own a\n");
       run(repo, "git", ["add", "-A"]);
@@ -296,7 +301,7 @@ const REFUSALS = [
     error: /tracks no remote branch/,
   },
   {
-    what: "pulling with tracked changes a fast-forward would overwrite",
+    what: "pulling with tracked changes that a fast-forward would overwrite",
     arrange: ({ repo }) => {
       run(repo, "git", ["switch", "-q", "main"]);
       dirty(repo, "base.txt");
@@ -317,7 +322,7 @@ const REFUSALS = [
         message: "feat: B, reworded",
       });
       assert.equal(amended.ok, true, "the edit to be undone must land first");
-      // A branch the checkpoint recorded, moved by something this extension never saw.
+      // A branch that the checkpoint recorded, moved by something outside this extension.
       run(repo, "git", [
         "update-ref",
         "refs/heads/feature-b",

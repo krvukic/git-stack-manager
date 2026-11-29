@@ -1,17 +1,18 @@
 /**
- * Which two sides the host hands VS Code's diff editor.
+ * Which two sides the host hands to VS Code's diff editor.
  *
- * The overlay's own rendering is tested through the readers; what only this host decides is the
- * pair of URIs, and each shape gets one wrong in its own way. A commit reads two blobs, except the
- * checked-out one, whose right side is the file on disk, in the diff editor and the multi-file
- * one alike. An uncommitted change reads HEAD on the
- * left and the *file itself* on the right, so a typo spotted while reading it is fixed where it is
- * rather than in a read-only copy. A file the working tree no longer holds has no right-hand file
- * to name, and pointing at the absent path made the editor report a missing file where the
- * deletion should have been.
+ * The reader tests cover the overlay's own rendering. Only this host chooses the pair of URIs,
+ * and each shape of change can get a side wrong in its own way:
  *
- * Driven through the webview's own message channel, because the dispatcher is closed over inside
- * the panel's listener and there is no other way in.
+ * - A commit reads two blobs. The checked-out commit is the exception: its right side is the
+ *   file on disk, in the diff editor and in the multi-file editor alike.
+ * - An uncommitted change reads HEAD on the left and the *file itself* on the right. A reader
+ *   who spots a typo can then fix it in the file, and not in a read-only copy.
+ * - A file that the working tree no longer holds has no right-hand file to name. Pointing at
+ *   the absent path made the editor report a missing file where the deletion should have been.
+ *
+ * The tests drive the host through the webview's own message channel. The panel's listener
+ * closes over the dispatcher, so the channel is the only way to reach it.
  */
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
@@ -73,9 +74,9 @@ test("a commit below HEAD diffs its parent's blob against its own", async t => {
 });
 
 /**
- * The checked-out commit is what the disk holds, so its diff gets the file itself on the right and
- * stays editable. An abbreviated sha has to count as HEAD too, which is why the host compares
- * resolved commits rather than text.
+ * The disk holds the checked-out commit, so its diff gets the file itself on the right and
+ * stays editable. An abbreviated sha must count as HEAD too, so the host compares resolved
+ * commits and not text.
  */
 test("the checked-out commit diffs its parent against the file on disk", async t => {
   const host = openOnRepository(t, "gsm-host-diff-head-");
@@ -95,8 +96,8 @@ test("the checked-out commit diffs its parent against the file on disk", async t
   assert.match(title, /base\.txt — working copy against .*'s parent/);
 });
 
-/** No file on disk to edit, so the commit's blob stays the right side. */
-test("the checked-out commit keeps its blob for a file deleted since", async t => {
+/** The disk has no file to edit, so the commit's blob stays on the right side. */
+test("the checked-out commit keeps its blob for a file that was deleted since", async t => {
   const host = openOnRepository(t, "gsm-host-diff-head-deleted-");
   commitFile(host.repo, "base.txt", "one\nTWO\nthree\n", "change a line");
   const sha = shaOf(host.repo, "HEAD");
@@ -119,8 +120,8 @@ test("an uncommitted change diffs HEAD against the file on disk", async t => {
   assert.equal(result.ok, true);
   const { left, right, title, options } = diffCall(host);
   assert.match(left.fsPath, /sha=HEAD/);
-  // The working file itself, so the right-hand side stays editable — the reason a blob is not
-  // used here even though one would render the same.
+  // The right side is the working file itself, so it stays editable. A blob would render the
+  // same, but the reader could not edit it.
   assert.equal(right.scheme, "file");
   assert.equal(right.fsPath, join(host.repo, "base.txt"));
   assert.match(title, /base\.txt — working copy against HEAD/);
@@ -136,8 +137,8 @@ test("an untracked file diffs an empty left side against itself", async t => {
 
   assert.equal(result.ok, true);
   const { left, right } = diffCall(host);
-  // HEAD holds nothing under this path, and `blobReader` answers with no bytes — which is what
-  // makes every line read as added rather than the editor reporting a missing file.
+  // HEAD holds nothing under this path, so `blobReader` returns no bytes. Every line then
+  // reads as added, and the editor does not report a missing file.
   assert.match(left.fsPath, /fresh\.txt\?sha=HEAD/);
   assert.equal(right.fsPath, join(host.repo, "fresh.txt"));
 });
@@ -150,13 +151,13 @@ test("a deleted file gets an empty right side, so the diff reads as removed", as
 
   assert.equal(result.ok, true);
   const { right } = diffCall(host);
-  // No sha and no path in the query, which is the reference `blobReader` answers with no bytes.
+  // The query has no sha and no path, and `blobReader` returns no bytes for that reference.
   assert.equal(right.scheme, "gsm-blob");
   assert.doesNotMatch(right.fsPath, /sha=/);
   assert.match(right.fsPath, /deleted/);
 });
 
-test("a rename's left side is the path the file had at HEAD", async t => {
+test("a rename's left side is the path that the file had at HEAD", async t => {
   const host = openOnRepository(t, "gsm-host-diff-rename-");
   run(host.repo, "git", ["mv", "base.txt", "moved.txt"]);
 
@@ -167,7 +168,8 @@ test("a rename's left side is the path the file had at HEAD", async t => {
 
   assert.equal(result.ok, true);
   const { left, right } = diffCall(host);
-  // Reading HEAD under the new path would find nothing, and the move would draw as an addition.
+  // A read of HEAD under the new path would find nothing, and the editor would draw the move
+  // as an addition.
   assert.match(left.fsPath, /base\.txt\?sha=HEAD/);
   assert.equal(right.fsPath, join(host.repo, "moved.txt"));
 });
@@ -182,8 +184,8 @@ test("a background open leaves focus where it was", async t => {
 });
 
 /**
- * `git status` collapses a folder of new files into `dir/`, and the working-copy list shows that
- * row as it comes. The diff editor takes one file, so the refusal is what sends the reader to the
+ * `git status` collapses a folder of new files into `dir/`, and the working-copy list shows
+ * that row unchanged. The diff editor takes one file, so the refusal sends the reader to the
  * overlay, which draws every file under the folder.
  */
 test("a folder of new files is refused rather than opened as one file", async t => {
@@ -220,8 +222,8 @@ test("a request with no path is refused", async t => {
 });
 
 /**
- * The read behind the overlay, through the host rather than the repository: the action has to be
- * reachable by name, or the chip opens a refusal.
+ * The read behind the overlay, called through the host and not the repository. The action
+ * must be reachable by name, or the chip opens a refusal.
  */
 test("the working-copy diff is readable as an action", async t => {
   const host = openOnRepository(t, "gsm-host-diff-action-");
@@ -256,9 +258,9 @@ function changesCall(host) {
 }
 
 /**
- * The whole checked-out commit in one editor, each file on disk on the right so it stays
- * editable. A file the commit deleted has nothing on disk, so its blob stands in and the deletion
- * still reads as every line removed.
+ * The whole checked-out commit opens in one editor, with each file on disk on the right so
+ * that it stays editable. A file that the commit deleted has nothing on disk, so its blob
+ * takes the right side, and the deletion still reads as every line removed.
  */
 test("the checked-out commit's changes open with the files on disk on the right", async t => {
   const host = openOnRepository(t, "gsm-host-changes-head-");
@@ -287,7 +289,7 @@ test("the checked-out commit's changes open with the files on disk on the right"
   assert.equal(deleted.right.scheme, "gsm-blob");
 });
 
-/** A commit below HEAD has no files on disk to edit, so the overlay keeps it. */
+/** A commit below HEAD has no files on disk to edit, so the overlay still shows it. */
 test("a commit below HEAD is refused, so the overlay shows it", async t => {
   const host = openOnRepository(t, "gsm-host-changes-below-");
   commitFile(host.repo, "base.txt", "one\nTWO\nthree\n", "change a line");
@@ -303,7 +305,7 @@ test("a commit below HEAD is refused, so the overlay shows it", async t => {
   );
 });
 
-/** An empty multi-diff editor shows nothing; the overlay says the commit changes no files. */
+/** An empty multi-diff editor shows nothing, and the overlay says the commit changes no files. */
 test("an empty checked-out commit is refused, so the overlay shows it", async t => {
   const host = openOnRepository(t, "gsm-host-changes-empty-");
   run(host.repo, "git", ["commit", "-q", "--allow-empty", "-m", "empty"]);
