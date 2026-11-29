@@ -227,16 +227,16 @@ async function untrackedDiff(git: GitRunner, path: string): Promise<FileDiff> {
   };
   const bytes = await git.readWorktreeFile(path);
   if (!bytes) {
-    file.note = "Gone — the file was listed and then could not be read.";
+    file.note = "Gone. The file was listed and then could not be read.";
     return file;
   }
   if (bytes.subarray(0, BINARY_SNIFF_BYTES).includes(0)) {
     file.previewMediaType = imageMediaType(path);
-    file.note = "Binary file — no text to show.";
+    file.note = "Binary file with no text to show.";
     return file;
   }
   if (bytes.length > UNTRACKED_DIFF_BYTE_LIMIT) {
-    file.note = `New file, ${Math.round(bytes.length / 1024)} KB — too large to show here. Open it instead.`;
+    file.note = `New file, ${Math.round(bytes.length / 1024)} KB, which is too large to show here. Open it instead.`;
     return file;
   }
   const texts = bytes.toString("utf8").split("\n");
@@ -245,7 +245,7 @@ async function untrackedDiff(git: GitRunner, path: string): Promise<FileDiff> {
     texts.pop();
   }
   if (!texts.length) {
-    file.note = "New and empty — no lines to show.";
+    file.note = "New and empty, with no lines to show.";
     return file;
   }
   const lines: DiffLine[] = texts.map((text, index) => ({
@@ -394,7 +394,7 @@ export function parseUnifiedDiff(text: string): FileDiff[] {
       file.oldPath = line.slice("copy from ".length);
     } else if (line.startsWith("Binary files ")) {
       file.previewMediaType = imageMediaType(file.path);
-      file.note = "Binary file — no text to show.";
+      file.note = "Binary file with no text to show.";
     }
   }
 

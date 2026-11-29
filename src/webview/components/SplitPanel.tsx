@@ -104,7 +104,7 @@ function SplitForm({
     <Shell>
       <Heading>{`Split ${split.shortSha} — ${split.subject}`}</Heading>
       <div className="text-muted">
-        Selected changes form the first commit; the rest form the second.
+        Selected changes form the first commit. The rest form the second.
       </div>
       <div
         id="split-hunks"

@@ -172,7 +172,7 @@ function rebaseItems(
   items.push(
     {
       label: "Rebase this commit and its descendants onto trunk tip",
-      description: `Fetch ${model.trunkRef || "trunk"}, then replay ${moving} on its tip — every commit above this one, stacked or not.`,
+      description: `Fetch ${model.trunkRef || "trunk"}, then replay ${moving} on its tip. That includes every commit above this one, stacked or not.`,
       run: () => void actions.runRebase(commit.sha, { kind: "trunk" }),
     },
     rebaseItem(
@@ -292,14 +292,14 @@ export function commitMenuItems(
         : {
             label: `Link stack — ${link.count} pull requests`,
             description:
-              "gh stack link — make GitHub link this stack's pull requests in the order the tree draws them, then set each one's title and body from its commit message. Pushes no code",
+              "Run gh stack link to make GitHub link this stack's pull requests in the order that the tree draws them, then set each one's title and body from its commit message. Pushes no code",
             run: () => void actions.linkStack(published.name),
           },
       ...(stack
         ? [
             {
               label: `Unstack #${stack.number}`,
-              description: `gh stack unstack ${stack.number} — dissolve this stack on GitHub. The pull requests stay open, each with the base it has`,
+              description: `Run gh stack unstack ${stack.number} to dissolve this stack on GitHub. The pull requests stay open, each with the base it has`,
               run: () => void actions.unstack(published.name),
             },
           ]

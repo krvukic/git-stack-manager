@@ -34,11 +34,12 @@ const sharedRules = /** @type {const} */ ({
     "error",
     {
       name: "isNaN",
-      message: "Use Number.isNaN() — the global coerces its argument.",
+      message: "Use Number.isNaN(), because the global coerces its argument.",
     },
     {
       name: "isFinite",
-      message: "Use Number.isFinite() — the global coerces its argument.",
+      message:
+        "Use Number.isFinite(), because the global coerces its argument.",
     },
   ],
 });

@@ -652,7 +652,7 @@ function describeFailure(error: unknown): string {
     case "missing":
       return "The gh CLI is not installed, so pull request status is unavailable.";
     case "no-github-remote":
-      return "No GitHub remote — pull request status does not apply to this repository.";
+      return "This repository has no GitHub remote, so pull request status does not apply.";
     case "unauthenticated":
       return "The gh CLI is not authenticated. Run `gh auth login` to see pull request status.";
     case "unreachable":

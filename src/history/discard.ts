@@ -123,8 +123,8 @@ function requireDiscardable(snapshot: RawData, paths: string[]): FileChange[] {
   if (unmerged.length) {
     throw new GitError(
       `${unmerged.map(change => change.path).join(", ")} is still being merged. ` +
-        "Resolve the conflict or abort the rebase — discarding it would throw away the " +
-        "other side of the merge too.",
+        "Resolve the conflict or abort the rebase, because a discard would also throw away " +
+        "the other side of the merge.",
       "discard"
     );
   }

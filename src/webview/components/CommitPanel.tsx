@@ -349,7 +349,7 @@ export function CommitPanel({
             >
               {mode?.kind === "closed"
                 ? `#${mode.number} is closed, and Submit leaves it closed. Reopen it on GitHub, or right-click this commit and choose Submit as new pull request.`
-                : "Submitting always carries the message across — a force push alone leaves the pull request text stale."}
+                : "Submit always updates the pull request's text from this message. A force push alone leaves it stale."}
             </div>
           </>
         ) : (

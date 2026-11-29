@@ -367,8 +367,9 @@ test("Copy commit hash is offered on the HEAD row and mid-conflict", async ({
   await expect(
     menu.locator(".item", { hasText: "Copy commit hash" })
   ).toHaveAttribute("title", /Copy the full sha, [0-9a-f]{40},/);
-  // The pattern is anchored, because `Delete branch case-utils — you have it checked out — Goto
-  // another commit first` contains the word too, and a substring match would find that entry.
+  // The pattern is anchored, because `Delete branch case-utils — you have case-utils checked
+  // out — Goto another commit first` contains the word too, and a substring match would find
+  // that entry.
   await expect(menu.locator(".item", { hasText: /^Goto$/ })).toHaveCount(0);
   await smartlog.keyboard.press("Escape");
 

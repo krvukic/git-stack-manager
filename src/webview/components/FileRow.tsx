@@ -157,7 +157,7 @@ export function PickableFileRow({
         kind="diff"
         size="large"
         alwaysVisible
-        description={`Open diff view — this uncommitted change against HEAD. Hold ${BACKGROUND_KEY} to open it in a background tab.`}
+        description={`Open diff view: this uncommitted change against HEAD. Hold ${BACKGROUND_KEY} to open it in a background tab.`}
         onRun={onOpenDiff}
       />
       <DiscardAction onDiscard={onDiscard} />
@@ -244,7 +244,7 @@ export function CommitFileRow({
       <FilePath path={file.path} className="flex-1" />
       <FileAction
         kind="diff"
-        description={`Open diff view — this commit against its parent. Hold ${BACKGROUND_KEY} to open it in a background tab.`}
+        description={`Open diff view: this commit against its parent. Hold ${BACKGROUND_KEY} to open it in a background tab.`}
         onRun={onOpenDiff}
       />
       <FileAction

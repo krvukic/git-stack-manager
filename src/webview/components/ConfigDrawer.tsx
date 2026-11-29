@@ -150,9 +150,9 @@ export function ConfigDrawer({
           onChange={pillSide => onChange({ pillSide })}
         />
         <Hint>
-          After the subject lines every commit message up on one left edge, so
-          the column reads as a list; each row&apos;s pills follow its own
-          subject.
+          With the pills after the subject, every commit message starts on one
+          left edge, so you can read down the tree like a list. Each row&apos;s
+          pills follow its own subject.
         </Hint>
       </Group>
       <Group>
@@ -186,8 +186,8 @@ export function ConfigDrawer({
           onChange={choice => onChange({ draftByDefault: choice === "on" })}
         />
         <Hint>
-          The state Submit opens a new pull request in. The Draft toggle in the
-          commit panel overrides it for one branch. Submit never changes the
+          The state that Submit opens a new pull request in. The Draft toggle in
+          the commit panel overrides it for one branch. Submit never changes the
           state of a pull request that is already open.
         </Hint>
       </Group>
@@ -206,15 +206,15 @@ export function ConfigDrawer({
           }
         />
         <Hint>
-          Deleting takes the branch and its commits out of the tree. Only a
-          branch still at the commit its pull request merged goes, so one you
-          amended or added to afterwards stays, as does the checked-out branch.
-          Undo brings a deleted branch back.
+          Deleting takes the branch and its commits out of the tree. The removal
+          deletes only a branch that is still at the commit that merged. A
+          branch that you amended or added to afterwards stays, and so does the
+          checked-out branch. Undo brings a deleted branch back.
         </Hint>
         <Hint>
-          Removal runs when the tree learns a pull request merged, which is when
-          this view opens and when Refresh runs — not on its own while it sits
-          open.
+          The removal runs when this view opens and when Refresh runs, because
+          those reads bring in pull request status. It never runs on its own
+          while the view stays open.
         </Hint>
       </Group>
       <Group>
@@ -230,10 +230,10 @@ export function ConfigDrawer({
           onChange={choice => onChange({ showDate: choice === "on" })}
         />
         <Hint>
-          Work from the last day reads as an age — 20 seconds ago, 5 minutes
-          ago, 2 hours ago — and anything older as its date, because a count of
-          months is a number nobody can turn back into a day. Only commit rows
-          carry a date; the trunk and base rows are drawn for position.
+          A commit from the last day shows its age, such as 20 seconds ago, 5
+          minutes ago, or 2 hours ago. An older commit shows its date, because
+          nobody can turn a count of months back into a day. Only commit rows
+          show a date. The trunk and base rows only mark a position.
         </Hint>
       </Group>
       <Group>
@@ -249,8 +249,8 @@ export function ConfigDrawer({
           onChange={choice => onChange({ showLineCounts: choice === "on" })}
         />
         <Hint>
-          The lines each commit added and removed, such as +12 −3. Git counts
-          them by diffing the commit, so nothing is counted while this is
+          The lines that each commit added and removed, such as +12 −3. Git
+          counts them by diffing the commit, so nothing is counted while this is
           hidden, and each commit is counted once.
         </Hint>
       </Group>
@@ -285,10 +285,10 @@ export function ConfigDrawer({
           onChange={wrap => onChange({ wrapRows: wrap === "on" })}
         />
         <Hint>
-          One line truncates a subject that will not fit, so every row is the
-          same height. Wrapping shows all of it and grows the row to match —
-          useful in a narrow tree, once the commit panel has taken most of the
-          width.
+          One line truncates a subject that does not fit, so every row has the
+          same height. Wrapping shows the whole subject and makes the row
+          taller, which helps in a narrow tree, once the commit panel has taken
+          most of the width.
         </Hint>
       </Group>
       <Group>
@@ -328,10 +328,10 @@ export function ConfigDrawer({
           onChange={pillMaxChars => onChange({ pillMaxChars })}
         />
         <Hint>
-          A 30-character branch name and the diverged badge repeating it can
-          take a narrow row entirely, leaving nothing for the commit message.
-          The full name stays on hover, and the pull request badge is never
-          clipped — its glyphs are the point of it.
+          A 30-character branch name, and the diverged badge that repeats it,
+          can fill a narrow row and leave no room for the commit message. The
+          full name shows on hover. The pull request badge is never clipped,
+          because its glyphs are what the badge is for.
         </Hint>
       </Group>
       <Group>

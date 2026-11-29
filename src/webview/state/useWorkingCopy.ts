@@ -244,7 +244,7 @@ export function useWorkingCopy(
             onSuccess: data => {
               showMessage(
                 data.skippedHunks
-                  ? `${data.appliedHunks} of ${data.appliedHunks + data.skippedHunks} changes absorbed; the rest stayed in the working copy.`
+                  ? `${data.appliedHunks} of ${data.appliedHunks + data.skippedHunks} changes absorbed. The rest stayed in the working copy.`
                   : `Absorbed ${data.appliedHunks} change${data.appliedHunks === 1 ? "" : "s"} ✓`,
                 false
               );

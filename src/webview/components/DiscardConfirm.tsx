@@ -48,7 +48,7 @@ export function DiscardConfirm({
       {/* Red, and worded as a limit and not as a warning. Undo is in the top bar, and a reader
           who has relied on it needs to know that it cannot restore this change. */}
       <div className="text-meta text-err">
-        Undo cannot bring it back — the change is in no commit.
+        Undo cannot bring it back, because the change is in no commit.
       </div>
       <ButtonRow className="mt-2">
         <Button

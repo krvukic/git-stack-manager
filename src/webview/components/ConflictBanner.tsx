@@ -50,7 +50,7 @@ export function ConflictBanner({
       <div className="mb-1 font-semibold text-err">{`Rebase stopped on a conflict${progress}`}</div>
       <div className="mb-2 text-body text-muted">
         {`Conflicting changes${conflict.branch ? ` while rebasing ${conflict.branch}` : ""}. `}
-        Resolve each file, then continue — or abort to restore the original
+        Resolve each file, then continue, or abort to restore the original
         commits.
       </div>
       <div className="mt-1.5 mb-2" id="conflict-files">
@@ -62,7 +62,7 @@ export function ConflictBanner({
         <Button
           id="btn-mergetool"
           variant="primary"
-          title="git mergetool — opens your configured merge tool"
+          title="Runs git mergetool, which opens your configured merge tool"
           onClick={onMergeTool}
         >
           Open merge tool

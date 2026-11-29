@@ -124,7 +124,7 @@ export function TopBar({
           // The local read has finished by then, and every file save and ref move already runs
           // that read without the button.
           disabled={pullRequestsLoading}
-          title="Re-read local git state — branches, commits, working copy — and then pull request status through the gh CLI. The panel re-reads local state by itself and keeps pull request status for a minute; this button reads both now."
+          title="Re-read local git state (branches, commits, and the working copy), then pull request status through the gh CLI. The panel re-reads local state by itself and keeps pull request status for a minute. This button reads both now."
           onClick={onRefresh}
         >
           {pullRequestsLoading ? "Refreshing PRs…" : "Refresh"}

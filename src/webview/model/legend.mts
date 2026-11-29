@@ -111,12 +111,12 @@ export function legendGroups(): LegendGroup[] {
         {
           pill: { label: "my-branch", variant: "plain" },
           what: "Branch pill",
-          why: "A local branch pointing at this commit. A commit can carry several.",
+          why: "A local branch that points at this commit. A commit can have several.",
         },
         {
           pill: { label: "origin/main", variant: "trunk" },
           what: "Trunk pill",
-          why: "The trunk tip every stack is measured against. Set it with gsm.trunk.",
+          why: "The trunk tip that every stack is measured against. Set it with gsm.trunk.",
         },
         {
           trunkBehind: {
@@ -126,7 +126,7 @@ export function legendGroups(): LegendGroup[] {
             isCheckedOut: true,
           },
           what: "Local trunk behind",
-          why: "Your own main has not been pulled, so it sits below the tip drawn here. It has no commits of its own, so this row is the only place it can be said.",
+          why: "Your own main has not been pulled, so it is below the tip drawn here. It has no commits of its own, so only this row can show it.",
         },
       ],
     },
@@ -141,17 +141,17 @@ export function legendGroups(): LegendGroup[] {
         {
           branch: branch({ ...SYNCED, ahead: 2 }),
           what: "Has unpushed commits",
-          why: "Local commits the remote branch does not have.",
+          why: "Local commits that the remote branch does not have.",
         },
         {
           branch: branch({ ...SYNCED, behind: 1 }),
           what: "Behind its remote",
-          why: "The remote has commits this branch does not.",
+          why: "The remote has commits that this branch does not.",
         },
         {
           branch: branch({ ...SYNCED, ahead: 3, behind: 1 }),
           what: "Diverged",
-          why: "Both sides moved. Amending after a push causes this; the arrows count local ↑ and remote ↓.",
+          why: "Both sides moved. Amending after a push causes this. The arrows count local ↑ and remote ↓.",
         },
         {
           branch: branch(
@@ -160,12 +160,12 @@ export function legendGroups(): LegendGroup[] {
             true
           ),
           what: "Tracking trunk",
-          why: "Grey, not red: the upstream is trunk, not a copy of this branch, so the counts follow trunk rather than a push. Branching off origin/main causes it — set branch.autoSetupMerge to simple to stop it.",
+          why: "Grey, not red: the upstream is trunk, not a copy of this branch, so the counts follow trunk and not a push. Branching off origin/main causes it. Set branch.autoSetupMerge to simple to stop it.",
         },
         {
           branch: branch({ ...SYNCED, gone: true }),
           what: "Remote branch deleted",
-          why: "Usually means the pull request merged and GitHub removed the branch.",
+          why: "This usually means that the pull request merged and GitHub removed the branch.",
         },
         {
           branch: branch(SYNCED),
@@ -230,7 +230,7 @@ export function legendGroups(): LegendGroup[] {
         {
           branch: pullRequestOnly({ reviewDecision: "CHANGES_REQUESTED" }),
           what: "Changes requested",
-          why: "A circular arrow — go round again.",
+          why: "A circular arrow: the reviewer asked for changes.",
         },
         {
           branch: pullRequestOnly({ reviewDecision: "REVIEW_REQUIRED" }),
@@ -243,7 +243,7 @@ export function legendGroups(): LegendGroup[] {
             reviewDecision: "APPROVED",
           }),
           what: "Both glyphs together",
-          why: "Checks first, then review — so two ticks mean tests green and approved.",
+          why: "Checks first, then review, so two ticks mean that the checks passed and a reviewer approved.",
         },
       ],
     },
@@ -258,7 +258,7 @@ export function legendGroups(): LegendGroup[] {
             "Nothing to do."
           ),
           what: "Stack in sync",
-          why: "On a stack's top branch, and it speaks for every branch in the stack. Their own sync badges give way to it.",
+          why: "Drawn on a stack's top branch, for every branch in the stack. It replaces their own sync badges.",
         },
         {
           branch: stackTop(
@@ -308,7 +308,7 @@ export function legendGroups(): LegendGroup[] {
             "Take GitHub's version moves the local branches to them."
           ),
           what: "GitHub is newer",
-          why: "GitHub moved and this checkout did not, which is what a restack after a merge leaves. Known without a fetch, from the pull request's head.",
+          why: "GitHub moved and this checkout did not, as after a restack that follows a merge. The tree knows this without a fetch, from the pull request's head.",
         },
         {
           branch: stackTop(
@@ -318,7 +318,7 @@ export function legendGroups(): LegendGroup[] {
             "Take GitHub's version, or rebase each branch onto GitHub's branch."
           ),
           what: "Both changed",
-          why: "A branch moved here, and GitHub has a commit on it that is no copy of a local one: a teammate's push, a suggestion committed on a review, or a bot's fix.",
+          why: "A branch moved here, and GitHub has a commit on it that is not a copy of a local one: a teammate's push, a suggestion committed on a review, or a bot's fix.",
         },
         {
           branch: stackTop(
@@ -328,7 +328,7 @@ export function legendGroups(): LegendGroup[] {
             "Submit stack fetches them first, and pushes only when no GitHub commit would be lost."
           ),
           what: "GitHub moved",
-          why: "A branch moved here, and GitHub moved it too since the last fetch. Known without a fetch, from the pull request's head.",
+          why: "A branch moved here, and GitHub moved it too since the last fetch. The tree knows this without a fetch, from the pull request's head.",
         },
         {
           branch: stackTop(

@@ -240,7 +240,7 @@ test("only a file whose change is a list of lines can be chosen from", () => {
     fileWith({ status: "R", oldPath: "old" }),
     fileWith({ mode: "120000" }),
     fileWith({ mode: "160000" }),
-    fileWith({ hunks: [], note: "Binary file — no text to show." }),
+    fileWith({ hunks: [], note: "Binary file with no text to show." }),
   ].map(wholeFileReason);
 
   assert.deepEqual(reasons, [

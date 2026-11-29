@@ -166,7 +166,7 @@ export async function deleteMergedBranches(
         } else {
           kept.push({
             ...target,
-            keptReason: `git refused to delete it — ${single}. Refresh and try again.`,
+            keptReason: `git refused to delete it: ${single}. Refresh and try again.`,
           });
         }
       }

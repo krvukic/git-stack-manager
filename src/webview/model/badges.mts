@@ -66,7 +66,7 @@ export function syncBadge(
       variant: "gone",
       label: "upstream gone",
       description:
-        `The remote branch ${sync.upstream} no longer exists — it was probably ` +
+        `The remote branch ${sync.upstream} no longer exists. It was probably ` +
         "merged and deleted.",
     };
   }

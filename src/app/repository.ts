@@ -536,7 +536,7 @@ export class Repository {
       .map(value => parseInt(value, 10) || 0);
     if (ahead && behind) {
       throw new GitError(
-        `"${snapshot.headBranch}" and ${upstream} have both moved (${ahead} local, ${behind} remote), so it cannot fast-forward. Rebase it onto trunk from its commit's right-click menu instead — that carries the whole stack.`,
+        `"${snapshot.headBranch}" and ${upstream} have both moved (${ahead} local, ${behind} remote), so it cannot fast-forward. Rebase it onto trunk from its commit's right-click menu instead, which moves the whole stack.`,
         "pull"
       );
     }
@@ -672,7 +672,7 @@ export class Repository {
       branches.includes(snapshot.headBranch)
     ) {
       throw new GitError(
-        `Commit, amend, or stash your changes before moving the stack — ${snapshot.headBranch} is checked out, and its files move with it (${describeFiles(dirty)}).`,
+        `Commit, amend, or stash your changes before moving the stack, because ${snapshot.headBranch} is checked out and its files move with it (${describeFiles(dirty)}).`,
         "adopt remote"
       );
     }

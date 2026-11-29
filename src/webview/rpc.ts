@@ -179,8 +179,8 @@ export function rpc<T = unknown>(
       ok: false,
       error:
         error instanceof Error && error.name === "AbortError"
-          ? "Server has been silent for 15s — is `just web` still running?"
-          : "Cannot reach the server. It may have stopped; restart `just web` and refresh.",
+          ? "The server has been silent for 15s. Is `just web` still running?"
+          : "Cannot reach the server. It may have stopped. Restart `just web` and refresh.",
     }))
     .finally(() => clearTimeout(timer));
 }

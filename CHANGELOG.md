@@ -3,6 +3,16 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.3] - 2026-11-29
+
+### Changed
+
+- The legend, the Config drawer's hints, tooltips, the keyboard shortcut list, diff notes, and
+  some refusals are reworded for readability.
+- A short refusal keeps its dash, such as `No trunk detected — cannot rebase onto trunk.`, and
+  so does a label that separates a name from a detail, such as `Submit stack — 3 branches`.
+- Eleven snapshots are re-recorded for the reworded text.
+
 ## [1.13.2] - 2026-11-29
 
 ### Changed

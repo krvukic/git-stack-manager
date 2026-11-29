@@ -64,7 +64,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       },
       {
         keys: ["Enter"],
-        what: "Goto the selected commit — checks out its branch",
+        what: "Goto the selected commit, which checks out its branch",
         action: "gotoSelected",
       },
       {
@@ -89,7 +89,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
       },
       {
         keys: ["r"],
-        what: "Refresh — re-read local git state, then pull request status",
+        what: "Refresh: re-read local git state, then pull request status",
         action: "refresh",
       },
     ],

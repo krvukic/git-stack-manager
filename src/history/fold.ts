@@ -66,7 +66,7 @@ export async function foldIntoParent(
     const names = siblings.flatMap(sibling => sibling.branches).join(", ");
     throw new GitError(
       `The commit below is a fork point${names ? ` (also the base of ${names})` : ""}, ` +
-        "so folding into it would move the ground under the other branch. Rebase that branch first.",
+        "so folding into it would change the base of the other branch. Rebase that branch first.",
       "fold"
     );
   }

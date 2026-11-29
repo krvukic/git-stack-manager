@@ -287,7 +287,7 @@ function requireCleanWorkingCopy(snapshot: RawData, command: string): void {
     return;
   }
   throw new GitError(
-    "Working copy has uncommitted changes — commit, amend, or stash them before rebasing.",
+    "The working copy has uncommitted changes. Commit, amend, or stash them before rebasing.",
     command
   );
 }
