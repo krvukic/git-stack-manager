@@ -30,6 +30,19 @@ export type KeyboardActions = {
   onCloseTopmost: () => void;
 };
 
+/** The controls that handle Enter themselves while they have focus. */
+const ENTER_OWNERS = "button, a[href], select, summary, [role='button']";
+
+/**
+ * Whether the focused control handles Enter itself, so Goto must leave the key alone.
+ *
+ * Enter presses a focused button. If Goto took the key, it would cancel the press and check
+ * out the selected commit: Enter on **Submit as pull request** would switch branches.
+ */
+function ownsEnter(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(ENTER_OWNERS) !== null;
+}
+
 export function useKeyboard(actions: KeyboardActions) {
   useEffect(() => {
     const byKey = shortcutActionsByKey();
@@ -61,6 +74,12 @@ export function useKeyboard(actions: KeyboardActions) {
       document
         .querySelector(`[data-sha="${target.sha}"]`)
         ?.scrollIntoView({ block: "nearest" });
+      // A clicked button keeps focus but shows no focus ring. Without this blur, `ownsEnter`
+      // would leave the next Enter to that button: a clicked Submit would run again, on the
+      // commit that the selection moved to.
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -97,6 +116,9 @@ export function useKeyboard(actions: KeyboardActions) {
           moveSelection(1);
           return;
         case "gotoSelected":
+          if (ownsEnter(event.target)) {
+            return;
+          }
           if (selected && !selected.isHead) {
             event.preventDefault();
             actions.onGoto(selected);

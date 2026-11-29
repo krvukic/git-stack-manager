@@ -16,6 +16,7 @@
 import type { FileChange } from "#git/snapshot";
 import type { RenderModel } from "#ui/renderModel";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { reuseRows } from "../model/reuseRows.mjs";
 import { inWebview, onHostRefresh, rpc, type RpcResult } from "../rpc";
 import { recordMessage } from "./useActivity";
 import { useMessages } from "./useMessages";
@@ -140,7 +141,11 @@ export function useSmartlog() {
       shownSequence.current = next.sequence;
       syncSelection(next.uncommitted);
       setModelReadAt(Date.now());
-      setModel(next);
+      // A row that this read did not change keeps its object, so the tree draws only the
+      // rows that changed. `reuseRows` says why `next` cannot go on screen as it arrived.
+      setModel(current =>
+        current ? { ...next, rows: reuseRows(current.rows, next.rows) } : next
+      );
       return true;
     },
     [syncSelection]

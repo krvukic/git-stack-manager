@@ -3,6 +3,23 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.1] - 2026-11-28
+
+### Fixed
+
+- The tree draws only the rows that changed. Before, it drew every row again on each keystroke
+  in the commit form, each move of the selection, and each read of the repository. On a tree
+  of 21 commits, typing ten characters drew 210 rows and now draws none.
+- `Enter` presses the button that has focus. Before, it ran Goto on the selected commit, so
+  tabbing to **Submit as pull request** and pressing `Enter` switched branches.
+- `↑` and `↓` take the focus off a button that you clicked, so the next `Enter` still runs
+  Goto.
+
+### Changed
+
+- An open right-click menu updates its entries when the tree changes, and closes when its
+  commit is gone. Before, the entries stayed as they were when the menu opened.
+
 ## [1.13.0] - 2026-11-28
 
 ### Added

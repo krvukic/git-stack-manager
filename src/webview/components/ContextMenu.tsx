@@ -18,13 +18,16 @@ export type MenuItem =
   | { head: string }
   | { label: string; description?: string; run?: () => void };
 
-export type MenuState = { x: number; y: number; items: MenuItem[] } | null;
+/** Where the menu opened, or null while it is closed. */
+export type MenuPosition = { x: number; y: number } | null;
 
 export function ContextMenu({
   menu,
+  items,
   onClose,
 }: {
-  menu: MenuState;
+  menu: MenuPosition;
+  items: MenuItem[];
   onClose: () => void;
 }) {
   const element = useRef<HTMLDivElement>(null);
@@ -95,7 +98,7 @@ export function ContextMenu({
       )}
       style={{ left: placement.left, top: placement.top }}
     >
-      {menu?.items.map((item, index) => {
+      {(menu ? items : []).map((item, index) => {
         if ("separator" in item) {
           return <Hairline className="mx-0.5 my-1" key={index} />;
         }

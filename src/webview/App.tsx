@@ -13,6 +13,7 @@
  * back what the rebuild destroyed — focus, the caret, a half-typed commit message, the
  * disabled state of five buttons. Those repairs are gone, along with the bugs they carried.
  */
+import type { UICommit } from "#ui/renderModel";
 import { useCallback, useMemo, useState } from "react";
 import { ActivityBar } from "./components/ActivityBar";
 import { ActivityPanel } from "./components/ActivityPanel";
@@ -23,7 +24,7 @@ import {
 import { CommitPanel } from "./components/CommitPanel";
 import { ConfigDrawer } from "./components/ConfigDrawer";
 import { ConflictBanner } from "./components/ConflictBanner";
-import { ContextMenu, type MenuState } from "./components/ContextMenu";
+import { ContextMenu } from "./components/ContextMenu";
 import { type DrawerName } from "./components/Drawer";
 import { EmptyState } from "./components/Field";
 import { Hairline } from "./components/Hairline";
@@ -80,7 +81,16 @@ export function App({ settings }: { settings: HostSettings }) {
   } = useConfig();
 
   const [openDrawer, setOpenDrawer] = useState<DrawerName | null>(null);
-  const [menu, setMenu] = useState<MenuState>(null);
+  /**
+   * Where the right-click menu opened, and on which commit. The state holds no entries:
+   * `commitMenuItems` builds them on each render, from the model on screen. So an open menu
+   * shows current entries, and `openMenu` depends on neither the model nor the actions.
+   */
+  const [menu, setMenu] = useState<{
+    x: number;
+    y: number;
+    sha: string;
+  } | null>(null);
   const [activityOpen, setActivityOpen] = useState(readStoredActivityOpen);
 
   // Kept across loads and re-fitted to the window; the changes overlay's width works the same
@@ -184,6 +194,35 @@ export function App({ settings }: { settings: HostSettings }) {
    */
   const closeMenu = useCallback(() => setMenu(null), []);
 
+  /**
+   * The tree's handlers. `Tree` states why each one must be the same function on every
+   * render. An inline arrow function here would draw every row again on each keystroke in the
+   * commit form.
+   */
+  const selectCommit = useCallback(
+    (commit: UICommit) => setSelectedSha(commit.sha),
+    [setSelectedSha]
+  );
+  const openMenu = useCallback(
+    (event: React.MouseEvent, commit: UICommit) => {
+      event.preventDefault();
+      setSelectedSha(commit.sha);
+      setMenu({ x: event.clientX, y: event.clientY, sha: commit.sha });
+    },
+    [setSelectedSha]
+  );
+  const { gotoCommit } = commitActions;
+  const gotoRow = useCallback(
+    (commit: UICommit) => void gotoCommit(commit),
+    [gotoCommit]
+  );
+  const { gotoTrunk, gotoBranch } = repository;
+  const gotoTrunkRow = useCallback(() => void gotoTrunk(), [gotoTrunk]);
+  const gotoBranchRow = useCallback(
+    (branch: string) => void gotoBranch(branch),
+    [gotoBranch]
+  );
+
   const closeTopmost = useCallback(() => {
     // Innermost first: the context menu sits over everything, then the diff overlay over
     // the split panel, which sits over the panel — so one Escape dismisses whatever is
@@ -215,6 +254,8 @@ export function App({ settings }: { settings: HostSettings }) {
     onToggleHelp: () => toggleDrawer("help"),
     onCloseTopmost: closeTopmost,
   });
+
+  const menuCommit = model && menu ? findCommit(model, menu.sha) : null;
 
   if (!model) {
     return (
@@ -314,26 +355,23 @@ export function App({ settings }: { settings: HostSettings }) {
             ) : null}
             {model.uncommitted.length ? <Hairline className="mb-2" /> : null}
             <Tree
-              model={model}
+              rows={model.rows}
+              headBranch={model.headBranch}
+              emptyText={
+                model.error ||
+                `No local branches ahead of ${model.trunkRef || "trunk"}. Commit something to see your stacks here.`
+              }
               rowHeight={rowHeight}
               selectedSha={selectedSha}
               dimForeign={config.dimOtherAuthors}
               showDate={config.showDate}
               lineCounts={config.showLineCounts ? lineCounts : null}
-              readAt={smartlog.modelReadAt}
-              onSelect={commit => setSelectedSha(commit.sha)}
-              onContextMenu={(event, commit) => {
-                event.preventDefault();
-                setSelectedSha(commit.sha);
-                setMenu({
-                  x: event.clientX,
-                  y: event.clientY,
-                  items: commitMenuItems(model, commit, commitActions),
-                });
-              }}
-              onGoto={commit => void commitActions.gotoCommit(commit)}
-              onGotoTrunk={() => void repository.gotoTrunk()}
-              onGotoBranch={branch => void repository.gotoBranch(branch)}
+              readAt={config.showDate ? smartlog.modelReadAt : 0}
+              onSelect={selectCommit}
+              onContextMenu={openMenu}
+              onGoto={gotoRow}
+              onGotoTrunk={gotoTrunkRow}
+              onGotoBranch={gotoBranchRow}
               onOpenUrl={openUrl}
             />
           </div>
@@ -405,7 +443,15 @@ export function App({ settings }: { settings: HostSettings }) {
         choosing={choosing}
         onClose={commitFiles.closeChanges}
       />
-      <ContextMenu menu={menu} onClose={closeMenu} />
+      <ContextMenu
+        // The menu closes when the model no longer holds its commit. An amend, for example,
+        // can replace the commit while the menu is open.
+        menu={menuCommit ? menu : null}
+        items={
+          menuCommit ? commitMenuItems(model, menuCommit, commitActions) : []
+        }
+        onClose={closeMenu}
+      />
       <Tooltip />
       <MessageBox
         messages={smartlog.messages}

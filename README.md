@@ -304,6 +304,9 @@ same table the key handler reads, so the list and the keys never disagree.
 
 Navigation skips the trunk tip, bases, and ellipsis rows, since only commits have actions. The key
 handler ignores keys while a text field has focus, so the message editor still works normally.
+While a button has focus, `Enter` presses that button and does not run Goto, so you can tab to
+**Submit as pull request** and press `Enter` to submit. `↑` and `↓` take the focus off the
+button, so the next `Enter` runs Goto again.
 
 Drag the divider left of the commit panel to resize it, between 340 and 640 pixels. A window too
 narrow to hold that gives the tree 440 pixels and the panel the rest. The width persists in

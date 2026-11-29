@@ -83,6 +83,41 @@ test("a shortcut key typed into a message stays text", async ({
   expect(await stateOf(demoRepository)).toEqual(before);
 });
 
+test("Enter presses the focused button, and does not Goto the selected commit", async ({
+  demoRepository,
+  smartlog,
+}) => {
+  // The selected commit is not the one HEAD is on, so Enter would have a Goto to run.
+  await selectCommit(smartlog, "feat(case): add camelCase");
+  const before = await stateOf(demoRepository);
+
+  await smartlog.locator("#btn-view-changes").focus();
+  await smartlog.keyboard.press("Enter");
+
+  // The button's own action ran, and Goto did not check out the selected commit.
+  await expect(smartlog.locator("#changes.open")).toBeVisible();
+  expect(await stateOf(demoRepository)).toEqual(before);
+});
+
+test("after the selection moves, Enter runs Goto and does not press the clicked button", async ({
+  demoRepository,
+  smartlog,
+}) => {
+  // A clicked button keeps focus but shows no focus ring. After `j`, Enter must Goto the
+  // commit that the selection moved to, and must not press the button again.
+  await smartlog.locator("#btn-activity").click();
+  await expect(smartlog.locator("#activity")).toBeVisible();
+
+  await smartlog.keyboard.press("j");
+  await smartlog.keyboard.press("Enter");
+
+  await expectMessage(smartlog, "Checked out");
+  await expect(smartlog.locator("#activity")).toBeVisible();
+  expect(
+    await demoRepository.git(["symbolic-ref", "--short", "HEAD"])
+  ).not.toBe("trim-utils");
+});
+
 test("a modifier held down leaves the shortcuts alone", async ({
   demoRepository,
   smartlog,

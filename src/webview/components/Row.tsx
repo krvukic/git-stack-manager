@@ -165,12 +165,13 @@ type CommitRowProps = {
 };
 
 /**
- * Memoised on the commit and its row position.
+ * Memoised on the commit and its row position. The three row components below are memoised
+ * too, each on its row.
  *
- * The poll replaces the whole model every five seconds, so without this every row's rails
- * would be rebuilt from scratch on each one — and the SVG is the expensive part. A commit
- * object is only a new identity when the read actually produced different data, so
- * unchanged rows re-use their elements.
+ * The rails are the expensive part of a row, and most renders of the tree change few rows:
+ * moving the selection changes two. React skips a row only when each prop is identical to the
+ * one before. `reuseRows` keeps the commit objects identical, and `Tree` states the rule for
+ * the callbacks.
  */
 export const CommitRow = memo(function CommitRow({
   commit,
@@ -258,7 +259,7 @@ export const CommitRow = memo(function CommitRow({
  * HEAD is already on the branch, where the switch would change nothing; the badge's own
  * wording then points at Pull instead, which is the only way left to move the branch.
  */
-export function TrunkTipRow({
+export const TrunkTipRow = memo(function TrunkTipRow({
   row,
   headBranch,
   layout,
@@ -322,7 +323,7 @@ export function TrunkTipRow({
       {row.isHead ? <YouAreHere /> : null}
     </RowShell>
   );
-}
+});
 
 /**
  * A commit on trunk below the tip: where a stack forked, where the local trunk branch was
@@ -332,7 +333,7 @@ export function TrunkTipRow({
  * branch with commits has a row of its own. The trunk branch's Goto is a plain checkout
  * rather than the trunk row's fast-forward, because this row names the commit it is on.
  */
-export function BaseRow({
+export const BaseRow = memo(function BaseRow({
   row,
   headBranch,
   layout,
@@ -389,10 +390,10 @@ export function BaseRow({
       {row.isHead ? <YouAreHere /> : null}
     </RowShell>
   );
-}
+});
 
 /** Commits on trunk that are not drawn, or the seam where a stack leaves trunk. */
-export function EllipsisRow({
+export const EllipsisRow = memo(function EllipsisRow({
   row,
   layout,
   rowIndex,
@@ -419,4 +420,4 @@ export function EllipsisRow({
       </span>
     </RowShell>
   );
-}
+});
