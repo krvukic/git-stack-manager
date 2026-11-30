@@ -17,7 +17,7 @@ vite.config.mts
 justfile
 bun.lock
 eslint.config.mjs
-scripts/**
+docs/**
 **/*.d.ts
 .demo-repo/**
 dist/**

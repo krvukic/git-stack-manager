@@ -28,12 +28,12 @@
  * demand into a scratch directory. The bare "origin.git" beside it makes the difference
  * between local and remote real without any network.
  *
- * The tests share the git-building primitives in `git-fixture.mjs` but keep their own
+ * The tests share the git-building primitives in `test/gitFixture.mjs` but keep their own
  * topologies, so the demo can grow richer without touching any assertion. Every commit goes
  * through a pinned clock and identity, so regenerating the demo reproduces the same shas,
  * and the end-to-end snapshots can photograph them.
  *
- * Usage: node scripts/make-demo-repo.mjs [destination]   (default: .demo-repo)
+ * Usage: node test/e2e/fixtures/makeDemoRepo.mjs [destination]   (default: .demo-repo)
  */
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -44,9 +44,14 @@ import {
   initRepoWithOrigin,
   OTHER,
   run,
-} from "./git-fixture.mjs";
+} from "../../gitFixture.mjs";
 
-const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  ".."
+);
 const destination = resolve(process.argv[2] ?? join(repoRoot, ".demo-repo"));
 
 if (existsSync(destination)) {

@@ -11,7 +11,7 @@
  * leave a repository in the temp directory, and a suite debugged by re-running it left one
  * per attempt.
  *
- * `scripts/git-fixture.mjs` holds the primitives that the demo generator shares. This file
+ * `gitFixture.mjs` holds the primitives that the demo generator shares. This file
  * holds what only a test needs.
  */
 import assert from "node:assert/strict";
@@ -26,7 +26,7 @@ import {
   ME,
   OTHER,
   run,
-} from "../scripts/git-fixture.mjs";
+} from "./gitFixture.mjs";
 
 /**
  * Where to register cleanup. A test's own context builds and removes a fixture per test.
@@ -35,7 +35,7 @@ import {
  *
  * @typedef {{ after(callback: () => void): void }} CleanupScope
  */
-/** @typedef {import("../scripts/git-fixture.mjs").CommitIdentity} CommitIdentity */
+/** @typedef {import("./gitFixture.mjs").CommitIdentity} CommitIdentity */
 
 /**
  * A temporary directory, removed however the tests end.

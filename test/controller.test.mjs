@@ -14,7 +14,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import * as payload from "#ui/actionPayload";
-import { run } from "../scripts/git-fixture.mjs";
+import { run } from "./gitFixture.mjs";
 import { present } from "./present.mjs";
 import {
   stackBranches,

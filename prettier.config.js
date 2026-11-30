@@ -1,6 +1,6 @@
 /**
  * Prettier configuration. Prettier owns layout and import order, so neither is a review
- * topic. `STYLE_GUIDE.md` covers what a formatter cannot settle.
+ * topic. `docs/STYLE_GUIDE.md` covers what a formatter cannot settle.
  *
  * The Tailwind class sorter runs on the webview, which holds all the Tailwind classes. The
  * sorter must stay last in `plugins`, because it rewrites the class strings that the other

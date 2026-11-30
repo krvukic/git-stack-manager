@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { deleteMergedBranches, mergedBranches } from "#history/pruneMerged";
-import { commitFile, run } from "../scripts/git-fixture.mjs";
+import { commitFile, run } from "./gitFixture.mjs";
 import { present } from "./present.mjs";
 import {
   branchShas,

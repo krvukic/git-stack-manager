@@ -14,12 +14,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { PREVIEW_BYTE_LIMIT } from "#core/media";
-import {
-  AMBER_PNG,
-  commitFile,
-  run,
-  TEAL_PNG,
-} from "../scripts/git-fixture.mjs";
+import { AMBER_PNG, commitFile, run, TEAL_PNG } from "./gitFixture.mjs";
 import { present } from "./present.mjs";
 import { shaOf, trunkRepository } from "./repoFixture.mjs";
 

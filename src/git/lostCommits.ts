@@ -9,6 +9,9 @@
  * **Take GitHub's version** asks the same question with the sides swapped, before it moves a
  * local branch onto the remote's commit.
  *
+ * Submit assumes that each branch has one author, whose checkout is the source of truth. So a
+ * commit that only GitHub has is someone else's work, and a push over it would lose that work.
+ *
  * A commit counts as a copy when either test passes:
  *
  *   - Its change is already on the side that stays. Applying the commit's change to that side,

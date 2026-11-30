@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { parseConfigEntries } from "#git/branchDraft";
-import { ME, run } from "../scripts/git-fixture.mjs";
+import { ME, run } from "./gitFixture.mjs";
 import { branchPerCommitStack } from "./repoFixture.mjs";
 
 const { repo, repository } = branchPerCommitStack({ after }, "gsm-draft-");

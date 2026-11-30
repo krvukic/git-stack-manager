@@ -51,7 +51,6 @@
   },
   "include": [
     "test/**/*.mjs",
-    "scripts/**/*.mjs",
     "*.mjs",
     "*.mts",
     "*.js"

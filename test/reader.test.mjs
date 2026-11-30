@@ -19,11 +19,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { Repository } from "#app/repository";
 import { parseStatus } from "#git/statusParser";
-import {
-  commitFile,
-  initRepoWithOrigin,
-  run,
-} from "../scripts/git-fixture.mjs";
+import { commitFile, initRepoWithOrigin, run } from "./gitFixture.mjs";
 import { present } from "./present.mjs";
 import { scratchRoot, shaOf, trunkRepository } from "./repoFixture.mjs";
 

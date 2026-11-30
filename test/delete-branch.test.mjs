@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { commitFile, run } from "../scripts/git-fixture.mjs";
+import { commitFile, run } from "./gitFixture.mjs";
 import {
   branchShas,
   scratchRoot,

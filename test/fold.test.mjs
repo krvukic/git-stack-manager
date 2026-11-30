@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { commitFile, run } from "../scripts/git-fixture.mjs";
+import { commitFile, run } from "./gitFixture.mjs";
 import { commitOn, present } from "./present.mjs";
 import {
   filesIn,

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { fullShas, parseShortstat } from "#git/lineCounts";
-import { commitFile, run } from "../scripts/git-fixture.mjs";
+import { commitFile, run } from "./gitFixture.mjs";
 import { commitOn } from "./present.mjs";
 import { branchPerCommitStack, shaOf } from "./repoFixture.mjs";
 

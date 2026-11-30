@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { ME } from "../scripts/git-fixture.mjs";
+import { ME } from "./gitFixture.mjs";
 import { commitOn, present } from "./present.mjs";
 import { branchPerCommitStack, shaOf, statusOf } from "./repoFixture.mjs";
 

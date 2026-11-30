@@ -71,7 +71,10 @@ export function buildDemoTemplate() {
   return new Promise((resolvePromise, reject) => {
     execFile(
       process.execPath,
-      [join(REPOSITORY_ROOT, "scripts", "make-demo-repo.mjs"), destination],
+      [
+        join(dirname(fileURLToPath(import.meta.url)), "makeDemoRepo.mjs"),
+        destination,
+      ],
       { env: { ...process.env, ...DETERMINISTIC_GIT_ENVIRONMENT } },
       error => (error ? reject(error) : resolvePromise(destination))
     );
@@ -217,7 +220,7 @@ function startServer(repository, port, extraEnvironment = {}) {
  * the server that binds second exits with EADDRINUSE. The fix is to ask for another port.
  * Without the retry, a clean suite fails a random test every few runs.
  *
- * Exported for `scripts/screenshot.mjs`, which takes the README picture against this same
+ * Exported for `test/e2e/screenshot.mjs`, which takes the README picture against this same
  * fixture, so the picture cannot show a state that the product no longer produces.
  *
  * @param {string} repository

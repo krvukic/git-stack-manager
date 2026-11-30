@@ -3,6 +3,27 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version
 numbers follow [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.4] - 2026-11-30
+
+### Changed
+
+- `STYLE_GUIDE.md` and `WRITING.md` move into `docs/`, beside the new `UX_OVERVIEW.md`, which
+  describes the interface and its behaviours.
+- `DESIGN_NOTES.md` and `LEARNINGS.md` are removed, because the comments in the code already hold
+  their reasoning.
+- The packaged extension no longer includes `docs/`.
+- The README is cut to a summary, the steps to run the app, and one line per action, and leaves
+  the interface detail to `docs/UX_OVERVIEW.md`. The steps now start from a clone and include
+  `just demo`.
+- The README has a second picture, of the Absorb preview, and its first picture shows a stack's
+  status and a working copy with changes.
+- The three files under `scripts/` move into `test/`, beside the suites that they serve.
+
+### Fixed
+
+- `just screenshot` records the README pictures again. It waited for a **Hide log** button that
+  the Activity panel replaced.
+
 ## [1.13.3] - 2026-11-29
 
 ### Changed

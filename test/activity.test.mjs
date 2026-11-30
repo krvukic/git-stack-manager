@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { GitRunner } from "#git/runner";
 import { ActivityRegistry } from "#ui/activity";
 import { Controller } from "#ui/controller";
-import { commitFile, OTHER, run } from "../scripts/git-fixture.mjs";
+import { commitFile, OTHER, run } from "./gitFixture.mjs";
 import {
   stackBranches,
   teammateClone,

@@ -18,7 +18,7 @@ import { test } from "node:test";
 import { Repository } from "#app/repository";
 import { baseBranchFor, stackChain } from "#github/submit";
 import { Controller } from "#ui/controller";
-import { commitFile, OTHER, run } from "../scripts/git-fixture.mjs";
+import { commitFile, OTHER, run } from "./gitFixture.mjs";
 import { present } from "./present.mjs";
 import {
   shaOf,

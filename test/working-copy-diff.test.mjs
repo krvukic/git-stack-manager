@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { Repository } from "#app/repository";
 import { UNTRACKED_DIFF_BYTE_LIMIT } from "#git/diff";
-import { run, TEAL_PNG } from "../scripts/git-fixture.mjs";
+import { run, TEAL_PNG } from "./gitFixture.mjs";
 import { present } from "./present.mjs";
 import { scratchRoot, trunkRepository } from "./repoFixture.mjs";
 

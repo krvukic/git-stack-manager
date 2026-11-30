@@ -1,35 +1,44 @@
 /**
- * Record the README picture from the demo repository.
+ * Record the README's two pictures from the demo repository.
  *
- * The picture is the README's main claim. This script takes it from the same web host that
- * `just web` runs, against the same generated repository that the end-to-end suite
- * photographs. Because the script reuses that fixture, the picture cannot show a layout that
+ * The pictures are the README's main claim. This script takes them from the same web host
+ * that `just web` runs, against the same generated repository that the end-to-end suite
+ * photographs. Because the script reuses that fixture, a picture cannot show a layout that
  * the product no longer produces. A stale, hand-cropped image is the one part of a README
  * that nothing checks.
  *
- * The frame differs from a test baseline in three ways, all on purpose:
+ * The first picture is the whole panel, and the second is the working-copy region with the
+ * Absorb preview open. The first frame differs from a test baseline in three ways, all on
+ * purpose:
  *
  * - It runs at a device scale factor of 2, because a README image is displayed at half its
  *   pixel width, and a 1x capture looks blurred there.
  * - It opens the commit panel on one commit, because a closed panel leaves a third of the
  *   width as an empty column.
- * - It closes the command log, which starts empty and would otherwise fill a third of the
- *   height with a note that it is empty.
+ * - It checks out the top of the linked stack and edits three files there. The panel then
+ *   shows the stack status and both Submit buttons, the working-copy row has files to list,
+ *   and Absorb has a commit to place each change in.
  *
  * Usage: just screenshot
  */
-import { cpSync, rmSync } from "node:fs";
+import { cpSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import { run } from "../gitFixture.mjs";
 import {
   buildDemoTemplate,
   serveRepository,
   writeStandInGitHub,
-} from "../test/e2e/fixtures/demoRepo.mjs";
+} from "./fixtures/demoRepo.mjs";
 
-const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const output = join(repositoryRoot, "media", "screenshot.png");
+const repositoryRoot = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  ".."
+);
+const panelPicture = join(repositoryRoot, "media", "screenshot.png");
+const absorbPicture = join(repositoryRoot, "media", "absorb-preview.png");
 
 /**
  * Matches `playwright.config.mjs`, so the picture is framed like every recorded baseline,
@@ -37,11 +46,35 @@ const output = join(repositoryRoot, "media", "screenshot.png");
  */
 const VIEWPORT = { width: 1400, height: 1000 };
 
+/** The window for the Absorb picture, which is as narrow as the working-copy buttons allow. */
+const ABSORB_VIEWPORT = { width: 760, height: 600 };
+
 /**
- * The commit that the panel opens on. It is mid-chain in the three-branch `case-utils` stack,
- * so the frame shows a branch pill, a sync badge, and a pull request badge above and below it.
+ * The branch that the pictures check out, and the commit that the panel opens on. The branch
+ * is the top of the three-branch stack that GitHub links, so the panel shows the stack
+ * status, Submit, and Submit stack.
  */
-const SUBJECT = "feat(case): add camelCase";
+const BRANCH = "trim-utils";
+const SUBJECT = "test(pad): cover padStart (local, unpushed)";
+
+/**
+ * One edited line in each of three files. A different commit of the stack introduced each
+ * line, so the Absorb preview names three commits.
+ */
+const EDITS = [
+  [
+    "src/trim.js",
+    "export const collapseWhitespace = (s) => s.replace(/\\s+/gu, ' ').trim();\n",
+  ],
+  [
+    "src/pad.js",
+    "export const padStart = (s, n, c = ' ') => String(s).padStart(n, c);\n",
+  ],
+  [
+    "src/case.js",
+    "export const camelCase = (s) => s;\nexport const snakeCase = (s) => s.toLowerCase();\n",
+  ],
+];
 
 /**
  * Shrink the window to the height that the two panels fill.
@@ -80,6 +113,10 @@ async function main() {
   // resolves, so every sync badge stays as recorded.
   const checkout = join(template, "strkit");
   cpSync(join(template, "work"), checkout, { recursive: true });
+  run(checkout, "git", ["switch", "--quiet", BRANCH]);
+  for (const [path, content] of EDITS) {
+    writeFileSync(join(checkout, path), content);
+  }
   const server = await serveRepository(checkout, gitHub.environment);
   const browser = await chromium.launch();
   try {
@@ -98,7 +135,6 @@ async function main() {
     await page.waitForSelector("#btn-refresh:not([disabled])");
     await page.getByText(SUBJECT).click();
     await page.waitForSelector("#sidebar.open #filelist .file");
-    await page.getByRole("button", { name: "Hide log" }).click();
     // The freshness indicator counts from the moment the fetch finished, so it would put a
     // wall-clock time in a committed file.
     await page.evaluate(() => {
@@ -108,13 +144,27 @@ async function main() {
       }
     });
     await trimViewportToContent(page);
-    await page.screenshot({ path: output, animations: "disabled" });
+    await page.screenshot({ path: panelPicture, animations: "disabled" });
+
+    // The preview spans the tree's width, and most of a wide frame would be empty. So the
+    // commit panel closes and the window narrows first.
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#sidebar.open", { state: "detached" });
+    await page.setViewportSize(ABSORB_VIEWPORT);
+    await page.locator("#btn-absorb").click();
+    await page.waitForSelector("#btn-absorb-apply");
+    // The pointer is still on the button, and its tooltip would cover the preview.
+    await page.mouse.move(0, 0);
+    await page.waitForSelector("#tip", { state: "hidden" });
+    await page
+      .locator("#wc")
+      .screenshot({ path: absorbPicture, animations: "disabled" });
   } finally {
     await browser.close();
     server.child.kill("SIGKILL");
     rmSync(template, { recursive: true, force: true });
   }
-  console.log(`Wrote ${output}`);
+  console.log(`Wrote ${panelPicture}\nWrote ${absorbPicture}`);
 }
 
 await main();

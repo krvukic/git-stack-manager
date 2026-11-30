@@ -28,8 +28,8 @@ import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { buildModel } from "#ui/renderModel";
-import { commitFile, run } from "../scripts/git-fixture.mjs";
 import { syncBadge, trunkBehindBadge } from "../src/webview/model/badges.mts";
+import { commitFile, run } from "./gitFixture.mjs";
 import { present } from "./present.mjs";
 import {
   pushFromClone,

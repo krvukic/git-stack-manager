@@ -18,7 +18,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Controller } from "#ui/controller";
-import { run } from "../scripts/git-fixture.mjs";
+import { run } from "./gitFixture.mjs";
 import {
   markerRefs,
   shaOf,

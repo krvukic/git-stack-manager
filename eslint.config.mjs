@@ -1,7 +1,7 @@
 /**
  * ESLint configuration.
  *
- * The rules here are the part of `STYLE_GUIDE.md` that a linter can check. A rule that the
+ * The rules here are the part of `docs/STYLE_GUIDE.md` that a linter can check. A rule that the
  * guide states and a linter can verify belongs in this file, so that no reviewer has to
  * remember it. The rest stays with the reviewer: naming that carries domain meaning, and
  * comments that explain why.
@@ -344,7 +344,7 @@ export default typescriptEslint.config(
   {
     // Tests drive the compiled output through `require`, so they are plain ESM
     // JavaScript rather than TypeScript.
-    files: ["test/**/*.mjs", "scripts/**/*.mjs", "*.mjs"],
+    files: ["test/**/*.mjs", "*.mjs"],
     languageOptions: {
       globals: {
         process: "readonly",
@@ -370,13 +370,6 @@ export default typescriptEslint.config(
     languageOptions: {
       globals: { module: "writable", require: "readonly" },
     },
-  },
-
-  {
-    // The screenshot script drives a page the same way the suite does, so it needs the
-    // page globals without the two Playwright-fixture exemptions below it.
-    files: ["scripts/screenshot.mjs"],
-    languageOptions: { globals: pageEvaluationGlobals },
   },
 
   {

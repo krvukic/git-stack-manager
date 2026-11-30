@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inspectReplacement } from "#git/lostCommits";
 import { GitRunner } from "#git/runner";
-import { amendFile, commitFile, OTHER, run } from "../scripts/git-fixture.mjs";
+import { amendFile, commitFile, OTHER, run } from "./gitFixture.mjs";
 import { shaOf, trunkRepository } from "./repoFixture.mjs";
 
 const NOTES = ["one", "two", "three", "four", "five", "six", ""].join("\n");
@@ -71,7 +71,7 @@ function moveTrunk(repo, notes) {
  *
  * @param {string} repo
  * @param {string} branch
- * @param {import("../scripts/git-fixture.mjs").CommitIdentity} [committer]
+ * @param {import("./gitFixture.mjs").CommitIdentity} [committer]
  */
 function rebaseOntoTrunk(repo, branch, committer) {
   run(repo, "git", ["switch", "-q", branch]);

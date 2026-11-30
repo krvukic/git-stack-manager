@@ -155,9 +155,9 @@ check: format-check typecheck lint test test-e2e
 # `check` without comparing snapshot pictures, as CI runs it
 check-ci: format-check typecheck lint test (test-e2e "--ignore-snapshots")
 
-# Re-record the README screenshot from the demo repository
+# Re-record the README pictures from the demo repository
 screenshot: build
-    node scripts/screenshot.mjs
+    node test/e2e/screenshot.mjs
 
 # Serve the smartlog web UI for a repository (default: this one)
 web repo="." port="6175": build
@@ -215,7 +215,7 @@ web-bg-stop port="6175":
 demo port="6175": build
     #!/usr/bin/env bash
     set -euo pipefail
-    node scripts/make-demo-repo.mjs
+    node test/e2e/fixtures/makeDemoRepo.mjs
     shim="$(mktemp -d)/gh-bin"
     node -e 'import("./test/e2e/fixtures/demoRepo.mjs").then((f) => f.writeStandInGitHub(process.argv[1]))' "$shim"
     export PATH="$shim:$PATH"
@@ -225,4 +225,4 @@ demo port="6175": build
 # through the compiled reader, so a fresh clone has nothing to check against.
 [doc("Regenerate the demo repo without serving it")]
 demo-build: build
-    node scripts/make-demo-repo.mjs
+    node test/e2e/fixtures/makeDemoRepo.mjs

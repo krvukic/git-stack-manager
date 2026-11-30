@@ -82,24 +82,23 @@ new symbols. A CHANGELOG entry states in a line or two what a user sees change.
 - Prefer `flex`, `grid`, and `gap-*` to margins for spacing between elements. Margins make a
   component harder to place.
 - Build a class list with `classes()` from `src/webview/classes.ts`, never by interpolating a
-  conditional into a template literal. `LEARNINGS.md` records what the formatter does to the
-  second form.
+  conditional into a template literal. The comment on `classes()` records what the formatter does
+  to the second form.
 - Fix a layering problem at its source, and do not use `!important`. An unlayered hand-written rule
-  takes precedence over every Tailwind utility on the same element, which `LEARNINGS.md` covers in
-  full.
+  takes precedence over every Tailwind utility on the same element, whichever comes first.
 - Use semantic HTML elements.
 
 ## Reporting and errors
 
 - No `console` **(lint)**. The Activity panel is where this UI reports what it did. Command-line
-  scripts under `scripts/` and `test/` are exempt, because printing is their output.
+  scripts under `test/` are exempt, because printing is their output.
 - Say what a refusal means for the reader, and name what to do next. Every `gh` failure mode in
   `src/github/ghRunner.ts` is a normal state on a plain git repository, not a crash.
 
 ## Tests
 
 - Assert a count or a measurement, never "at least one element differs". An assertion that loose
-  passes by accident. `LEARNINGS.md` records one that three rows satisfied while 25 were broken.
+  passes by accident. Three rows once satisfied such an assertion while 25 were broken.
 - A test names the behaviour it protects, not the function it calls.
 - The end-to-end suite asserts git state alongside each screenshot. The picture catches a graph that
   draws wrong, and the git assertions catch a rewrite that lands wrong. The assertions also stop

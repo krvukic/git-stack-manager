@@ -117,8 +117,7 @@
    * Every rule that the mode changes is in this block, because the last bug in the mode was a
    * rule that stayed behind in another block. `flex-wrap: nowrap` and `overflow: hidden`
    * stayed set while `height` became `auto`. So 25 of 28 rows laid their second line out
-   * *outside* their own box and painted it over the row below. `LEARNINGS.md` has that
-   * investigation.
+   * *outside* their own box and painted it over the row below.
    *
    * The two gaps have to differ, or a wrapped row stops reading as one group. The gap inside a
    * row used to be the larger of the two, at 8px against 4px between rows. The first-line pin

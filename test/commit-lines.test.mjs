@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { run } from "../scripts/git-fixture.mjs";
+import { run } from "./gitFixture.mjs";
 import { present } from "./present.mjs";
 import {
   shaOf,

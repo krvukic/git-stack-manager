@@ -5,11 +5,12 @@ Repository rules for coding agents. They apply to a human contributor too;
 
 ## Always follow WRITING.md
 
-[WRITING.md](WRITING.md) holds the prose rules, and they apply to every word this repository ships:
-comments, commit messages, CHANGELOG entries, UI text, and Markdown. Follow them on every change,
-without exception. Before finishing, reread every comment and commit message you wrote against them.
+[WRITING.md](docs/WRITING.md) holds the prose rules, and they apply to every word this repository
+ships: comments, commit messages, CHANGELOG entries, UI text, and Markdown. Follow them on every
+change, without exception. Before finishing, reread every comment and commit message you wrote
+against them.
 
-Do not edit [WRITING.md](WRITING.md).
+Do not edit [WRITING.md](docs/WRITING.md).
 
 Additionally:
 - Hard-wrap Markdown, comments, and code at 100 columns; wrap no commit message. Leave code blocks,
@@ -52,6 +53,5 @@ make a blind re-record dangerous.
 
 ## Read before editing
 
-- [STYLE_GUIDE.md](STYLE_GUIDE.md)
-- [DESIGN_NOTES.md](DESIGN_NOTES.md)
-- [LEARNINGS.md](LEARNINGS.md)
+- [STYLE_GUIDE.md](docs/STYLE_GUIDE.md)
+- [UX_OVERVIEW.md](docs/UX_OVERVIEW.md)

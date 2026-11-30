@@ -59,17 +59,16 @@ Every change also bumps `version` in `package.json` and adds a line to
 | `hosts/`   | The two entry points, extension and web server   |
 | `webview/` | The React app both hosts load                    |
 
-Each module's header explains its own mechanism. [DESIGN_NOTES.md](DESIGN_NOTES.md) covers why the
-history edits work the way they do, and [LEARNINGS.md](LEARNINGS.md) records the cross-cutting
-traps found while building the webview.
+Each module's header explains its own mechanism. [UX_OVERVIEW.md](docs/UX_OVERVIEW.md) describes
+the interface and its behaviours.
 
 ## Style
 
-[STYLE_GUIDE.md](STYLE_GUIDE.md) covers commit-message form, TypeScript, naming, styling, and tests.
-ESLint enforces the rules that a machine can check, and `eslint.config.mjs` gives the reason for
-each of those rules. Prettier owns layout and import order, which keeps both out of review.
+[STYLE_GUIDE.md](docs/STYLE_GUIDE.md) covers commit-message form, TypeScript, naming, styling, and
+tests. ESLint enforces the rules that a machine can check, and `eslint.config.mjs` gives the reason
+for each of those rules. Prettier owns layout and import order, which keeps both out of review.
 
-A separate guide covers prose. [WRITING.md](WRITING.md) states the rules behind every comment,
+A separate guide covers prose. [WRITING.md](docs/WRITING.md) states the rules behind every comment,
 CHANGELOG entry, and UI string here. Read it before you write any of the three. Coding agents follow
 it without exception.
 
@@ -88,6 +87,10 @@ expected one, so reviewing `test/e2e/snapshots/` *is* the workflow.
 `test/e2e/fixtures/snapshot.mjs` documents what each picture captures and what it deliberately
 leaves out.
 
+A picture shows that a row moved, not which property moved it. When the cause of a difference is
+not obvious, record `getComputedStyle` for the affected elements on the previous build and on the
+change, then compare the two. The lines that differ name the property.
+
 Comparison runs through [odiff](https://github.com/dmtrKovalenko/odiff) via `playwright-odiff`. It
 tolerates a pixel ratio of 0.0001, which is about 140 pixels at this viewport, or a short word. It
 also overrides the library's `threshold` and antialiasing defaults, which are loose enough to read a
@@ -105,8 +108,9 @@ CI runs `just check-ci`, which compares no pictures. Symbols such as ↑ and ✎
 fallback font the machine has installed, so no CI image reproduces the baselines. Run `just check`
 locally before pushing a change to the layout.
 
-`just screenshot` re-records `media/screenshot.png`, the picture in the README, from the same demo
-repository. It is not part of `just check`, so re-record it when a change alters the layout.
+`just screenshot` re-records `media/screenshot.png` and `media/absorb-preview.png`, the pictures in
+the README, from the same demo repository. It is not part of `just check`, so re-record them when a
+change alters the layout.
 
 ## Held-back dependencies
 

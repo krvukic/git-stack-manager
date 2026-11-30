@@ -16,7 +16,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parseUnifiedDiff } from "#git/diff";
-import { commitFile, run, TEAL_PNG } from "../scripts/git-fixture.mjs";
+import { commitFile, run, TEAL_PNG } from "./gitFixture.mjs";
 import { present } from "./present.mjs";
 import { shaOf, trunkRepository } from "./repoFixture.mjs";
 

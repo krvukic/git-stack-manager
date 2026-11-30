@@ -8,7 +8,7 @@
  */
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { TEAL_PNG } from "../../scripts/git-fixture.mjs";
+import { TEAL_PNG } from "../gitFixture.mjs";
 import { present } from "../present.mjs";
 import { expect, reopen, test } from "./fixtures/demoRepo.mjs";
 import { boxOf, selectCommit } from "./fixtures/interactions.mjs";
